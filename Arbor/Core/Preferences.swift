@@ -223,6 +223,35 @@ final class Preferences {
     func unpin(_ url: URL) {
         pinnedFolders.removeAll { $0.isSameItem(as: url) }
     }
+
+    // MARK: Favorite files
+
+    private static let favoritesKey = "FavoriteFiles"
+
+    var favoriteFiles: [URL] {
+        get {
+            let paths = defaults.stringArray(forKey: Self.favoritesKey) ?? []
+            return paths.map { URL(fileURLWithPath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+        }
+        set {
+            defaults.set(newValue.map(\.pathKey), forKey: Self.favoritesKey)
+            NotificationCenter.default.post(name: .arborRecentsChanged, object: self)
+        }
+    }
+
+    func isFavorite(_ url: URL) -> Bool {
+        favoriteFiles.contains { $0.isSameItem(as: url) }
+    }
+
+    func toggleFavorite(_ url: URL) {
+        var current = favoriteFiles
+        if let idx = current.firstIndex(where: { $0.isSameItem(as: url) }) {
+            current.remove(at: idx)
+        } else {
+            current.insert(url, at: 0)
+        }
+        favoriteFiles = current
+    }
 }
 
 /// Remembers the layout and sort order of each folder, like Explorer does.
@@ -271,6 +300,7 @@ final class FolderViewStore {
         case .thisMac: return nil
         case .folder(let url): return url.pathKey
         case .search: return "search:"
+        case .archive(let url, _): return "archive:\(url.pathKey)"
         }
     }
 }

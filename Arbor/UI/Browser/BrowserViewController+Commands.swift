@@ -18,7 +18,13 @@ extension BrowserViewController: NSMenuItemValidation {
     }
 
     func targetItems(_ sender: Any?) -> [FileItem] {
-        targetURLs(sender).compactMap(FileItem.init(url:))
+        let urls = targetURLs(sender)
+        return urls.compactMap { url in
+            if url.scheme == ArchiveService.entryScheme {
+                return items.first { $0.url == url }
+            }
+            return FileItem(url: url)
+        }
     }
 
     /// Where Paste puts things: a folder you right-clicked, the tree's folder when it has focus, or the current folder.
@@ -32,7 +38,13 @@ extension BrowserViewController: NSMenuItemValidation {
     }
 
     private func isRemovable(_ url: URL) -> Bool {
-        !url.isVolumeRoot && url.pathKey != FileManager.default.realHomeDirectory.pathKey
+        url.scheme != ArchiveService.entryScheme
+            && !url.isVolumeRoot
+            && url.pathKey != FileManager.default.realHomeDirectory.pathKey
+    }
+
+    private func hasRealFiles(_ urls: [URL]) -> Bool {
+        !urls.isEmpty && !urls.contains(where: { $0.scheme == ArchiveService.entryScheme })
     }
 
     // MARK: Validation
@@ -41,8 +53,10 @@ extension BrowserViewController: NSMenuItemValidation {
         guard let action else { return false }
         let targets = targetURLs(sender)
         switch action {
-        case #selector(copy(_:)), #selector(copyAsPath(_:)), #selector(showInFinder(_:)), #selector(openSelection(_:)):
+        case #selector(openSelection(_:)):
             return !targets.isEmpty
+        case #selector(copy(_:)), #selector(copyAsPath(_:)), #selector(showInFinder(_:)):
+            return hasRealFiles(targets)
         case #selector(cut(_:)), #selector(moveToTrash(_:)), #selector(deletePermanently(_:)):
             return !targets.isEmpty && targets.allSatisfy(isRemovable)
         case #selector(duplicate(_:)):
@@ -52,18 +66,38 @@ extension BrowserViewController: NSMenuItemValidation {
         case #selector(renameSelection(_:)):
             return !navigationPane.hasFocus && presenter != nil && !(presenter?.selectedItems.isEmpty ?? true)
                 && (presenter?.selectedItems.allSatisfy { isRemovable($0.url) } ?? false)
-        case #selector(newFolder(_:)), #selector(newTextDocument(_:)):
+        case #selector(newFolder(_:)), #selector(newTextDocument(_:)), #selector(newFromTemplate(_:)):
             return location.folderURL != nil
-        case #selector(compressToZip(_:)):
-            return !targets.isEmpty && Set(targets.map { $0.parentFolder.pathKey }).count == 1 && targets.allSatisfy(isRemovable)
-        case #selector(extractAll(_:)):
-            return targets.count == 1 && FileItem(url: targets[0])?.isZipArchive == true
+        case #selector(openTemplatesFolder(_:)):
+            return true
+        case #selector(compressToZip(_:)), #selector(compressWithFormat(_:)):
+            let real = (sender as? NSMenuItem)?.representedObject as? ([URL], ArchiveFormat)
+            let urls = real?.0 ?? targets
+            return hasRealFiles(urls) && Set(urls.map { $0.parentFolder.pathKey }).count == 1 && urls.allSatisfy(isRemovable)
+        case #selector(extractAll(_:)), #selector(extractHere(_:)), #selector(extractToFolder(_:)):
+            return targets.count == 1 && FileItem(url: targets[0])?.isSupportedArchive == true
+        case #selector(extractArchiveEntry(_:)):
+            return targets.count == 1 && targets[0].scheme == ArchiveService.entryScheme
+        case #selector(createAlias(_:)):
+            return location.folderURL != nil && hasRealFiles(targets)
+        case #selector(sendToDesktop(_:)):
+            return hasRealFiles(targets)
+        case #selector(sendToVolume(_:)):
+            return true
+        case #selector(rotateImageRight(_:)), #selector(rotateImageLeft(_:)):
+            return hasRealFiles(targets) && targets.allSatisfy { FileItem(url: $0)?.isImageFile == true }
+        case #selector(setDesktopWallpaper(_:)):
+            return targets.count == 1 && targets[0].scheme != ArchiveService.entryScheme && FileItem(url: targets[0])?.isImageFile == true
+        case #selector(toggleFavorite(_:)):
+            return hasRealFiles(targets)
+        case #selector(zoomInLayout(_:)), #selector(zoomOutLayout(_:)):
+            return !location.isThisMac
         case #selector(openInNewTab(_:)), #selector(openInNewWindow(_:)), #selector(togglePin(_:)):
-            return !targets.isEmpty && targets.allSatisfy { FileItem(url: $0)?.isFolder == true }
+            return hasRealFiles(targets) && targets.allSatisfy { FileItem(url: $0)?.isFolder == true }
         case #selector(openInTerminal(_:)):
             return terminalFolder(sender) != nil
         case #selector(showProperties(_:)):
-            return !targets.isEmpty || location.scopeURL != nil
+            return hasRealFiles(targets) || location.scopeURL != nil
         case #selector(ejectVolume(_:)):
             return targets.count == 1 && targets[0].isVolumeRoot && targets[0].pathKey != "/"
         case #selector(goBackAction(_:)):
@@ -125,6 +159,12 @@ extension BrowserViewController: NSMenuItemValidation {
                 ? String(localized: "Unpin from Quick access")
                 : String(localized: "Pin to Quick access")
             return canPerform(menuItem.action, sender: menuItem)
+        case #selector(toggleFavorite(_:)):
+            let urls = targetURLs(menuItem)
+            menuItem.title = !urls.isEmpty && urls.allSatisfy(Preferences.shared.isFavorite)
+                ? String(localized: "Remove from Favorites")
+                : String(localized: "Add to Favorites")
+            return canPerform(menuItem.action, sender: menuItem)
         default:
             return canPerform(menuItem.action, sender: menuItem)
         }
@@ -133,6 +173,32 @@ extension BrowserViewController: NSMenuItemValidation {
     // MARK: Open
 
     func open(_ items: [FileItem], inNewTab: Bool = false) {
+        // Browsing inside a virtual archive folder
+        if items.count == 1, items[0].isArchiveEntry, let parsed = ArchiveService.parseEntryURL(items[0].url) {
+            if parsed.isDirectory {
+                let target = Location.archive(url: parsed.archive, innerPath: parsed.innerPath)
+                if inNewTab { AppDelegate.shared.openTab(target, from: view.window) } else { navigate(to: target) }
+            } else {
+                Task.detached(priority: .userInitiated) {
+                    if let extracted = try? ArchiveService.extractSingleEntry(archive: parsed.archive, innerPath: parsed.innerPath) {
+                        await MainActor.run { _ = NSWorkspace.shared.open(extracted) }
+                    }
+                }
+            }
+            return
+        }
+
+        // Opening a supported archive (.zip, .tar, .tar.gz, .tar.bz2, .tar.xz) browses inside it as a folder.
+        if items.count == 1, items[0].isSupportedArchive {
+            let target = Location.archive(url: items[0].url, innerPath: "")
+            if inNewTab {
+                AppDelegate.shared.openTab(target, from: view.window)
+            } else {
+                navigate(to: target)
+            }
+            return
+        }
+
         let folders = items.compactMap(\.folderURL)
         let files = items.filter { !$0.isFolder }.map(\.url)
         for file in files {
@@ -306,12 +372,35 @@ extension BrowserViewController: NSMenuItemValidation {
         selectAfterOperation([created], in: folder, rename: created)
     }
 
-    // MARK: ZIP
+    @objc func newFromTemplate(_ sender: NSMenuItem) {
+        guard let folder = location.folderURL,
+              let template = sender.representedObject as? NewItemTemplate,
+              let created = FileOperationService.shared.newFile(from: template, in: folder, window: view.window) else { return }
+        presenter?.focusContent()
+        selectAfterOperation([created], in: folder, rename: created)
+    }
+
+    @objc func openTemplatesFolder(_ sender: Any?) {
+        let folder = NewItemTemplates.templatesFolderURL
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        navigate(to: .folder(folder))
+    }
+
+    // MARK: Archives (ZIP / TAR)
 
     @objc func compressToZip(_ sender: Any?) {
         let urls = targetURLs(sender)
         guard let folder = urls.first?.parentFolder else { return }
-        FileOperationService.shared.compress(urls, window: view.window) { [weak self] archive in
+        FileOperationService.shared.compress(urls, format: .zip, window: view.window) { [weak self] archive in
+            guard let archive else { return }
+            self?.selectAfterOperation([archive], in: folder, rename: archive)
+        }
+    }
+
+    @objc func compressWithFormat(_ sender: NSMenuItem) {
+        guard let payload = sender.representedObject as? ([URL], ArchiveFormat),
+              let folder = payload.0.first?.parentFolder else { return }
+        FileOperationService.shared.compress(payload.0, format: payload.1, window: view.window) { [weak self] archive in
             guard let archive else { return }
             self?.selectAfterOperation([archive], in: folder, rename: archive)
         }
@@ -319,10 +408,118 @@ extension BrowserViewController: NSMenuItemValidation {
 
     @objc func extractAll(_ sender: Any?) {
         guard let archive = targetURLs(sender).first else { return }
-        FileOperationService.shared.extract(archive, window: view.window) { [weak self] folder in
+        FileOperationService.shared.extract(archive, to: nil, createSubfolder: true, window: view.window) { [weak self] folder in
             guard let folder else { return }
             self?.selectAfterOperation([folder], in: archive.parentFolder)
         }
+    }
+
+    @objc func extractHere(_ sender: Any?) {
+        guard let archive = targetURLs(sender).first else { return }
+        FileOperationService.shared.extract(archive, to: archive.parentFolder, createSubfolder: false, window: view.window) { [weak self] _ in
+            self?.reload()
+        }
+    }
+
+    @objc func extractToFolder(_ sender: Any?) {
+        guard let archive = targetURLs(sender).first else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = archive.parentFolder
+        panel.prompt = String(localized: "Extract")
+        panel.message = String(localized: "Choose a destination folder for “\(archive.lastPathComponent)”")
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        FileOperationService.shared.extract(archive, to: dest, createSubfolder: true, window: view.window) { [weak self] folder in
+            guard let folder else { return }
+            self?.selectAfterOperation([folder], in: dest)
+        }
+    }
+
+    @objc func extractArchiveEntry(_ sender: Any?) {
+        guard let url = targetURLs(sender).first,
+              let parsed = ArchiveService.parseEntryURL(url) else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = parsed.archive.parentFolder
+        panel.prompt = String(localized: "Extract")
+        guard panel.runModal() == .OK, let dest = panel.url else { return }
+        FileOperationService.shared.extractArchiveEntry(archive: parsed.archive, innerPath: parsed.innerPath, to: dest, window: view.window) { _ in }
+    }
+
+    // MARK: Aliases, Send to, Image Actions, Favorites, Zoom
+
+    @objc func createAlias(_ sender: Any?) {
+        guard let folder = location.folderURL else { return }
+        let created = targetURLs(sender).compactMap { FileOperationService.shared.createAlias(for: $0, in: folder, window: view.window) }
+        if !created.isEmpty { selectAfterOperation(created, in: folder) }
+    }
+
+    @objc func sendToDesktop(_ sender: Any?) {
+        guard let desktop = FileManager.default.userFolderURL(.desktopDirectory) else { return }
+        for url in targetURLs(sender) {
+            _ = FileOperationService.shared.createAlias(for: url, in: desktop, window: view.window)
+        }
+    }
+
+    @objc func sendToVolume(_ sender: NSMenuItem) {
+        guard let payload = sender.representedObject as? ([URL], URL) else { return }
+        FileOperationService.shared.transfer(payload.0, to: payload.1, move: false, window: view.window)
+    }
+
+    @objc func rotateImageRight(_ sender: Any?) { rotateImages(targetURLs(sender), degrees: 90) }
+    @objc func rotateImageLeft(_ sender: Any?) { rotateImages(targetURLs(sender), degrees: 270) }
+
+    private func rotateImages(_ urls: [URL], degrees: Int) {
+        guard !urls.isEmpty else { return }
+        Task.detached(priority: .userInitiated) {
+            for url in urls {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: "/usr/bin/sips")
+                process.arguments = ["-r", "\(degrees)", url.path]
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+                try? process.run()
+                process.waitUntilExit()
+            }
+            let folders = Array(Set(urls.map { $0.parentFolder.pathKey })).map { URL(fileURLWithPath: $0, isDirectory: true) }
+            await MainActor.run {
+                IconCache.invalidate()
+                NotificationCenter.default.post(name: .arborFoldersChanged, object: nil, userInfo: ["folders": folders])
+            }
+        }
+    }
+
+    @objc func setDesktopWallpaper(_ sender: Any?) {
+        guard let url = targetURLs(sender).first, let screen = view.window?.screen ?? NSScreen.main else { return }
+        do {
+            try NSWorkspace.shared.setDesktopImageURL(url, for: screen, options: [:])
+        } catch {
+            FileOperationService.shared.present(error, window: view.window)
+        }
+    }
+
+    @objc func toggleFavorite(_ sender: Any?) {
+        for url in targetURLs(sender) {
+            Preferences.shared.toggleFavorite(url)
+        }
+    }
+
+    private static let zoomOrder: [ViewMode] = [.details, .list, .smallIcons, .mediumIcons, .largeIcons, .extraLargeIcons]
+
+    @objc func zoomInLayout(_ sender: Any?) {
+        guard !location.isThisMac else { return }
+        let idx = Self.zoomOrder.firstIndex(of: viewSettings.viewMode) ?? 0
+        if idx + 1 < Self.zoomOrder.count { setViewMode(Self.zoomOrder[idx + 1]) }
+    }
+
+    @objc func zoomOutLayout(_ sender: Any?) {
+        guard !location.isThisMac else { return }
+        let idx = Self.zoomOrder.firstIndex(of: viewSettings.viewMode) ?? 0
+        if idx > 0 { setViewMode(Self.zoomOrder[idx - 1]) }
     }
 
     // MARK: Elsewhere

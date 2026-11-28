@@ -458,3 +458,79 @@ final class FileClipboardTests: XCTestCase {
         XCTAssertFalse(clipboard.hasFiles)
     }
 }
+
+final class ArchiveAndTemplateTests: XCTestCase {
+    private var sandbox: URL!
+
+    override func setUpWithError() throws {
+        sandbox = FileManager.default.temporaryDirectory
+            .appendingPathComponent("arbor-archive-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: sandbox, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: sandbox)
+    }
+
+    func testNewItemTemplatesCreation() throws {
+        let templates: [NewItemTemplate] = [
+            NewItemTemplate(id: "txt", title: "Text", defaultBaseName: "Note", fileExtension: "txt", source: .emptyText, appBundleID: nil),
+            NewItemTemplate(id: "rtf", title: "RTF", defaultBaseName: "Rich", fileExtension: "rtf", source: .rtf, appBundleID: nil),
+            NewItemTemplate(id: "md", title: "MD", defaultBaseName: "Doc", fileExtension: "md", source: .markdown, appBundleID: nil),
+            NewItemTemplate(id: "zip", title: "ZIP", defaultBaseName: "Empty", fileExtension: "zip", source: .emptyZip, appBundleID: nil),
+            NewItemTemplate(id: "sh", title: "SH", defaultBaseName: "Run", fileExtension: "sh", source: .shellScript, appBundleID: nil),
+            NewItemTemplate(id: "docx", title: "DOCX", defaultBaseName: "Word", fileExtension: "docx", source: .officeDocx, appBundleID: nil),
+            NewItemTemplate(id: "xlsx", title: "XLSX", defaultBaseName: "Excel", fileExtension: "xlsx", source: .officeXlsx, appBundleID: nil),
+            NewItemTemplate(id: "pptx", title: "PPTX", defaultBaseName: "Slides", fileExtension: "pptx", source: .officePptx, appBundleID: nil),
+        ]
+        for template in templates {
+            let url = try NewItemTemplates.create(template, in: sandbox)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "Missing created file for \(template.id)")
+            XCTAssertEqual(url.pathExtension.lowercased(), template.fileExtension)
+        }
+        // Verify valid ZIP magic for generated OOXML docx
+        let docxData = try Data(contentsOf: sandbox.appendingPathComponent("Word.docx"))
+        XCTAssertEqual(docxData.prefix(2), Data([0x50, 0x4B]))
+    }
+
+    func testArchiveCompressListAndExtractZipAndTarGz() async throws {
+        let srcDir = sandbox.appendingPathComponent("Sample", isDirectory: true)
+        let nestedDir = srcDir.appendingPathComponent("Sub", isDirectory: true)
+        try FileManager.default.createDirectory(at: nestedDir, withIntermediateDirectories: true)
+        try Data("hello world".utf8).write(to: srcDir.appendingPathComponent("readme.txt"))
+        try Data("nested data".utf8).write(to: nestedDir.appendingPathComponent("inner.txt"))
+
+        for format in [ArchiveFormat.zip, ArchiveFormat.tarGz] {
+            let archive = try ArchiveService.compress([srcDir], format: format, into: sandbox)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
+            XCTAssertEqual(ArchiveFormat.detect(for: archive), format)
+
+            let rootItems = try await ArchiveService.listItems(in: archive, at: "")
+            XCTAssertTrue(rootItems.contains { $0.name == "Sample" && $0.isFolder })
+
+            let sampleItems = try await ArchiveService.listItems(in: archive, at: "Sample")
+            XCTAssertTrue(sampleItems.contains { $0.name == "readme.txt" && !$0.isFolder })
+            XCTAssertTrue(sampleItems.contains { $0.name == "Sub" && $0.isFolder })
+
+            let singleOut = try ArchiveService.extractSingleEntry(archive: archive, innerPath: "Sample/Sub/inner.txt", to: sandbox.appendingPathComponent("single-\(format.rawValue)", isDirectory: true))
+            XCTAssertEqual(try String(contentsOf: singleOut, encoding: .utf8), "nested data")
+
+            let extracted = try ArchiveService.extract(archive, to: sandbox.appendingPathComponent("out-\(format.rawValue)", isDirectory: true), createSubfolder: true)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: extracted.appendingPathComponent("Sample/readme.txt").path))
+        }
+    }
+
+    func testSearchQueryParser() {
+        let q = ParsedSearchQuery.parse("report kind:pdf ext:pdf size:>2MB size:<50MB modified:week")
+        XCTAssertEqual(q.textQuery, "report")
+        XCTAssertEqual(q.kind, .pdf)
+        XCTAssertEqual(q.extensions, ["pdf"])
+        XCTAssertEqual(q.minSize, 2_000_000)
+        XCTAssertEqual(q.maxSize, 50_000_000)
+        XCTAssertEqual(q.modified, .week)
+
+        XCTAssertEqual(ParsedSearchQuery.parseByteSize("500KB"), 500_000)
+        XCTAssertEqual(ParsedSearchQuery.parseByteSize("1.5GB"), 1_500_000_000)
+        XCTAssertNil(ParsedSearchQuery.parseByteSize("invalid"))
+    }
+}

@@ -29,6 +29,15 @@ enum Breadcrumbs {
             return folderSegments(url)
         case .search(let root, _):
             return folderSegments(root) + [BreadcrumbSegment(title: String(localized: "Search Results in \(Location.displayName(of: root))"), location: location)]
+        case .archive(let url, let innerPath):
+            var segs = folderSegments(url.parentFolder)
+            segs.append(BreadcrumbSegment(title: url.lastPathComponent, location: .archive(url: url, innerPath: "")))
+            var running = ""
+            for part in innerPath.split(separator: "/").map(String.init) where !part.isEmpty {
+                running = running.isEmpty ? part : "\(running)/\(part)"
+                segs.append(BreadcrumbSegment(title: part, location: .archive(url: url, innerPath: running)))
+            }
+            return segs
         }
     }
 
@@ -60,6 +69,7 @@ enum Breadcrumbs {
         case .thisMac: return NSImage(named: NSImage.computerName)
         case .folder(let url): return IconCache.icon(for: url)
         case .search: return NSImage.symbol("magnifyingglass", size: 13)
+        case .archive: return NSImage.symbol("doc.zipper", size: 13)
         }
     }
 }

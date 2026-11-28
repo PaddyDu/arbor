@@ -316,81 +316,132 @@ final class FileOperationService {
         return runNow([.createFile(url)], actionName: "New Text Document", window: window).isEmpty ? nil : url
     }
 
-    // MARK: - ZIP
-
-    /// "Send to › Compressed (zipped) folder". Calls back with the new archive.
-    func compress(_ urls: [URL], window: NSWindow?, completion: @escaping (URL?) -> Void) {
-        guard let first = urls.first else { return completion(nil) }
-        let folder = first.parentFolder
-        let isFolder = (try? first.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
-        let base = NameGenerator.split(first.lastPathComponent, isFolder: isFolder).base
-        let zipName = NameGenerator.uniqueName(base: base, ext: "zip") {
-            FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
-        }
-        let destination = folder.appendingPathComponent(zipName)
-        let arguments: [String]
-        let tool: String
-        if urls.count == 1 {
-            tool = "/usr/bin/ditto"
-            arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", first.path, destination.path]
-        } else {
-            tool = "/usr/bin/zip"
-            arguments = ["-r", "-y", "-q", destination.path] + urls.map(\.lastPathComponent) + ["-x", "*.DS_Store"]
-        }
-        runTool(tool, arguments: arguments, in: folder, title: "Compressing \(Format.items(urls.count))", window: window) { [weak self] success in
-            guard let self else { return }
-            if success {
-                self.didApply([.created(destination)], actionName: "Compress")
-                completion(destination)
-            } else {
-                self.showAlert(message: String(localized: "Arbor couldn't create “\(zipName)”."), info: nil, window: window)
-                completion(nil)
-            }
+    func newFile(from template: NewItemTemplate, in folder: URL, window: NSWindow?) -> URL? {
+        do {
+            let url = try NewItemTemplates.create(template, in: folder)
+            didApply([.created(url)], actionName: template.title)
+            return url
+        } catch {
+            present(error, window: window)
+            return nil
         }
     }
 
-    /// "Extract All…" into a folder named after the archive.
-    func extract(_ archive: URL, window: NSWindow?, completion: @escaping (URL?) -> Void) {
-        let folder = archive.parentFolder
-        let base = NameGenerator.split(archive.lastPathComponent, isFolder: false).base
+    /// Creates a macOS Finder-compatible alias (shortcut) for `url` in `folder`.
+    func createAlias(for url: URL, in folder: URL, window: NSWindow?) -> URL? {
+        let base = url.lastPathComponent + " " + String(localized: "alias")
         let name = NameGenerator.uniqueName(base: base, ext: nil) {
             FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
         }
-        let destination = folder.appendingPathComponent(name, isDirectory: true)
-        runTool("/usr/bin/ditto", arguments: ["-x", "-k", archive.path, destination.path], in: folder, title: "Extracting “\(archive.lastPathComponent)”", window: window) { [weak self] success in
-            guard let self else { return }
-            if success {
-                self.didApply([.created(destination)], actionName: "Extract")
-                completion(destination)
-            } else {
-                self.showAlert(message: String(localized: "Arbor couldn't extract “\(archive.lastPathComponent)”."), info: String(localized: "The archive may be damaged or use an unsupported format."), window: window)
-                completion(nil)
+        let destination = folder.appendingPathComponent(name)
+        do {
+            let bookmark = try url.bookmarkData(options: .suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil)
+            try URL.writeBookmarkData(bookmark, to: destination)
+            didApply([.created(destination)], actionName: String(localized: "Create Alias"))
+            return destination
+        } catch {
+            present(error, window: window)
+            return nil
+        }
+    }
+
+    // MARK: - Archives (ZIP / TAR)
+
+    /// Compresses `urls` into an archive of the chosen format. Calls back with the new archive URL.
+    func compress(_ urls: [URL], format: ArchiveFormat = .zip, into destinationFolder: URL? = nil, window: NSWindow?, completion: @escaping (URL?) -> Void) {
+        guard !urls.isEmpty else { return completion(nil) }
+        let title = String(localized: "Compressing \(Format.items(urls.count))")
+        let progressWindow = ProgressWindowController(title: title, progress: nil)
+        progressWindow.scheduleShow(after: 0.6, over: window)
+        Task.detached(priority: .userInitiated) {
+            let result: Result<URL, Error>
+            do {
+                result = .success(try ArchiveService.compress(urls, format: format, into: destinationFolder))
+            } catch {
+                result = .failure(error)
+            }
+            await MainActor.run {
+                progressWindow.finish()
+                let service = FileOperationService.shared
+                switch result {
+                case .success(let destination):
+                    service.didApply([.created(destination)], actionName: String(localized: "Compress"))
+                    completion(destination)
+                case .failure:
+                    service.showAlert(
+                        message: String(localized: "Arbor couldn't create the archive."),
+                        info: nil,
+                        window: window
+                    )
+                    completion(nil)
+                }
             }
         }
     }
 
-    private func runTool(_ path: String, arguments: [String], in directory: URL, title: String, window: NSWindow?, completion: @escaping (Bool) -> Void) {
+    /// Extracts `archive` (ZIP, TAR, TAR.GZ, TAR.BZ2, TAR.XZ) into `destinationFolder`.
+    func extract(_ archive: URL, to destinationFolder: URL? = nil, createSubfolder: Bool = true, window: NSWindow?, completion: @escaping (URL?) -> Void) {
+        let title = String(localized: "Extracting “\(archive.lastPathComponent)”")
         let progressWindow = ProgressWindowController(title: title, progress: nil)
         progressWindow.scheduleShow(after: 0.6, over: window)
         Task.detached(priority: .userInitiated) {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: path)
-            process.arguments = arguments
-            process.currentDirectoryURL = directory
-            process.standardOutput = FileHandle.nullDevice
-            process.standardError = FileHandle.nullDevice
-            var success = false
+            let result: Result<URL, Error>
             do {
-                try process.run()
-                process.waitUntilExit()
-                success = process.terminationStatus == 0
+                result = .success(try ArchiveService.extract(archive, to: destinationFolder, createSubfolder: createSubfolder))
             } catch {
-                success = false
+                result = .failure(error)
             }
-            let result = success
             await MainActor.run {
                 progressWindow.finish()
-                completion(result)
+                let service = FileOperationService.shared
+                switch result {
+                case .success(let destination):
+                    if createSubfolder {
+                        service.didApply([.created(destination)], actionName: String(localized: "Extract"))
+                    } else {
+                        NotificationCenter.default.post(name: .arborFoldersChanged, object: service, userInfo: ["folders": [destination]])
+                    }
+                    completion(destination)
+                case .failure:
+                    service.showAlert(
+                        message: String(localized: "Arbor couldn't extract “\(archive.lastPathComponent)”."),
+                        info: String(localized: "The archive may be damaged or use an unsupported format."),
+                        window: window
+                    )
+                    completion(nil)
+                }
+            }
+        }
+    }
+
+    /// Extracts a single entry from an archive into `destinationFolder`.
+    func extractArchiveEntry(archive: URL, innerPath: String, to destinationFolder: URL, window: NSWindow?, completion: @escaping (URL?) -> Void) {
+        let entryName = (innerPath as NSString).lastPathComponent
+        let title = String(localized: "Extracting “\(entryName)”")
+        let progressWindow = ProgressWindowController(title: title, progress: nil)
+        progressWindow.scheduleShow(after: 0.6, over: window)
+        Task.detached(priority: .userInitiated) {
+            let result: Result<URL, Error>
+            do {
+                result = .success(try ArchiveService.extractSingleEntry(archive: archive, innerPath: innerPath, to: destinationFolder))
+            } catch {
+                result = .failure(error)
+            }
+            await MainActor.run {
+                progressWindow.finish()
+                let service = FileOperationService.shared
+                switch result {
+                case .success(let extracted):
+                    NotificationCenter.default.post(name: .arborFoldersChanged, object: service, userInfo: ["folders": [destinationFolder]])
+                    completion(extracted)
+                case .failure:
+                    service.showAlert(
+                        message: String(localized: "Arbor couldn't extract “\(entryName)”."),
+                        info: nil,
+                        window: window
+                    )
+                    completion(nil)
+                }
             }
         }
     }

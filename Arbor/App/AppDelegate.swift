@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static var shared: AppDelegate { instance }
 
     private var controllers: [BrowserWindowController] = []
+    private var closedTabLocations: [Location] = []
     private var settingsController: SettingsWindowController?
     private var keyMonitor: Any?
     private var pendingOpenURLs: [URL] = []
@@ -113,6 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 case .thisMac: return "thisMac"
                 case .folder(let url): return url.pathKey
                 case .search(let root, _): return root.pathKey
+                case .archive(let url, _): return url.parentFolder.pathKey
                 }
             }
             if !tabs.isEmpty { saved.append(tabs) }
@@ -168,8 +170,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     var frontmostBrowser: BrowserViewController? {
         let window = NSApp.keyWindow ?? NSApp.mainWindow
-        return (window?.windowController as? BrowserWindowController)?.browser
-            ?? controllers.last?.browser
+        return (window?.windowController as? BrowserWindowController)?.activeBrowser
+            ?? controllers.last?.activeBrowser
     }
 
     @discardableResult
@@ -197,6 +199,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func windowControllerDidClose(_ controller: BrowserWindowController) {
+        closedTabLocations.append(controller.browser.location)
+        if closedTabLocations.count > 20 { closedTabLocations.removeFirst() }
         controllers.removeAll { $0 === controller }
     }
 
@@ -210,6 +214,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// ⌘T: a new tab at the start location.
     @objc func newTab(_ sender: Any?) {
         openTab(Preferences.shared.startLocation.location, from: NSApp.keyWindow)
+    }
+
+    /// ⇧⌘T: reopen the most recently closed tab.
+    @objc func reopenClosedTab(_ sender: Any?) {
+        guard let last = closedTabLocations.popLast() else { return }
+        openTab(last, from: NSApp.keyWindow)
+    }
+
+    /// ⇧⌘D: duplicate the current tab.
+    @objc func duplicateTab(_ sender: Any?) {
+        guard let location = frontmostBrowser?.location else { return }
+        openTab(location, from: NSApp.keyWindow)
+    }
+
+    /// Close all other tabs in the current window's tab group.
+    @objc func closeOtherTabs(_ sender: Any?) {
+        guard let current = NSApp.keyWindow, let tabs = current.tabbedWindows else { return }
+        for tab in tabs where tab !== current {
+            tab.performClose(nil)
+        }
+    }
+
+    /// ⌥⌘2: toggle Dual-Pane split view in the active window.
+    @objc func toggleDualPane(_ sender: Any?) {
+        guard let controller = (NSApp.keyWindow ?? NSApp.mainWindow)?.windowController as? BrowserWindowController else { return }
+        controller.toggleDualPane()
     }
 
     /// App Store build: Arbor › Grant Disk Access…
@@ -232,7 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard let controller = event.window?.windowController as? BrowserWindowController,
                   event.window?.attachedSheet == nil else { return event }
-            return controller.browser.handleKeyDown(event) ? nil : event
+            return controller.activeBrowser.handleKeyDown(event) ? nil : event
         }
     }
 

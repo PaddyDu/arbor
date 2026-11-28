@@ -48,6 +48,9 @@ struct FileItem: Hashable {
     }
 
     var isZipArchive: Bool { fileExtension.lowercased() == "zip" }
+    var isSupportedArchive: Bool { !isFolder && ArchiveService.isSupportedArchive(url) }
+    var isImageFile: Bool { !isFolder && (contentType?.conforms(to: .image) ?? false) }
+    var isArchiveEntry: Bool { url.scheme == ArchiveService.entryScheme }
 }
 
 extension FileItem {

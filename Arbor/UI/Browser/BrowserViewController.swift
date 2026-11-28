@@ -191,6 +191,10 @@ final class BrowserViewController: NSViewController {
                 self.displayLocation()
             }
         })
+        observers.append(center.addObserver(forName: .arborRecentsChanged, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.location.isThisMac else { return }
+            self.thisMacController.reload()
+        })
 
         displayLocation()
     }
@@ -264,6 +268,11 @@ final class BrowserViewController: NSViewController {
         case .thisMac: return nil
         case .search(let root, _): return .folder(root)
         case .folder(let url): return url.isVolumeRoot ? .thisMac : .folder(url.parentFolder)
+        case .archive(let url, let innerPath):
+            let normalized = ArchiveService.normalizeInnerPath(innerPath)
+            if normalized.isEmpty { return .folder(url.parentFolder) }
+            let parts = normalized.split(separator: "/").dropLast()
+            return .archive(url: url, innerPath: parts.joined(separator: "/"))
         }
     }
 
@@ -315,6 +324,11 @@ final class BrowserViewController: NSViewController {
             watcher.watch(nil)
             installPresenter()
             startSearch(root: root, query: query)
+        case .archive:
+            watcher.watch(nil)
+            installPresenter()
+            presenter?.show(items: [], context: presentationContext(), scrollToTop: true)
+            reload(scrollToTop: true)
         }
         selectionDidChange()
     }
@@ -414,6 +428,31 @@ final class BrowserViewController: NSViewController {
                     self.handleLoadFailure(url, error: error)
                 }
             }
+        case .archive(let url, let innerPath):
+            loadGeneration += 1
+            let generation = loadGeneration
+            loadTask?.cancel()
+            isBusy = true
+            loadTask = Task { [weak self] in
+                let result: Result<[FileItem], Error>
+                do {
+                    result = .success(try await ArchiveService.listItems(in: url, at: innerPath))
+                } catch {
+                    result = .failure(error)
+                }
+                guard let self, generation == self.loadGeneration else { return }
+                self.isBusy = false
+                switch result {
+                case .success(let loaded):
+                    self.rawItems = loaded
+                    self.contentHost.setMessage(nil)
+                    self.applyItems(scrollToTop: scrollToTop)
+                case .failure:
+                    self.rawItems = []
+                    self.contentHost.setMessage(String(localized: "Arbor couldn't read this archive."))
+                    self.applyItems()
+                }
+            }
         }
     }
 
@@ -476,6 +515,12 @@ final class BrowserViewController: NSViewController {
         case .folder:
             if items.isEmpty {
                 if contentHost.message == nil { contentHost.setMessage(String(localized: "This folder is empty.")) }
+            } else {
+                contentHost.setMessage(nil)
+            }
+        case .archive:
+            if items.isEmpty {
+                if contentHost.message == nil { contentHost.setMessage(String(localized: "This archive is empty.")) }
             } else {
                 contentHost.setMessage(nil)
             }

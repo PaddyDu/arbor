@@ -1,9 +1,10 @@
 import Foundation
 
-/// Where a browser tab is pointed: a folder, the "This Mac" overview, or a search.
+/// Where a browser tab is pointed: a folder, the "This Mac" overview, an archive, or a search.
 enum Location: Hashable {
     case thisMac
     case folder(URL)
+    case archive(url: URL, innerPath: String)
     case search(root: URL, query: String)
 
     var folderURL: URL? {
@@ -11,17 +12,23 @@ enum Location: Hashable {
         return nil
     }
 
-    /// The folder that scopes this location (the folder itself, or the search root).
+    /// The folder that scopes this location (the folder itself, the archive's parent, or the search root).
     var scopeURL: URL? {
         switch self {
         case .thisMac: return nil
         case .folder(let url): return url
+        case .archive(let url, _): return url.parentFolder
         case .search(let root, _): return root
         }
     }
 
     var isSearch: Bool {
         if case .search = self { return true }
+        return false
+    }
+
+    var isArchive: Bool {
+        if case .archive = self { return true }
         return false
     }
 
@@ -32,6 +39,7 @@ enum Location: Hashable {
         switch self {
         case .thisMac: return .thisMac
         case .folder(let url): return .folder(url.normalizedFolder)
+        case .archive(let url, let inner): return .archive(url: url.standardizedFileURL, innerPath: ArchiveService.normalizeInnerPath(inner))
         case .search(let root, let query): return .search(root: root.normalizedFolder, query: query)
         }
     }
@@ -40,6 +48,9 @@ enum Location: Hashable {
         switch self {
         case .thisMac: return String(localized: "This Mac")
         case .folder(let url): return Location.displayName(of: url)
+        case .archive(let url, let inner):
+            if inner.isEmpty { return url.lastPathComponent }
+            return (inner as NSString).lastPathComponent
         case .search(let root, let query): return String(localized: "\(query) - Search Results in \(Location.displayName(of: root))")
         }
     }
@@ -49,6 +60,7 @@ enum Location: Hashable {
         switch self {
         case .thisMac: return String(localized: "This Mac")
         case .folder(let url): return url.pathKey
+        case .archive(let url, let inner): return inner.isEmpty ? url.pathKey : "\(url.pathKey)/\(inner)"
         case .search(let root, _): return root.pathKey
         }
     }

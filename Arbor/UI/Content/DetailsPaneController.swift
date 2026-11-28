@@ -131,6 +131,23 @@ final class DetailsPaneController: NSViewController {
     }
 
     private func showSingle(_ item: FileItem) {
+        if item.isArchiveEntry {
+            titleLabel.stringValue = item.name
+            subtitleLabel.stringValue = item.kind
+            propertiesButton.isHidden = true
+            imageView.image = item.isFolder
+                ? NSWorkspace.shared.icon(for: .folder)
+                : NSWorkspace.shared.icon(for: item.contentType ?? .data)
+            addRow(String(localized: "Type"), value: item.kind)
+            if let size = item.size {
+                addRow(String(localized: "Size"), value: Format.bytesWithExact(size))
+            }
+            if let parsed = ArchiveService.parseEntryURL(item.url) {
+                addRow(String(localized: "Archive"), value: parsed.archive.lastPathComponent)
+                addRow(String(localized: "Path"), value: parsed.innerPath)
+            }
+            return
+        }
         titleLabel.stringValue = item.name
         subtitleLabel.stringValue = item.kind
         propertiesButton.isHidden = false
@@ -213,6 +230,13 @@ final class DetailsPaneController: NSViewController {
             propertiesButton.isHidden = true
             addRow(String(localized: "Query"), value: query)
             addRow(String(localized: "Location"), value: root.path)
+        case .archive(let url, let innerPath):
+            imageView.image = IconCache.icon(for: url)
+            titleLabel.stringValue = innerPath.isEmpty ? url.lastPathComponent : (innerPath as NSString).lastPathComponent
+            subtitleLabel.stringValue = Format.items(itemCount)
+            propertiesButton.isHidden = false
+            addRow(String(localized: "Type"), value: String(localized: "Compressed Archive"))
+            addRow(String(localized: "Location"), value: url.path)
         }
     }
 

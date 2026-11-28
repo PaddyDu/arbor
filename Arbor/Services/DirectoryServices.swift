@@ -111,6 +111,160 @@ final class CancellationFlag: @unchecked Sendable {
     func cancel() { lock.withLock { cancelled = true } }
 }
 
+/// Parsed Explorer-style search filters: `kind:image`, `ext:pdf`, `size:>10MB`, `size:<100KB`, `modified:today|week|month`.
+struct ParsedSearchQuery {
+    enum KindFilter: String {
+        case image, video, audio, pdf, document, archive, folder
+    }
+
+    enum ModifiedFilter: String {
+        case today, week, month
+    }
+
+    let textQuery: String
+    let kind: KindFilter?
+    let extensions: [String]
+    let minSize: Int64?
+    let maxSize: Int64?
+    let modified: ModifiedFilter?
+
+    var hasFilters: Bool {
+        kind != nil || !extensions.isEmpty || minSize != nil || maxSize != nil || modified != nil
+    }
+
+    var isEmpty: Bool {
+        textQuery.isEmpty && !hasFilters
+    }
+
+    static func parse(_ raw: String) -> ParsedSearchQuery {
+        var textParts: [String] = []
+        var kind: KindFilter?
+        var extensions: [String] = []
+        var minSize: Int64?
+        var maxSize: Int64?
+        var modified: ModifiedFilter?
+
+        for token in raw.split(whereSeparator: \.isWhitespace).map(String.init) {
+            let lower = token.lowercased()
+            if lower.hasPrefix("kind:") {
+                let value = String(lower.dropFirst(5))
+                if let parsed = parseKind(value) {
+                    kind = parsed
+                    continue
+                }
+            } else if lower.hasPrefix("ext:") {
+                let value = String(lower.dropFirst(4)).trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                if !value.isEmpty {
+                    extensions.append(value)
+                    continue
+                }
+            } else if lower.hasPrefix("size:>") || lower.hasPrefix("size:>=") {
+                let rawSize = lower.hasPrefix("size:>=") ? String(lower.dropFirst(7)) : String(lower.dropFirst(6))
+                if let bytes = parseByteSize(rawSize) {
+                    minSize = bytes
+                    continue
+                }
+            } else if lower.hasPrefix("size:<") || lower.hasPrefix("size:<=") {
+                let rawSize = lower.hasPrefix("size:<=") ? String(lower.dropFirst(7)) : String(lower.dropFirst(6))
+                if let bytes = parseByteSize(rawSize) {
+                    maxSize = bytes
+                    continue
+                }
+            } else if lower.hasPrefix("modified:") {
+                let value = String(lower.dropFirst(9))
+                if let parsed = ModifiedFilter(rawValue: value) {
+                    modified = parsed
+                    continue
+                }
+            }
+            textParts.append(token)
+        }
+
+        return ParsedSearchQuery(
+            textQuery: textParts.joined(separator: " "),
+            kind: kind,
+            extensions: extensions,
+            minSize: minSize,
+            maxSize: maxSize,
+            modified: modified
+        )
+    }
+
+    func matchesFilters(_ item: FileItem, now: Date = Date()) -> Bool {
+        if let kind {
+            switch kind {
+            case .folder:
+                guard item.isFolder else { return false }
+            case .image:
+                guard item.isImageFile else { return false }
+            case .video:
+                guard item.contentType?.conforms(to: .movie) == true || item.contentType?.conforms(to: .video) == true else { return false }
+            case .audio:
+                guard item.contentType?.conforms(to: .audio) == true else { return false }
+            case .pdf:
+                guard item.fileExtension.lowercased() == "pdf" || item.contentType?.conforms(to: .pdf) == true else { return false }
+            case .document:
+                let docExts: Set<String> = ["doc", "docx", "rtf", "txt", "md", "pages", "odt", "pdf", "xls", "xlsx", "numbers", "ppt", "pptx", "key"]
+                let conforms = item.contentType?.conforms(to: .text) == true || item.contentType?.conforms(to: .pdf) == true
+                guard conforms || docExts.contains(item.fileExtension.lowercased()) else { return false }
+            case .archive:
+                guard item.isSupportedArchive else { return false }
+            }
+        }
+        if !extensions.isEmpty {
+            guard extensions.contains(item.fileExtension.lowercased()) else { return false }
+        }
+        if let minSize {
+            guard !item.isFolder, let size = item.size, size >= minSize else { return false }
+        }
+        if let maxSize {
+            guard !item.isFolder, let size = item.size, size <= maxSize else { return false }
+        }
+        if let modified {
+            guard let date = item.modified else { return false }
+            let cal = Calendar.current
+            let cutoff: Date
+            switch modified {
+            case .today: cutoff = cal.startOfDay(for: now)
+            case .week: cutoff = cal.date(byAdding: .day, value: -7, to: now) ?? now
+            case .month: cutoff = cal.date(byAdding: .month, value: -1, to: now) ?? now
+            }
+            guard date >= cutoff else { return false }
+        }
+        return true
+    }
+
+    private static func parseKind(_ value: String) -> KindFilter? {
+        switch value {
+        case "image", "images", "photo", "photos", "picture", "pictures": return .image
+        case "video", "videos", "movie", "movies": return .video
+        case "audio", "music", "sound": return .audio
+        case "pdf": return .pdf
+        case "doc", "docs", "document", "documents": return .document
+        case "zip", "archive", "archives": return .archive
+        case "folder", "folders", "dir", "directory": return .folder
+        default: return nil
+        }
+    }
+
+    static func parseByteSize(_ raw: String) -> Int64? {
+        let s = raw.trimmingCharacters(in: .whitespaces).uppercased()
+        let suffixes: [(String, Double)] = [
+            ("GB", 1_000_000_000), ("G", 1_000_000_000),
+            ("MB", 1_000_000), ("M", 1_000_000),
+            ("KB", 1_000), ("K", 1_000),
+            ("B", 1),
+        ]
+        for (suffix, mult) in suffixes where s.hasSuffix(suffix) {
+            let numStr = String(s.dropLast(suffix.count))
+            if let num = Double(numStr), num >= 0 { return Int64(num * mult) }
+            return nil
+        }
+        if let num = Double(s), num >= 0 { return Int64(num) }
+        return nil
+    }
+}
+
 /// Matches file names the way Explorer's search box does: substring, or wildcards (`*.txt`, `IMG_???.jpg`).
 struct NameMatcher {
     let query: String
@@ -202,20 +356,22 @@ enum SearchService {
             let flag = CancellationFlag()
             continuation.onTermination = { _ in flag.cancel() }
             DispatchQueue.global(qos: .userInitiated).async {
-                let matcher = NameMatcher(query)
-                guard !matcher.query.isEmpty else {
+                let parsed = ParsedSearchQuery.parse(query)
+                guard !parsed.isEmpty else {
                     continuation.finish()
                     return
                 }
+                let matcher = NameMatcher(parsed.textQuery)
                 let skipped = options.includeSystemDirectories ? [] : ProtectedFiles.systemDirectories.filter { $0 != root.pathKey }
                 var seen = Set<String>()
 
-                // Fast path: Spotlight index.
+                // Fast path: Spotlight index (when there is a text query).
                 let indexed = isSpotlightIndexed(root)
-                if indexed, let predicate = spotlightQuery(for: query, searchContents: options.searchContents) {
+                if indexed, !parsed.textQuery.isEmpty, let predicate = spotlightQuery(for: parsed.textQuery, searchContents: options.searchContents) {
                     runSpotlight(
                         root: root,
                         predicate: predicate,
+                        parsed: parsed,
                         options: options,
                         skipped: skipped,
                         flag: flag,
@@ -261,7 +417,8 @@ enum SearchService {
                     }
                     let key = url.pathKey
                     if seen.contains(key) { continue }
-                    if matches(url, matcher: matcher, options: options), let item = FileItem(url: url) {
+                    let textMatch = parsed.textQuery.isEmpty || matches(url, matcher: matcher, options: options)
+                    if textMatch, let item = FileItem(url: url), parsed.matchesFilters(item) {
                         seen.insert(key)
                         batch.append(item)
                     }
@@ -280,6 +437,7 @@ enum SearchService {
     private static func runSpotlight(
         root: URL,
         predicate: String,
+        parsed: ParsedSearchQuery,
         options: SearchOptions,
         skipped: [String],
         flag: CancellationFlag,
@@ -303,7 +461,7 @@ enum SearchService {
             if !skipped.isEmpty, skipped.contains(where: { key == $0 || key.hasPrefix($0 + "/") }) { continue }
             if options.hideProtected, ProtectedFiles.isProtected(url) { continue }
             if !options.showHidden, isPathHidden(url, below: root) { continue }
-            if let item = FileItem(url: url) {
+            if let item = FileItem(url: url), parsed.matchesFilters(item) {
                 seen.insert(key)
                 batch.append(item)
             }

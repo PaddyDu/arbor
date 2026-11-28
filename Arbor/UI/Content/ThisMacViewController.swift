@@ -84,6 +84,14 @@ final class ThisMacViewController: NSViewController {
             addSection(String(localized: "Network locations (\(networkTiles.count))"), tiles: networkTiles, tileSize: NSSize(width: Self.columnWidth, height: 68))
         }
 
+        let favorites = Preferences.shared.favoriteFiles
+        if !favorites.isEmpty {
+            let favTiles = favorites.map { url in
+                TileView(url: url, title: Location.displayName(of: url), subtitle: nil, volume: nil)
+            }
+            addSection(String(localized: "Favorites (\(favTiles.count))"), tiles: favTiles, tileSize: NSSize(width: Self.columnWidth, height: 58))
+        }
+
         if let selectedURL, !tiles.contains(where: { Self.same($0.url, selectedURL) }) { self.selectedURL = nil }
         for tile in tiles { tile.isSelected = selectedURL.map { Self.same(tile.url, $0) } ?? false }
     }

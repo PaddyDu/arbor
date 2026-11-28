@@ -84,6 +84,10 @@ extension BrowserViewController {
             presenter?.selectEdge(last: false)
         case (KeyCode.end, []) where inContent:
             presenter?.selectEdge(last: true)
+        case (KeyCode.equal, [.command]), (KeyCode.equal, [.command, .shift]), (KeyCode.numpadPlus, [.command]):
+            zoomInLayout(nil)
+        case (KeyCode.minus, [.command]), (KeyCode.numpadMinus, [.command]):
+            zoomOutLayout(nil)
         default:
             if flags == [.control, .shift], let index = KeyCode.digits.firstIndex(of: code) {
                 setViewMode(ViewMode.allCases[index])
@@ -215,8 +219,15 @@ extension BrowserViewController: AddressBarDelegate {
     }
 
     func addressBarSubmit(path: String) -> Bool {
-        // \\server\share and smb://server/share connect to the server, as in Explorer.
+        // Explorer-style shell commands in the address bar: type `cmd`, `terminal`, `zsh`, `bash`, or `powershell`.
         let trimmed = path.trimmingCharacters(in: .whitespaces)
+        if ["cmd", "terminal", "zsh", "bash", "powershell"].contains(trimmed.lowercased()),
+           location.folderURL != nil {
+            openInTerminal(nil)
+            presenter?.focusContent()
+            return true
+        }
+        // \\server\share and smb://server/share connect to the server, as in Explorer.
         if trimmed.hasPrefix("\\\\") || trimmed.range(of: "^(smb|cifs|afp|nfs|webdav)://", options: [.regularExpression, .caseInsensitive]) != nil,
            let url = NetworkLocations.normalizedURL(trimmed) {
             connect(to: url, remember: false, reconnect: false)
@@ -261,6 +272,8 @@ extension BrowserViewController: AddressBarDelegate {
             displayLocation()
         case .folder(let root):
             navigate(to: .search(root: root, query: trimmed))
+        case .archive(let url, _):
+            navigate(to: .search(root: url.parentFolder, query: trimmed))
         case .thisMac:
             break
         }

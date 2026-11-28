@@ -98,6 +98,10 @@ enum KeyCode {
     static let v: UInt16 = 9
     static let n: UInt16 = 45
     static let p: UInt16 = 35
+    static let equal: UInt16 = 24
+    static let minus: UInt16 = 27
+    static let numpadPlus: UInt16 = 69
+    static let numpadMinus: UInt16 = 78
     /// Number row 1…8.
     static let digits: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28]
 }
