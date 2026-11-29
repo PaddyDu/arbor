@@ -8,10 +8,12 @@ struct NewItemTemplate: Hashable {
         case rtf
         case markdown
         case emptyZip
-        case shellScript
         case officeDocx
         case officeXlsx
         case officePptx
+        case odfText
+        case odfSpreadsheet
+        case odfPresentation
         case userFile(URL)
     }
 
@@ -23,8 +25,8 @@ struct NewItemTemplate: Hashable {
     let appBundleID: String?
 }
 
-/// Discovers "New ▸" document types based on installed macOS apps and the user's Templates folder,
-/// recreating Windows Explorer's ShellNew menu.
+/// Discovers "New ▸" document types strictly from installed macOS apps and the user's Templates folder,
+/// recreating Windows Explorer's ShellNew menu without showing entries for apps that aren't installed.
 enum NewItemTemplates {
     /// User-customizable templates folder: drop any file here to add it to "New ▸".
     static var templatesFolderURL: URL {
@@ -32,80 +34,158 @@ enum NewItemTemplates {
             .appendingPathComponent("Library/Application Support/Arbor/Templates", isDirectory: true)
     }
 
-    static func availableTemplates() -> [NewItemTemplate] {
-        var result: [NewItemTemplate] = [
-            NewItemTemplate(
-                id: "txt",
-                title: String(localized: "Text Document"),
-                defaultBaseName: String(localized: "New Text Document"),
-                fileExtension: "txt",
-                source: .emptyText,
-                appBundleID: nil
-            ),
-            NewItemTemplate(
-                id: "rtf",
-                title: String(localized: "Rich Text Document"),
-                defaultBaseName: String(localized: "New Rich Text Document"),
-                fileExtension: "rtf",
-                source: .rtf,
-                appBundleID: nil
-            ),
-            NewItemTemplate(
+    static func availableTemplates(
+        isAppInstalled: (String) -> Bool = defaultIsAppInstalled
+    ) -> [NewItemTemplate] {
+        var result: [NewItemTemplate] = []
+
+        // Microsoft Office — each entry appears only when that exact Microsoft app is installed.
+        let hasWord = isAppInstalled("com.microsoft.Word")
+        let hasExcel = isAppInstalled("com.microsoft.Excel")
+        let hasPowerPoint = isAppInstalled("com.microsoft.Powerpoint")
+
+        if hasWord {
+            result.append(NewItemTemplate(
+                id: "docx",
+                title: String(localized: "Microsoft Word Document"),
+                defaultBaseName: String(localized: "New Microsoft Word Document"),
+                fileExtension: "docx",
+                source: .officeDocx,
+                appBundleID: "com.microsoft.Word"
+            ))
+        }
+        if hasExcel {
+            result.append(NewItemTemplate(
+                id: "xlsx",
+                title: String(localized: "Microsoft Excel Worksheet"),
+                defaultBaseName: String(localized: "New Microsoft Excel Worksheet"),
+                fileExtension: "xlsx",
+                source: .officeXlsx,
+                appBundleID: "com.microsoft.Excel"
+            ))
+        }
+        if hasPowerPoint {
+            result.append(NewItemTemplate(
+                id: "pptx",
+                title: String(localized: "Microsoft PowerPoint Presentation"),
+                defaultBaseName: String(localized: "New Microsoft PowerPoint Presentation"),
+                fileExtension: "pptx",
+                source: .officePptx,
+                appBundleID: "com.microsoft.Powerpoint"
+            ))
+        }
+
+        // WPS Office — shown only when installed (for formats not already covered by Microsoft Office).
+        if isAppInstalled("com.kingsoft.wpsoffice.mac") {
+            if !hasWord {
+                result.append(NewItemTemplate(
+                    id: "wps-docx",
+                    title: String(localized: "WPS Writer Document"),
+                    defaultBaseName: String(localized: "New Document"),
+                    fileExtension: "docx",
+                    source: .officeDocx,
+                    appBundleID: "com.kingsoft.wpsoffice.mac"
+                ))
+            }
+            if !hasExcel {
+                result.append(NewItemTemplate(
+                    id: "wps-xlsx",
+                    title: String(localized: "WPS Spreadsheets"),
+                    defaultBaseName: String(localized: "New Worksheet"),
+                    fileExtension: "xlsx",
+                    source: .officeXlsx,
+                    appBundleID: "com.kingsoft.wpsoffice.mac"
+                ))
+            }
+            if !hasPowerPoint {
+                result.append(NewItemTemplate(
+                    id: "wps-pptx",
+                    title: String(localized: "WPS Presentation"),
+                    defaultBaseName: String(localized: "New Presentation"),
+                    fileExtension: "pptx",
+                    source: .officePptx,
+                    appBundleID: "com.kingsoft.wpsoffice.mac"
+                ))
+            }
+        }
+
+        // LibreOffice — OpenDocument formats shown only when LibreOffice is installed.
+        if isAppInstalled("org.libreoffice.script") {
+            result.append(NewItemTemplate(
+                id: "odt",
+                title: String(localized: "OpenDocument Text"),
+                defaultBaseName: String(localized: "New OpenDocument Text"),
+                fileExtension: "odt",
+                source: .odfText,
+                appBundleID: "org.libreoffice.script"
+            ))
+            result.append(NewItemTemplate(
+                id: "ods",
+                title: String(localized: "OpenDocument Spreadsheet"),
+                defaultBaseName: String(localized: "New OpenDocument Spreadsheet"),
+                fileExtension: "ods",
+                source: .odfSpreadsheet,
+                appBundleID: "org.libreoffice.script"
+            ))
+            result.append(NewItemTemplate(
+                id: "odp",
+                title: String(localized: "OpenDocument Presentation"),
+                defaultBaseName: String(localized: "New OpenDocument Presentation"),
+                fileExtension: "odp",
+                source: .odfPresentation,
+                appBundleID: "org.libreoffice.script"
+            ))
+        }
+
+        // Markdown — shown only when a dedicated Markdown editor is installed.
+        let markdownApps = [
+            "abnerworks.Typora",
+            "md.obsidian",
+            "pro.writer.mac",
+            "net.ia.iawriter",
+            "app.cyan.markedit",
+            "com.uranusjr.macdown",
+            "com.ulyssesapp.mac",
+        ]
+        if let mdApp = markdownApps.first(where: isAppInstalled) {
+            result.append(NewItemTemplate(
                 id: "md",
                 title: String(localized: "Markdown Document"),
                 defaultBaseName: String(localized: "New Markdown Document"),
                 fileExtension: "md",
                 source: .markdown,
-                appBundleID: nil
-            ),
-        ]
-
-        // Office / Productivity apps: show when Word/Pages/LibreOffice, Excel/Numbers, PowerPoint/Keynote are installed.
-        if let app = installedApp(bundleIDs: ["com.microsoft.Word", "com.apple.iWork.Pages", "org.libreoffice.script"]) {
-            result.append(NewItemTemplate(
-                id: "docx",
-                title: String(localized: "Word Document (.docx)"),
-                defaultBaseName: String(localized: "New Document"),
-                fileExtension: "docx",
-                source: .officeDocx,
-                appBundleID: app
-            ))
-        }
-        if let app = installedApp(bundleIDs: ["com.microsoft.Excel", "com.apple.iWork.Numbers", "org.libreoffice.script"]) {
-            result.append(NewItemTemplate(
-                id: "xlsx",
-                title: String(localized: "Excel Worksheet (.xlsx)"),
-                defaultBaseName: String(localized: "New Worksheet"),
-                fileExtension: "xlsx",
-                source: .officeXlsx,
-                appBundleID: app
-            ))
-        }
-        if let app = installedApp(bundleIDs: ["com.microsoft.Powerpoint", "com.apple.iWork.Keynote", "org.libreoffice.script"]) {
-            result.append(NewItemTemplate(
-                id: "pptx",
-                title: String(localized: "PowerPoint Presentation (.pptx)"),
-                defaultBaseName: String(localized: "New Presentation"),
-                fileExtension: "pptx",
-                source: .officePptx,
-                appBundleID: app
+                appBundleID: mdApp
             ))
         }
 
+        // Rich Text Document — shown only when a dedicated rich-text processor is installed (not bare macOS).
+        let rtfApps = ["com.nisus.NisusWriter", "com.redlex.mellel"]
+        if let rtfApp = rtfApps.first(where: isAppInstalled) {
+            result.append(NewItemTemplate(
+                id: "rtf",
+                title: String(localized: "Rich Text Document"),
+                defaultBaseName: String(localized: "New Rich Text Document"),
+                fileExtension: "rtf",
+                source: .rtf,
+                appBundleID: rtfApp
+            ))
+        }
+
+        // Built-in Windows Explorer baseline: Text Document (.txt) and Compressed (zipped) Folder (.zip).
+        result.append(NewItemTemplate(
+            id: "txt",
+            title: String(localized: "Text Document"),
+            defaultBaseName: String(localized: "New Text Document"),
+            fileExtension: "txt",
+            source: .emptyText,
+            appBundleID: nil
+        ))
         result.append(NewItemTemplate(
             id: "zip",
             title: String(localized: "Compressed (zipped) Folder"),
             defaultBaseName: String(localized: "New Compressed Folder"),
             fileExtension: "zip",
             source: .emptyZip,
-            appBundleID: nil
-        ))
-        result.append(NewItemTemplate(
-            id: "sh",
-            title: String(localized: "Shell Script (.sh)"),
-            defaultBaseName: String(localized: "New Script"),
-            fileExtension: "sh",
-            source: .shellScript,
             appBundleID: nil
         ))
 
@@ -127,6 +207,10 @@ enum NewItemTemplates {
             }
         }
         return result
+    }
+
+    static func defaultIsAppInstalled(_ bundleID: String) -> Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
     }
 
     static func icon(for template: NewItemTemplate) -> NSImage {
@@ -164,28 +248,27 @@ enum NewItemTemplates {
             // Valid empty ZIP archive (End of Central Directory record: PK\x05\x06 + 18 zero bytes).
             let emptyZip = Data([0x50, 0x4B, 0x05, 0x06] + Array(repeating: UInt8(0), count: 18))
             try emptyZip.write(to: destination)
-        case .shellScript:
-            try Data("#!/bin/zsh\n\n".utf8).write(to: destination)
-            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: destination.path)
         case .officeDocx:
-            try writeMinimalOOXML(entries: minimalDocxEntries, to: destination)
+            try writeZipPackage(entries: minimalDocxEntries, to: destination)
         case .officeXlsx:
-            try writeMinimalOOXML(entries: minimalXlsxEntries, to: destination)
+            try writeZipPackage(entries: minimalXlsxEntries, to: destination)
         case .officePptx:
-            try writeMinimalOOXML(entries: minimalPptxEntries, to: destination)
+            try writeZipPackage(entries: minimalPptxEntries, to: destination)
+        case .odfText:
+            try writeZipPackage(entries: minimalOdfEntries(mime: "application/vnd.oasis.opendocument.text", bodyTag: "office:text"), to: destination)
+        case .odfSpreadsheet:
+            try writeZipPackage(entries: minimalOdfEntries(mime: "application/vnd.oasis.opendocument.spreadsheet", bodyTag: "office:spreadsheet"), to: destination)
+        case .odfPresentation:
+            try writeZipPackage(entries: minimalOdfEntries(mime: "application/vnd.oasis.opendocument.presentation", bodyTag: "office:presentation"), to: destination)
         case .userFile(let source):
             try fm.copyItem(at: source, to: destination)
         }
         return destination
     }
 
-    private static func installedApp(bundleIDs: [String]) -> String? {
-        bundleIDs.first { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }
-    }
-
-    private static func writeMinimalOOXML(entries: [(String, String)], to destination: URL) throws {
+    private static func writeZipPackage(entries: [(String, String)], to destination: URL) throws {
         let fm = FileManager.default
-        let staging = fm.temporaryDirectory.appendingPathComponent("arbor-ooxml-\(UUID().uuidString)", isDirectory: true)
+        let staging = fm.temporaryDirectory.appendingPathComponent("arbor-doc-\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: staging) }
         for (relPath, xml) in entries {
             let fileURL = staging.appendingPathComponent(relPath)
@@ -203,6 +286,27 @@ enum NewItemTemplates {
         if process.terminationStatus != 0 {
             throw CocoaError(.fileWriteUnknown)
         }
+    }
+
+    private static func minimalOdfEntries(mime: String, bodyTag: String) -> [(String, String)] {
+        let manifest = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">
+          <manifest:file-entry manifest:full-path="/" manifest:media-type="\(mime)"/>
+          <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
+        </manifest:manifest>
+        """
+        let content = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" office:version="1.2">
+          <office:body><\(bodyTag)/></office:body>
+        </office:document-content>
+        """
+        return [
+            ("mimetype", mime),
+            ("META-INF/manifest.xml", manifest),
+            ("content.xml", content),
+        ]
     }
 
     private static let minimalDocxEntries: [(String, String)] = [

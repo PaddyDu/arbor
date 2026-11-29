@@ -38,7 +38,9 @@ extension BrowserViewController {
         open.attributedTitle = NSAttributedString(string: open.title, attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)])
         menu.addItem(open)
         if allFolders {
-            menu.addItem(menuItem(String(localized: "Open in new tab"), #selector(openInNewTab(_:)), symbol: "plus.square.on.square", urls: urls))
+            if Preferences.shared.enableTabs {
+                menu.addItem(menuItem(String(localized: "Open in new tab"), #selector(openInNewTab(_:)), symbol: "plus.square.on.square", urls: urls))
+            }
             menu.addItem(menuItem(String(localized: "Open in new window"), #selector(openInNewWindow(_:)), symbol: "macwindow.badge.plus", urls: urls))
         }
         if allFiles { menu.addItem(openWithItem(for: urls)) }
@@ -182,7 +184,20 @@ extension BrowserViewController {
         menu.addItem(menuItem(String(localized: "Refresh"), #selector(refresh(_:)), symbol: "arrow.clockwise", key: functionKey(NSF5FunctionKey), modifiers: []))
         menu.addItem(.separator())
 
+        if case .archive(let archiveURL, _) = location {
+            let urls = [archiveURL]
+            menu.addItem(menuItem(String(localized: "Extract All…"), #selector(extractAll(_:)), symbol: "archivebox", urls: urls))
+            menu.addItem(menuItem(String(localized: "Extract Here"), #selector(extractHere(_:)), symbol: "tray.and.arrow.down", urls: urls))
+            menu.addItem(menuItem(String(localized: "Extract to…"), #selector(extractToFolder(_:)), symbol: "folder.badge.plus", urls: urls))
+            menu.addItem(.separator())
+            menu.addItem(menuItem(String(localized: "Show in Finder"), #selector(showInFinder(_:)), symbol: "macwindow", urls: urls))
+            menu.addItem(.separator())
+            menu.addItem(menuItem(String(localized: "Properties"), #selector(showProperties(_:)), symbol: "info.circle", key: "i", urls: urls))
+            return menu
+        }
+
         menu.addItem(menuItem(String(localized: "Paste"), #selector(paste(_:)), symbol: "doc.on.clipboard", key: "v"))
+        menu.addItem(menuItem(String(localized: "Paste alias"), #selector(pasteAlias(_:)), symbol: "arrowshape.turn.up.right"))
         let undoManager = FileOperationService.shared.undoManager
         if undoManager.canUndo {
             let undo = NSMenuItem(title: undoManager.undoMenuItemTitle, action: Selector(("undo:")), keyEquivalent: "z")
@@ -191,11 +206,13 @@ extension BrowserViewController {
         }
         menu.addItem(.separator())
 
-        let newItem = NSMenuItem(title: String(localized: "New"), action: nil, keyEquivalent: "")
-        newItem.image = NSImage.symbol("plus.circle")
-        newItem.submenu = newMenu()
-        menu.addItem(newItem)
-        menu.addItem(.separator())
+        if location.folderURL != nil {
+            let newItem = NSMenuItem(title: String(localized: "New"), action: nil, keyEquivalent: "")
+            newItem.image = NSImage.symbol("plus.circle")
+            newItem.submenu = newMenu()
+            menu.addItem(newItem)
+            menu.addItem(.separator())
+        }
 
         if let folder = location.folderURL {
             menu.addItem(menuItem(String(localized: "Open in Terminal"), #selector(openInTerminal(_:)), symbol: "terminal"))
@@ -336,14 +353,18 @@ extension BrowserViewController {
         guard node.kind != .separator else { return nil }
         let menu = NSMenu()
         if node.kind == .thisMac {
-            menu.addItem(menuItem(String(localized: "Open in new tab"), #selector(openThisMacInNewTab(_:))))
-            menu.addItem(.separator())
+            if Preferences.shared.enableTabs {
+                menu.addItem(menuItem(String(localized: "Open in new tab"), #selector(openThisMacInNewTab(_:))))
+                menu.addItem(.separator())
+            }
             menu.addItem(menuItem(String(localized: "Map network drive…"), #selector(mapNetworkDrive(_:)), symbol: "externaldrive.badge.plus"))
             return menu
         }
         guard let url = node.url else { return nil }
         let urls = [url]
-        menu.addItem(menuItem(String(localized: "Open in new tab"), #selector(openInNewTab(_:)), symbol: "plus.square.on.square", urls: urls))
+        if Preferences.shared.enableTabs {
+            menu.addItem(menuItem(String(localized: "Open in new tab"), #selector(openInNewTab(_:)), symbol: "plus.square.on.square", urls: urls))
+        }
         menu.addItem(menuItem(String(localized: "Open in new window"), #selector(openInNewWindow(_:)), symbol: "macwindow.badge.plus", urls: urls))
         menu.addItem(.separator())
         if node.kind != .volume {

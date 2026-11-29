@@ -311,6 +311,9 @@ final class AddressBoxView: NSView {
 
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.cornerRadius = bounds.height / 2
+            layer?.cornerCurve = .continuous
+            layer?.masksToBounds = true
             layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
             layer?.borderColor = (isEditing ? NSColor.controlAccentColor : NSColor.separatorColor.withAlphaComponent(0.45)).cgColor
             layer?.borderWidth = isEditing ? 2 : 1

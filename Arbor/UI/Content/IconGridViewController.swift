@@ -87,9 +87,9 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
             let item = self.items[self.flat(indexPath)]
             if item.isFolder { self.delegate?.presenter(self, openInNewTab: [item]) }
         }
-        collectionView.menuProvider = { [weak self] in
+        collectionView.menuProvider = { [weak self] hitItem in
             guard let self else { return nil }
-            return self.delegate?.presenter(self, menuFor: self.selectedItems)
+            return self.delegate?.presenter(self, menuFor: hitItem ? self.selectedItems : [])
         }
         collectionView.typeSelectHandler = { [weak self] prefix in self?.typeSelect(prefix) }
         collectionView.isSingleClickMode = { [weak self] in self?.context.display.singleClickToOpen ?? false }
@@ -102,11 +102,16 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
             self.hoverChanged(path.map(self.flat) ?? -1)
         }
 
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
+        let scroll = ExplorerScrollView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
         scroll.documentView = collectionView
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
+        scroll.backgroundMenuProvider = { [weak self] in
+            guard let self else { return nil }
+            self.collectionView.deselectAll(nil)
+            return self.delegate?.presenter(self, menuFor: [])
+        }
         view = scroll
         apply(mode)
     }
@@ -537,7 +542,7 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
 final class ExplorerCollectionView: NSCollectionView {
     var onDoubleClick: ((IndexPath) -> Void)?
     var onMiddleClick: ((IndexPath) -> Void)?
-    var menuProvider: (() -> NSMenu?)?
+    var menuProvider: ((Bool) -> NSMenu?)?
     var typeSelectHandler: ((String) -> Void)?
     var onSingleClickOpen: ((IndexPath) -> Void)?
     var onHover: ((IndexPath?) -> Void)?
@@ -590,7 +595,8 @@ final class ExplorerCollectionView: NSCollectionView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let point = convert(event.locationInWindow, from: nil)
-        if let path = indexPathForItem(at: point) {
+        let hitPath = indexPathForItem(at: point)
+        if let path = hitPath {
             if !selectionIndexPaths.contains(path) {
                 selectionIndexPaths = [path]
                 delegate?.collectionView?(self, didSelectItemsAt: [path])
@@ -601,7 +607,7 @@ final class ExplorerCollectionView: NSCollectionView {
             delegate?.collectionView?(self, didDeselectItemsAt: old)
         }
         window?.makeFirstResponder(self)
-        return menuProvider?()
+        return menuProvider?(hitPath != nil)
     }
 
     override func keyDown(with event: NSEvent) {

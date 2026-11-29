@@ -63,6 +63,8 @@ extension BrowserViewController: NSMenuItemValidation {
             return location.folderURL != nil && !targets.isEmpty && targets.allSatisfy(isRemovable)
         case #selector(paste(_:)):
             return pasteDestination(sender) != nil && FileClipboard.shared.hasFiles
+        case #selector(pasteAlias(_:)):
+            return pasteDestination(sender) != nil && FileClipboard.shared.hasFiles && !FileClipboard.shared.isCut
         case #selector(renameSelection(_:)):
             return !navigationPane.hasFocus && presenter != nil && !(presenter?.selectedItems.isEmpty ?? true)
                 && (presenter?.selectedItems.allSatisfy { isRemovable($0.url) } ?? false)
@@ -268,6 +270,15 @@ extension BrowserViewController: NSMenuItemValidation {
             if isCut, !created.isEmpty { FileClipboard.shared.clearAfterMove() }
             self?.selectAfterOperation(created, in: destination)
         }
+    }
+
+    /// Explorer's "Paste shortcut": creates Finder-compatible aliases for copied clipboard items.
+    @objc func pasteAlias(_ sender: Any?) {
+        guard let destination = pasteDestination(sender), !FileClipboard.shared.isCut else { return }
+        let urls = FileClipboard.shared.fileURLs
+        guard !urls.isEmpty else { return }
+        let created = urls.compactMap { FileOperationService.shared.createAlias(for: $0, in: destination, window: view.window) }
+        if !created.isEmpty { selectAfterOperation(created, in: destination) }
     }
 
     @objc func duplicate(_ sender: Any?) {

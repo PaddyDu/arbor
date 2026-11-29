@@ -478,19 +478,73 @@ final class ArchiveAndTemplateTests: XCTestCase {
             NewItemTemplate(id: "rtf", title: "RTF", defaultBaseName: "Rich", fileExtension: "rtf", source: .rtf, appBundleID: nil),
             NewItemTemplate(id: "md", title: "MD", defaultBaseName: "Doc", fileExtension: "md", source: .markdown, appBundleID: nil),
             NewItemTemplate(id: "zip", title: "ZIP", defaultBaseName: "Empty", fileExtension: "zip", source: .emptyZip, appBundleID: nil),
-            NewItemTemplate(id: "sh", title: "SH", defaultBaseName: "Run", fileExtension: "sh", source: .shellScript, appBundleID: nil),
             NewItemTemplate(id: "docx", title: "DOCX", defaultBaseName: "Word", fileExtension: "docx", source: .officeDocx, appBundleID: nil),
             NewItemTemplate(id: "xlsx", title: "XLSX", defaultBaseName: "Excel", fileExtension: "xlsx", source: .officeXlsx, appBundleID: nil),
             NewItemTemplate(id: "pptx", title: "PPTX", defaultBaseName: "Slides", fileExtension: "pptx", source: .officePptx, appBundleID: nil),
+            NewItemTemplate(id: "odt", title: "ODT", defaultBaseName: "Writer", fileExtension: "odt", source: .odfText, appBundleID: nil),
+            NewItemTemplate(id: "ods", title: "ODS", defaultBaseName: "Calc", fileExtension: "ods", source: .odfSpreadsheet, appBundleID: nil),
+            NewItemTemplate(id: "odp", title: "ODP", defaultBaseName: "Impress", fileExtension: "odp", source: .odfPresentation, appBundleID: nil),
         ]
         for template in templates {
             let url = try NewItemTemplates.create(template, in: sandbox)
             XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "Missing created file for \(template.id)")
             XCTAssertEqual(url.pathExtension.lowercased(), template.fileExtension)
         }
-        // Verify valid ZIP magic for generated OOXML docx
+        // Verify valid ZIP magic for generated OOXML docx and ODF odt
         let docxData = try Data(contentsOf: sandbox.appendingPathComponent("Word.docx"))
         XCTAssertEqual(docxData.prefix(2), Data([0x50, 0x4B]))
+        let odtData = try Data(contentsOf: sandbox.appendingPathComponent("Writer.odt"))
+        XCTAssertEqual(odtData.prefix(2), Data([0x50, 0x4B]))
+    }
+
+    func testNewItemTemplatesOnlyShowInstalledApps() {
+        let bare = NewItemTemplates.availableTemplates(isAppInstalled: { _ in false })
+            .filter { if case .userFile = $0.source { return false }; return true }
+            .map(\.id)
+        XCTAssertEqual(bare, ["txt", "zip"])
+
+        let wordOnly = NewItemTemplates.availableTemplates(isAppInstalled: { $0 == "com.microsoft.Word" })
+            .filter { if case .userFile = $0.source { return false }; return true }
+            .map(\.id)
+        XCTAssertEqual(wordOnly, ["docx", "txt", "zip"])
+
+        let libreAndMd = NewItemTemplates.availableTemplates(isAppInstalled: { $0 == "org.libreoffice.script" || $0 == "md.obsidian" })
+            .filter { if case .userFile = $0.source { return false }; return true }
+            .map(\.id)
+        XCTAssertEqual(libreAndMd, ["odt", "ods", "odp", "md", "txt", "zip"])
+    }
+
+    func testDetailsHitRowOutsideLastColumnIsEmptySpace() {
+        let controller = DetailsViewController()
+        let scroll = controller.view
+        scroll.frame = NSRect(x: 0, y: 0, width: 1200, height: 400)
+        scroll.layoutSubtreeIfNeeded()
+        let item = FileItem(
+            url: sandbox,
+            name: "Folder",
+            isDirectory: true,
+            isPackage: false,
+            isSymbolicLink: false,
+            isAlias: false,
+            isHidden: false,
+            size: nil,
+            modified: nil,
+            created: nil,
+            kind: "File folder",
+            contentType: .folder,
+            linkedFolderURL: nil
+        )
+        let ctx = PresentationContext(showExtensions: true, cutPaths: [], isSearch: false, viewMode: .details, sort: SortOrder())
+        controller.show(items: [item], context: ctx, scrollToTop: true)
+        controller.tableView.frame = NSRect(x: 0, y: 0, width: 1200, height: 400)
+        controller.tableView.layoutSubtreeIfNeeded()
+
+        let rightEdge = controller.tableView.contentRightEdge
+        XCTAssertGreaterThan(rightEdge, 100)
+        XCTAssertEqual(controller.tableView.hitRow(at: NSPoint(x: 50, y: 12)), 0)
+        XCTAssertEqual(controller.tableView.hitRow(at: NSPoint(x: rightEdge - 2, y: 12)), 0)
+        XCTAssertEqual(controller.tableView.hitRow(at: NSPoint(x: rightEdge + 40, y: 12)), -1)
+        XCTAssertEqual(controller.tableView.hitRow(at: NSPoint(x: 50, y: 200)), -1)
     }
 
     func testArchiveCompressListAndExtractZipAndTarGz() async throws {

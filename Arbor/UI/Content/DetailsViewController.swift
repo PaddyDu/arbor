@@ -122,6 +122,9 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         tableView.headerView?.menu = makeHeaderMenu()
         tableView.menuProvider = { [weak self] row in
             guard let self else { return nil }
+            if row < 0 {
+                return self.delegate?.presenter(self, menuFor: [])
+            }
             if let title = self.headerTitle(row) {
                 return self.groupHeaderMenu(for: title)
             }
@@ -146,12 +149,17 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         }
         tableView.onHover = { [weak self] row in self?.hoverChanged(row) }
 
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
+        let scroll = ExplorerScrollView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
         scroll.documentView = tableView
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
+        scroll.backgroundMenuProvider = { [weak self] in
+            guard let self else { return nil }
+            self.tableView.deselectAll(nil)
+            return self.delegate?.presenter(self, menuFor: [])
+        }
         view = scroll
     }
 
@@ -411,6 +419,18 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         rows.indices.contains(row) && item(row) == nil
     }
 
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        ExplorerTableRowView()
+    }
+
+    func tableViewColumnDidResize(_ notification: Notification) {
+        tableView.needsDisplay = true
+    }
+
+    func tableViewColumnDidMove(_ notification: Notification) {
+        tableView.needsDisplay = true
+    }
+
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { item(row) != nil }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
@@ -566,7 +586,43 @@ final class HeaderMenuStateUpdater: NSObject, NSMenuDelegate {
     }
 }
 
-/// NSTableView with Explorer mouse behaviour: right-click selects, and a slow second click renames.
+/// Draws selection highlights bounded to the visible columns (stopping at the last column edge),
+/// matching Windows Explorer's Details view so the gutter to the right remains empty folder space.
+final class ExplorerTableRowView: NSTableRowView {
+    override func drawSelection(in dirtyRect: NSRect) {
+        guard selectionHighlightStyle != .none, isSelected else { return }
+        var highlightRect = bounds
+        if let table = superview as? ExplorerTableView {
+            let maxRight = table.contentRightEdge + 4
+            if maxRight > 0, highlightRect.width > maxRight {
+                highlightRect.size.width = maxRight
+            }
+        }
+        highlightRect = highlightRect.insetBy(dx: 4, dy: 1)
+        let color: NSColor = isEmphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor
+        color.setFill()
+        let r = ArborMetrics.selectionCornerRadius
+        NSBezierPath(roundedRect: highlightRect, xRadius: r, yRadius: r).fill()
+    }
+}
+
+/// NSScrollView that guarantees right-clicking any empty background area still opens the folder menu.
+final class ExplorerScrollView: NSScrollView {
+    var backgroundMenuProvider: (() -> NSMenu?)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        if let doc = documentView {
+            let docPoint = doc.convert(event.locationInWindow, from: nil)
+            if doc.bounds.contains(docPoint) {
+                return doc.menu(for: event)
+            }
+        }
+        return backgroundMenuProvider?()
+    }
+}
+
+/// NSTableView with Explorer mouse behaviour: right-click selects, slow second click renames,
+/// clicking outside the last column acts as empty folder space (folder menu & marquee selection).
 final class ExplorerTableView: NSTableView {
     var menuProvider: ((Int) -> NSMenu?)?
     var onGroupClick: ((Int) -> Void)?
@@ -578,6 +634,31 @@ final class ExplorerTableView: NSTableView {
     private var slowClickRow = -1
     private var hoveredRow = -1
     private var hoverArea: NSTrackingArea?
+    private var marqueeRect: NSRect?
+
+    /// Right edge of the rightmost visible column; everything to the right is empty folder space.
+    var contentRightEdge: CGFloat {
+        guard let last = tableColumns.lastIndex(where: { !$0.isHidden }) else { return 0 }
+        return rect(ofColumn: last).maxX
+    }
+
+    /// Returns the row at `point` only when `point` falls within the visible columns (or on a group header).
+    /// Returns -1 when clicking past the last column or in empty space below the rows.
+    func hitRow(at point: NSPoint) -> Int {
+        let r = row(at: point)
+        guard r >= 0 else { return -1 }
+        if delegate?.tableView?(self, isGroupRow: r) == true { return r }
+        return (point.x >= 0 && point.x <= contentRightEdge) ? r : -1
+    }
+
+    func rowHighlightRect(for row: Int) -> NSRect {
+        var r = rect(ofRow: row)
+        let maxRight = contentRightEdge + 4
+        if maxRight > 0, r.width > maxRight {
+            r.size.width = maxRight
+        }
+        return r.insetBy(dx: 4, dy: 1)
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -589,7 +670,7 @@ final class ExplorerTableView: NSTableView {
 
     override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
-        let next = row(at: convert(event.locationInWindow, from: nil))
+        let next = hitRow(at: convert(event.locationInWindow, from: nil))
         if next != hoveredRow {
             let previous = hoveredRow
             hoveredRow = next
@@ -610,34 +691,54 @@ final class ExplorerTableView: NSTableView {
     }
 
     override func drawRow(_ row: Int, clipRect: NSRect) {
-        if row == hoveredRow, !isRowSelected(row) {
+        if row == hoveredRow, !isRowSelected(row), delegate?.tableView?(self, isGroupRow: row) != true {
             NSColor.labelColor.withAlphaComponent(0.045).setFill()
             let r = ArborMetrics.selectionCornerRadius
-            NSBezierPath(roundedRect: rect(ofRow: row).insetBy(dx: 4, dy: 1), xRadius: r, yRadius: r).fill()
+            NSBezierPath(roundedRect: rowHighlightRect(for: row), xRadius: r, yRadius: r).fill()
         }
         super.drawRow(row, clipRect: clipRect)
     }
 
-    override func menu(for event: NSEvent) -> NSMenu? {
-        let row = row(at: convert(event.locationInWindow, from: nil))
-        if row >= 0, delegate?.tableView?(self, isGroupRow: row) == true {
-            return menuProvider?(row)
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        if let marquee = marqueeRect {
+            NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
+            marquee.fill()
+            NSColor.controlAccentColor.withAlphaComponent(0.65).setStroke()
+            let border = NSBezierPath(rect: marquee.insetBy(dx: 0.5, dy: 0.5))
+            border.lineWidth = 1
+            border.stroke()
         }
-        if row >= 0 {
-            if !selectedRowIndexes.contains(row) { selectRowIndexes([row], byExtendingSelection: false) }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let point = convert(event.locationInWindow, from: nil)
+        let hit = hitRow(at: point)
+        if hit >= 0, delegate?.tableView?(self, isGroupRow: hit) == true {
+            return menuProvider?(hit)
+        }
+        if hit >= 0 {
+            if !selectedRowIndexes.contains(hit) { selectRowIndexes([hit], byExtendingSelection: false) }
         } else {
             deselectAll(nil)
         }
         window?.makeFirstResponder(self)
-        return menuProvider?(row)
+        return menuProvider?(hit)
     }
 
     override func mouseDown(with event: NSEvent) {
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(fireSlowClick), object: nil)
         let point = convert(event.locationInWindow, from: nil)
-        let row = row(at: point)
-        if row >= 0, delegate?.tableView?(self, isGroupRow: row) == true {
-            onGroupClick?(row)
+        let hit = hitRow(at: point)
+        if hit >= 0, delegate?.tableView?(self, isGroupRow: hit) == true {
+            onGroupClick?(hit)
+            return
+        }
+        // Clicking outside the last column or in empty space below the rows acts as empty folder space:
+        // a plain click clears selection; dragging draws a Windows Explorer marquee selection rectangle.
+        if hit < 0 {
+            window?.makeFirstResponder(self)
+            trackMarqueeSelection(from: point, event: event)
             return
         }
         let column = column(at: point)
@@ -645,26 +746,61 @@ final class ExplorerTableView: NSTableView {
         let plainClick = event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty
         let singleClickMode = isSingleClickMode()
         let startLocation = NSEvent.mouseLocation
-        let eligible = !singleClickMode && event.clickCount == 1 && plainClick && onName && row >= 0
-            && selectedRowIndexes == IndexSet(integer: row) && window?.firstResponder === self
+        let eligible = !singleClickMode && event.clickCount == 1 && plainClick && onName && hit >= 0
+            && selectedRowIndexes == IndexSet(integer: hit) && window?.firstResponder === self
         let started = Date()
         super.mouseDown(with: event)
-        if singleClickMode, plainClick, event.clickCount == 1, row >= 0 {
+        if singleClickMode, plainClick, event.clickCount == 1, hit >= 0 {
             // Open on click, but not when the click turned into a drag.
             let end = NSEvent.mouseLocation
-            if hypot(end.x - startLocation.x, end.y - startLocation.y) < 4 { onSingleClickOpen?(row) }
+            if hypot(end.x - startLocation.x, end.y - startLocation.y) < 4 { onSingleClickOpen?(hit) }
             return
         }
-        if eligible, selectedRowIndexes == IndexSet(integer: row), Date().timeIntervalSince(started) < 0.5 {
-            slowClickRow = row
+        if eligible, selectedRowIndexes == IndexSet(integer: hit), Date().timeIntervalSince(started) < 0.5 {
+            slowClickRow = hit
             perform(#selector(fireSlowClick), with: nil, afterDelay: NSEvent.doubleClickInterval + 0.05)
+        }
+    }
+
+    private func trackMarqueeSelection(from anchor: NSPoint, event: NSEvent) {
+        let additive = event.modifierFlags.contains(.command) || event.modifierFlags.contains(.shift)
+        let baseSelection = additive ? selectedRowIndexes : IndexSet()
+        if !additive { deselectAll(nil) }
+        var dragged = false
+        while let next = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            if next.type == .leftMouseUp { break }
+            let current = convert(next.locationInWindow, from: nil)
+            if !dragged, hypot(current.x - anchor.x, current.y - anchor.y) < 4 { continue }
+            dragged = true
+            let box = NSRect(
+                x: min(anchor.x, current.x),
+                y: min(anchor.y, current.y),
+                width: abs(current.x - anchor.x),
+                height: abs(current.y - anchor.y)
+            )
+            marqueeRect = box
+            autoscroll(with: next)
+            let range = rows(in: box)
+            var matched = IndexSet()
+            if range.length > 0 {
+                for r in range.location..<(range.location + range.length) {
+                    guard delegate?.tableView?(self, isGroupRow: r) != true else { continue }
+                    if rowHighlightRect(for: r).intersects(box) { matched.insert(r) }
+                }
+            }
+            selectRowIndexes(baseSelection.union(matched), byExtendingSelection: false)
+            needsDisplay = true
+        }
+        if marqueeRect != nil {
+            marqueeRect = nil
+            needsDisplay = true
         }
     }
 
     override func otherMouseUp(with event: NSEvent) {
         if event.buttonNumber == 2 {
-            let row = row(at: convert(event.locationInWindow, from: nil))
-            if row >= 0 { onMiddleClick?(row) }
+            let hit = hitRow(at: convert(event.locationInWindow, from: nil))
+            if hit >= 0 { onMiddleClick?(hit) }
             return
         }
         super.otherMouseUp(with: event)
