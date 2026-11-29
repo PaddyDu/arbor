@@ -24,6 +24,9 @@ extension BrowserViewController {
         case (KeyCode.f5, []):
             refresh(nil)
             return true
+        case (KeyCode.f6, []):
+            (view.window?.windowController as? BrowserWindowController)?.focusOtherPane()
+            return true
         default:
             break
         }
@@ -311,9 +314,31 @@ extension BrowserViewController: QLPreviewPanelDataSource, QLPreviewPanelDelegat
     override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
 
     override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
-        quickLookURLs = selectedContentItems.map(\.url)
+        prepareQuickLookURLs(for: selectedContentItems, panel: panel)
         panel.dataSource = self
         panel.delegate = self
+    }
+
+    func prepareQuickLookURLs(for selection: [FileItem], panel: QLPreviewPanel) {
+        let regular = selection.filter { !$0.isArchiveEntry }.map(\.url)
+        let archiveEntries = selection.filter { $0.isArchiveEntry && !$0.isFolder }
+        quickLookURLs = regular
+        guard !archiveEntries.isEmpty else { return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak panel] in
+            var extracted: [URL] = []
+            for entry in archiveEntries {
+                if let parsed = ArchiveService.parseEntryURL(entry.url),
+                   let temp = try? ArchiveService.extractSingleEntry(archive: parsed.archive, innerPath: parsed.innerPath) {
+                    extracted.append(temp)
+                }
+            }
+            guard !extracted.isEmpty else { return }
+            DispatchQueue.main.async {
+                guard let self, let panel, panel.isVisible, panel.dataSource === self else { return }
+                self.quickLookURLs = regular + extracted
+                panel.reloadData()
+            }
+        }
     }
 
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {

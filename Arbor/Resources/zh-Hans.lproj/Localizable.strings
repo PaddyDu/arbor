@@ -410,3 +410,11 @@
 "Execute" = "执行";
 "POSIX mode: %@" = "POSIX 权限: %@";
 "Owner: %@   Group: %@" = "所有者: %1$@   组: %2$@";
+"System Default" = "跟随系统";
+"Language:" = "语言:";
+"Enable tabs (multiple tabs in one window)" = "启用标签页（在单个窗口中使用多个标签页）";
+"Show Tab Bar" = "显示标签栏";
+"Restart Arbor to apply the new language?" = "重新启动 Arbor 以应用新语言？";
+"The language change will take effect the next time Arbor opens." = "语言更改将在下次打开 Arbor 时生效。";
+"Restart Now" = "立即重启";
+"Later" = "稍后";

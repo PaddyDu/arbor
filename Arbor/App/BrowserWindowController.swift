@@ -40,7 +40,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         window.contentViewController = splitController
         window.setContentSize(NSSize(width: 1180, height: 720))
         window.minSize = NSSize(width: 640, height: 400)
-        window.tabbingMode = .preferred
+        window.tabbingMode = Preferences.shared.enableTabs ? .preferred : .disallowed
         window.tabbingIdentifier = Self.tabbingIdentifier
         window.isReleasedWhenClosed = false
         super.init(window: window)
@@ -72,6 +72,21 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         right.setNavigationPaneVisible(false)
         if let width = window?.contentView?.bounds.width, width > 720 {
             splitController.splitView.setPosition(width / 2, ofDividerAt: 0)
+        }
+    }
+
+    func focusOtherPane() {
+        guard isDualPaneVisible, let secondary = secondaryBrowser else { return }
+        let target = activeBrowser === browser ? secondary : browser
+        target.presenter?.focusContent()
+        target.updateChrome()
+    }
+
+    func applyTabbingPreference() {
+        let enabled = Preferences.shared.enableTabs
+        window?.tabbingMode = enabled ? .preferred : .disallowed
+        if !enabled, let window, window.tabGroup?.isTabBarVisible == true, (window.tabbedWindows?.count ?? 1) <= 1 {
+            window.toggleTabBar(nil)
         }
     }
 

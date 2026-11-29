@@ -92,7 +92,9 @@ extension BrowserViewController: NSMenuItemValidation {
             return hasRealFiles(targets)
         case #selector(zoomInLayout(_:)), #selector(zoomOutLayout(_:)):
             return !location.isThisMac
-        case #selector(openInNewTab(_:)), #selector(openInNewWindow(_:)), #selector(togglePin(_:)):
+        case #selector(openInNewTab(_:)):
+            return Preferences.shared.enableTabs && hasRealFiles(targets) && targets.allSatisfy { FileItem(url: $0)?.isFolder == true }
+        case #selector(openInNewWindow(_:)), #selector(togglePin(_:)):
             return hasRealFiles(targets) && targets.allSatisfy { FileItem(url: $0)?.isFolder == true }
         case #selector(openInTerminal(_:)):
             return terminalFolder(sender) != nil

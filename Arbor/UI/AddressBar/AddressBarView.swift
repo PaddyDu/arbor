@@ -151,20 +151,21 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
 
             addressBox.leadingAnchor.constraint(equalTo: refreshButton.trailingAnchor, constant: 8),
             addressBox.centerYAnchor.constraint(equalTo: centerYAnchor),
-            addressBox.heightAnchor.constraint(equalToConstant: 28),
+            addressBox.heightAnchor.constraint(equalToConstant: ArborMetrics.barHeight),
 
-            breadcrumbs.leadingAnchor.constraint(equalTo: addressBox.leadingAnchor, constant: 2),
-            breadcrumbs.trailingAnchor.constraint(equalTo: addressBox.trailingAnchor, constant: -2),
+            breadcrumbs.leadingAnchor.constraint(equalTo: addressBox.leadingAnchor, constant: 6),
+            breadcrumbs.trailingAnchor.constraint(equalTo: addressBox.trailingAnchor, constant: -6),
             breadcrumbs.topAnchor.constraint(equalTo: addressBox.topAnchor),
             breadcrumbs.bottomAnchor.constraint(equalTo: addressBox.bottomAnchor),
 
-            pathField.leadingAnchor.constraint(equalTo: addressBox.leadingAnchor, constant: 8),
-            pathField.trailingAnchor.constraint(equalTo: addressBox.trailingAnchor, constant: -8),
+            pathField.leadingAnchor.constraint(equalTo: addressBox.leadingAnchor, constant: 12),
+            pathField.trailingAnchor.constraint(equalTo: addressBox.trailingAnchor, constant: -12),
             pathField.centerYAnchor.constraint(equalTo: addressBox.centerYAnchor),
 
             searchField.leadingAnchor.constraint(equalTo: addressBox.trailingAnchor, constant: 8),
             searchField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             searchField.centerYAnchor.constraint(equalTo: centerYAnchor),
+            searchField.heightAnchor.constraint(equalToConstant: ArborMetrics.barHeight),
             searchField.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.22),
             searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 160),
         ])
@@ -296,17 +297,23 @@ final class AddressBoxView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 7
+        layer?.cornerRadius = ArborMetrics.barHeight / 2
+        layer?.cornerCurve = .continuous
         layer?.borderWidth = 1
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = bounds.height / 2
+    }
+
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
-            layer?.borderColor = (isEditing ? NSColor.controlAccentColor : NSColor.separatorColor.withAlphaComponent(0.4)).cgColor
-            layer?.borderWidth = isEditing ? 1.5 : 1
+            layer?.borderColor = (isEditing ? NSColor.controlAccentColor : NSColor.separatorColor.withAlphaComponent(0.45)).cgColor
+            layer?.borderWidth = isEditing ? 2 : 1
         }
     }
 

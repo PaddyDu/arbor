@@ -271,14 +271,16 @@ final class DetailsPaneController: NSViewController {
         let url = item.url
         if let cached = ThumbnailProvider.shared.cachedThumbnail(for: url, size: 128) {
             imageView.image = cached
-            imageView.layer?.cornerRadius = 8
+            imageView.layer?.cornerRadius = ArborMetrics.thumbnailCornerRadius
+            imageView.layer?.cornerCurve = .continuous
             imageView.layer?.masksToBounds = true
         } else {
             let scale = view.window?.backingScaleFactor ?? 2
             ThumbnailProvider.shared.requestThumbnail(for: url, size: 128, scale: scale) { [weak self] image in
                 guard let self, self.shownKey.hasPrefix(url.pathKey + "|") else { return }
                 self.imageView.image = image
-                self.imageView.layer?.cornerRadius = 8
+                self.imageView.layer?.cornerRadius = ArborMetrics.thumbnailCornerRadius
+                self.imageView.layer?.cornerCurve = .continuous
                 self.imageView.layer?.masksToBounds = true
             }
         }

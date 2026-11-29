@@ -1,7 +1,7 @@
 import AppKit
 
 @main
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private static let instance = AppDelegate()
     static var shared: AppDelegate { instance }
 
@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.shared.start()
         SandboxAccess.restore()
         NSApp.mainMenu = MainMenu.build()
-        NSWindow.allowsAutomaticWindowTabbing = true
+        NSWindow.allowsAutomaticWindowTabbing = Preferences.shared.enableTabs
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -35,8 +35,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.openWindow(Preferences.shared.startLocation.location)
         }
         GlobalHotKey.shared.apply(Preferences.shared.hotKey)
-        NotificationCenter.default.addObserver(forName: .arborPreferencesChanged, object: nil, queue: .main) { _ in
+        NotificationCenter.default.addObserver(forName: .arborPreferencesChanged, object: nil, queue: .main) { [weak self] _ in
             GlobalHotKey.shared.apply(Preferences.shared.hotKey)
+            NSWindow.allowsAutomaticWindowTabbing = Preferences.shared.enableTabs
+            self?.controllers.forEach { $0.applyTabbingPreference() }
         }
         NetworkLocations.reconnectSaved()
         let workspace = NSWorkspace.shared.notificationCenter
@@ -180,13 +182,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controllers.append(controller)
         controller.window?.tabbingMode = .disallowed
         controller.showWindow(nil)
-        controller.window?.tabbingMode = .preferred
+        controller.window?.tabbingMode = Preferences.shared.enableTabs ? .preferred : .disallowed
         controller.window?.makeKeyAndOrderFront(nil)
         return controller
     }
 
     func openTab(_ location: Location, select: [URL] = [], from window: NSWindow?) {
-        guard let host = window ?? NSApp.keyWindow, host.windowController is BrowserWindowController else {
+        guard Preferences.shared.enableTabs,
+              let host = window ?? NSApp.keyWindow,
+              host.windowController is BrowserWindowController else {
             openWindow(location, select: select)
             return
         }
@@ -240,6 +244,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func toggleDualPane(_ sender: Any?) {
         guard let controller = (NSApp.keyWindow ?? NSApp.mainWindow)?.windowController as? BrowserWindowController else { return }
         controller.toggleDualPane()
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        let tabsOn = Preferences.shared.enableTabs
+        switch menuItem.action {
+        case #selector(newTab(_:)):
+            return tabsOn
+        case #selector(reopenClosedTab(_:)):
+            return tabsOn && !closedTabLocations.isEmpty
+        case #selector(duplicateTab(_:)):
+            return tabsOn && frontmostBrowser != nil
+        case #selector(closeOtherTabs(_:)):
+            return tabsOn && (NSApp.keyWindow?.tabbedWindows?.count ?? 0) > 1
+        case #selector(toggleDualPane(_:)):
+            let controller = (NSApp.keyWindow ?? NSApp.mainWindow)?.windowController as? BrowserWindowController
+            menuItem.state = controller?.isDualPaneVisible == true ? .on : .off
+            return controller != nil
+        default:
+            return true
+        }
     }
 
     /// App Store build: Arbor › Grant Disk Access…

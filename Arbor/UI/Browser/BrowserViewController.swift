@@ -587,7 +587,7 @@ final class BrowserViewController: NSViewController {
         updateCommandStates()
         updateSidePane(selection: selection, totalCount: count)
         if QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible, panel.dataSource === self {
-            quickLookURLs = selection.map(\.url)
+            prepareQuickLookURLs(for: selection, panel: panel)
             panel.reloadData()
         }
     }

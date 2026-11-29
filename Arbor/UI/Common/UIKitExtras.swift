@@ -74,6 +74,13 @@ final class HoverButton: NSButton {
     }
 }
 
+/// Shared visual geometry tokens so every control, selection pill, and thumbnail uses a unified corner radius.
+enum ArborMetrics {
+    static let selectionCornerRadius: CGFloat = 6
+    static let thumbnailCornerRadius: CGFloat = 6
+    static let barHeight: CGFloat = 28
+}
+
 /// Explorer's 16 pt key codes we route by hand.
 enum KeyCode {
     static let returnKey: UInt16 = 36
@@ -92,6 +99,7 @@ enum KeyCode {
     static let f3: UInt16 = 99
     static let f4: UInt16 = 118
     static let f5: UInt16 = 96
+    static let f6: UInt16 = 97
     static let d: UInt16 = 2
     static let x: UInt16 = 7
     static let c: UInt16 = 8

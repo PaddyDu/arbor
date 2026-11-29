@@ -8,9 +8,11 @@ import UniformTypeIdentifiers
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private var draft: [FolderOption: Bool] = [:]
     private var draftStart: StartLocation = .home
+    private var draftLanguage: AppLanguage = .system
     private var draftHotKey: HotKeyChoice = .off
     private var draftLoginItem = false
     private let hotKeyPopup = NSPopUpButton()
+    private let languagePopup = NSPopUpButton()
     private let loginBox = NSButton(checkboxWithTitle: String(localized: "Open Arbor at login"), target: nil, action: nil)
     private var refreshers: [() -> Void] = []
     private let startPopup = NSPopUpButton()
@@ -50,6 +52,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private func loadDraft() {
         draft = Dictionary(uniqueKeysWithValues: FolderOption.allCases.map { ($0, Preferences.shared[$0]) })
         draftStart = Preferences.shared.startLocation
+        draftLanguage = Preferences.shared.appLanguage
         draftHotKey = Preferences.shared.hotKey
         draftLoginItem = LoginItem.isEnabled
         refreshAll()
@@ -63,13 +66,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private var isDirty: Bool {
-        draftStart != Preferences.shared.startLocation || draftHotKey != Preferences.shared.hotKey
+        draftStart != Preferences.shared.startLocation || draftLanguage != Preferences.shared.appLanguage
+            || draftHotKey != Preferences.shared.hotKey
             || draftLoginItem != LoginItem.isEnabled || draft.contains { Preferences.shared[$0.key] != $0.value }
     }
 
     private func refreshAll() {
         refreshers.forEach { $0() }
         if let index = StartLocation.available.firstIndex(of: draftStart) { startPopup.selectItem(at: index) }
+        if let index = AppLanguage.allCases.firstIndex(of: draftLanguage) { languagePopup.selectItem(at: index) }
         hotKeyPopup.selectItem(at: HotKeyChoice.allCases.firstIndex(of: draftHotKey) ?? 0)
         loginBox.state = draftLoginItem ? .on : .off
         applyButton.isEnabled = isDirty
@@ -241,7 +246,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         for location in StartLocation.available { startPopup.addItem(withTitle: location.title) }
         startPopup.target = self
         startPopup.action = #selector(startChanged)
-        let startRow = NSStackView(views: [NSTextField.label(String(localized: "Open Arbor to:")), startPopup])
+        for language in AppLanguage.allCases { languagePopup.addItem(withTitle: language.title) }
+        languagePopup.target = self
+        languagePopup.action = #selector(languageChanged)
+        let startRow = NSStackView(views: [
+            NSTextField.label(String(localized: "Open Arbor to:")), startPopup,
+            NSTextField.label(String(localized: "Language:")), languagePopup,
+        ])
         startRow.spacing = 8
 
         for choice in HotKeyChoice.allCases { hotKeyPopup.addItem(withTitle: choice.title) }
@@ -259,6 +270,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
         let singleClick: () -> Bool = { [weak self] in self?.value(.singleClickToOpen) ?? false }
         let browse = group(String(localized: "Browse folders"), symbol: "macwindow.on.rectangle", [
+            check(String(localized: "Enable tabs (multiple tabs in one window)"), .enableTabs),
             radio(String(localized: "Open each folder in the same window"), .openFoldersInNewWindow, is: false),
             radio(String(localized: "Open each folder in its own window"), .openFoldersInNewWindow, is: true),
         ])
@@ -364,6 +376,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         refreshAll()
     }
 
+    @objc private func languageChanged() {
+        let choices = AppLanguage.allCases
+        guard choices.indices.contains(languagePopup.indexOfSelectedItem) else { return }
+        draftLanguage = choices[languagePopup.indexOfSelectedItem]
+        refreshAll()
+    }
+
     private func restore(_ options: [FolderOption]) {
         for option in options { draft[option] = option.defaultValue }
         refreshAll()
@@ -371,6 +390,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func restoreGeneral() {
         draftStart = .home
+        draftLanguage = .system
         draftHotKey = .off
         restore(FolderOption.generalTab)
     }
@@ -379,6 +399,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     @objc private func restoreSearch() { restore(FolderOption.searchTab) }
 
     @objc private func applyPressed() {
+        let languageChanged = draftLanguage != Preferences.shared.appLanguage
+        if languageChanged {
+            Preferences.shared.appLanguage = draftLanguage
+        }
         Preferences.shared.apply(draft, startLocation: draftStart)
         if draftHotKey != Preferences.shared.hotKey {
             Preferences.shared.hotKey = draftHotKey
@@ -397,6 +421,24 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             draftLoginItem = LoginItem.isEnabled
         }
         refreshAll()
+        if languageChanged {
+            promptRestartForLanguage()
+        }
+    }
+
+    private func promptRestartForLanguage() {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Restart Arbor to apply the new language?")
+        alert.informativeText = String(localized: "The language change will take effect the next time Arbor opens.")
+        alert.addButton(withTitle: String(localized: "Restart Now"))
+        alert.addButton(withTitle: String(localized: "Later"))
+        if alert.runModal() == .alertFirstButtonReturn {
+            let config = NSWorkspace.OpenConfiguration()
+            config.createsNewApplicationInstance = true
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            }
+        }
     }
 
     @objc private func okPressed() {

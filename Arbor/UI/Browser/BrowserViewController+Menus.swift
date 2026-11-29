@@ -249,6 +249,9 @@ extension BrowserViewController {
         showMenu.addItem(menuItem(String(localized: "Navigation pane"), #selector(toggleNavigationPane(_:))))
         showMenu.addItem(menuItem(String(localized: "Preview pane"), #selector(togglePreviewPane(_:)), key: "p", modifiers: [.option]))
         showMenu.addItem(menuItem(String(localized: "Details pane"), #selector(toggleDetailsPane(_:)), key: "p", modifiers: [.option, .shift]))
+        let dualPane = NSMenuItem(title: String(localized: "Dual Pane"), action: #selector(AppDelegate.toggleDualPane(_:)), keyEquivalent: "2")
+        dualPane.keyEquivalentModifierMask = [.command, .option]
+        showMenu.addItem(dualPane)
         showMenu.addItem(.separator())
         let checkBoxes = menuItem(String(localized: "Item check boxes"), #selector(toggleOption(_:)))
         checkBoxes.representedObject = FolderOption.itemCheckBoxes.rawValue
@@ -307,7 +310,13 @@ extension BrowserViewController {
         menu.addItem(menuItem(String(localized: "Select none"), #selector(selectNone(_:)), symbol: "circle"))
         menu.addItem(menuItem(String(localized: "Invert selection"), #selector(invertSelection(_:)), symbol: "circle.lefthalf.filled"))
         menu.addItem(.separator())
-        menu.addItem(menuItem(String(localized: "Compress to ZIP file"), #selector(compressToZip(_:)), symbol: "doc.zipper"))
+        let selectionURLs = targetURLs(nil)
+        if !selectionURLs.isEmpty {
+            menu.addItem(compressMenuItem(for: selectionURLs))
+        } else {
+            menu.addItem(menuItem(String(localized: "Compress to ZIP file"), #selector(compressToZip(_:)), symbol: "doc.zipper"))
+        }
+        menu.addItem(menuItem(String(localized: "Extract All…"), #selector(extractAll(_:)), symbol: "archivebox"))
         menu.addItem(menuItem(String(localized: "Copy as path"), #selector(copyAsPath(_:)), symbol: "link", key: "c", modifiers: [.command, .option]))
         menu.addItem(menuItem(String(localized: "Open in Terminal"), #selector(openInTerminal(_:)), symbol: "terminal"))
         menu.addItem(.separator())

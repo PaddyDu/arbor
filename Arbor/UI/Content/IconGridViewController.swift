@@ -781,7 +781,8 @@ final class IconItemView: NSView {
 
     private func applyThumbnailFrame() {
         imageView.wantsLayer = true
-        imageView.layer?.cornerRadius = hasThumbnail ? 6 : 0
+        imageView.layer?.cornerRadius = hasThumbnail ? ArborMetrics.thumbnailCornerRadius : 0
+        imageView.layer?.cornerCurve = .continuous
         imageView.layer?.masksToBounds = hasThumbnail
     }
 
@@ -796,10 +797,11 @@ final class IconItemView: NSView {
             color = NSColor.labelColor.withAlphaComponent(0.05)
         }
         color.setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 6, yRadius: 6).fill()
+        let r = ArborMetrics.selectionCornerRadius
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: r, yRadius: r).fill()
         if isSelected {
             NSColor.controlAccentColor.withAlphaComponent(0.55).setStroke()
-            let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: 6, yRadius: 6)
+            let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: r, yRadius: r)
             border.lineWidth = 1
             border.stroke()
         }

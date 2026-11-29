@@ -259,12 +259,13 @@ final class TileView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard isSelected || isHovered else { return }
+        let r = ArborMetrics.selectionCornerRadius
         let color = isSelected ? NSColor.controlAccentColor.withAlphaComponent(0.20) : NSColor.labelColor.withAlphaComponent(0.05)
         color.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 7, yRadius: 7).fill()
+        NSBezierPath(roundedRect: bounds, xRadius: r, yRadius: r).fill()
         if isSelected {
             NSColor.controlAccentColor.withAlphaComponent(0.5).setStroke()
-            let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7)
+            let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: r, yRadius: r)
             border.lineWidth = 1
             border.stroke()
         }
@@ -284,7 +285,8 @@ final class CapacityBar: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func draw(_ dirtyRect: NSRect) {
-        let track = NSBezierPath(roundedRect: bounds, xRadius: 3, yRadius: 3)
+        let r = bounds.height / 2
+        let track = NSBezierPath(roundedRect: bounds, xRadius: r, yRadius: r)
         NSColor.quaternaryLabelColor.setFill()
         track.fill()
         let fillWidth = max(fraction > 0 ? 4 : 0, bounds.width * fraction)
@@ -292,10 +294,10 @@ final class CapacityBar: NSView {
         NSGraphicsContext.saveGraphicsState()
         track.addClip()
         (fraction > 0.9 ? NSColor.systemRed : NSColor.controlAccentColor).setFill()
-        NSBezierPath(roundedRect: fillRect, xRadius: 3, yRadius: 3).fill()
+        NSBezierPath(roundedRect: fillRect, xRadius: r, yRadius: r).fill()
         NSGraphicsContext.restoreGraphicsState()
         NSColor.separatorColor.withAlphaComponent(0.45).setStroke()
-        let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+        let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: r, yRadius: r)
         border.lineWidth = 0.75
         border.stroke()
     }

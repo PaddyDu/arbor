@@ -51,9 +51,42 @@ enum StartLocation: String, CaseIterable {
     }
 }
 
+enum AppLanguage: String, CaseIterable {
+    case system = "system"
+    case en = "en"
+    case zhHans = "zh-Hans"
+    case zhHant = "zh-Hant"
+    case ja = "ja"
+    case ko = "ko"
+    case es = "es"
+    case fr = "fr"
+    case de = "de"
+    case ptBR = "pt-BR"
+    case it = "it"
+    case ru = "ru"
+
+    var title: String {
+        switch self {
+        case .system: return String(localized: "System Default")
+        case .en: return "English"
+        case .zhHans: return "简体中文"
+        case .zhHant: return "繁體中文"
+        case .ja: return "日本語"
+        case .ko: return "한국어"
+        case .es: return "Español"
+        case .fr: return "Français"
+        case .de: return "Deutsch"
+        case .ptBR: return "Português (Brasil)"
+        case .it: return "Italiano"
+        case .ru: return "Русский"
+        }
+    }
+}
+
 /// Every on/off setting, mostly Explorer's Folder Options. The raw value is the UserDefaults key.
 enum FolderOption: String, CaseIterable {
     // General
+    case enableTabs = "EnableTabs"
     case openFoldersInNewWindow = "OpenFoldersInNewWindow"
     case singleClickToOpen = "SingleClickToOpen"
     case underlineOnlyOnHover = "UnderlineOnlyOnHover"
@@ -90,7 +123,7 @@ enum FolderOption: String, CaseIterable {
 
     var defaultValue: Bool {
         switch self {
-        case .underlineOnlyOnHover, .showRecentFiles, .showFrequentFolders, .fileIconOnThumbnails, .folderTipSize,
+        case .enableTabs, .underlineOnlyOnHover, .showRecentFiles, .showFrequentFolders, .fileIconOnThumbnails, .folderTipSize,
              .hideEmptyDrives, .hideProtectedSystemFiles, .popUpDescriptions, .previewHandlers, .showStatusBar,
              .backspaceGoesBack, .expandToOpenFolder, .showThisMac, .searchSystemDirectories, .showNavigationPane:
             return true
@@ -102,7 +135,7 @@ enum FolderOption: String, CaseIterable {
     /// Pane visibility is window layout, not a setting other views react to.
     var postsChange: Bool { self != .showNavigationPane && self != .showPreviewPane && self != .showDetailsPane }
 
-    static let generalTab: [FolderOption] = [.openFoldersInNewWindow, .singleClickToOpen, .underlineOnlyOnHover, .showRecentFiles, .showFrequentFolders]
+    static let generalTab: [FolderOption] = [.enableTabs, .openFoldersInNewWindow, .singleClickToOpen, .underlineOnlyOnHover, .showRecentFiles, .showFrequentFolders]
     static let viewTab: [FolderOption] = [
         .alwaysShowIcons, .fileIconOnThumbnails, .folderTipSize, .fullPathInTitleBar, .showHidden, .hideEmptyDrives,
         .showExtensions, .hideProtectedSystemFiles, .restoreWindowsAtLaunch, .popUpDescriptions, .previewHandlers,
@@ -162,6 +195,7 @@ final class Preferences {
     func toggle(_ option: FolderOption) { self[option].toggle() }
 
     // Shorthand for the settings read most often.
+    var enableTabs: Bool { get { self[.enableTabs] } set { self[.enableTabs] = newValue } }
     var showHidden: Bool { get { self[.showHidden] } set { self[.showHidden] = newValue } }
     var showExtensions: Bool { get { self[.showExtensions] } set { self[.showExtensions] = newValue } }
     var expandToOpenFolder: Bool { self[.expandToOpenFolder] }
@@ -169,6 +203,18 @@ final class Preferences {
     var showPreviewPane: Bool { get { self[.showPreviewPane] } set { self[.showPreviewPane] = newValue } }
     var showDetailsPane: Bool { get { self[.showDetailsPane] } set { self[.showDetailsPane] = newValue } }
     var showNavigationPane: Bool { get { self[.showNavigationPane] } set { self[.showNavigationPane] = newValue } }
+
+    var appLanguage: AppLanguage {
+        get { AppLanguage(rawValue: defaults.string(forKey: "ArborAppLanguage") ?? "") ?? .system }
+        set {
+            defaults.set(newValue.rawValue, forKey: "ArborAppLanguage")
+            if newValue == .system {
+                defaults.removeObject(forKey: "AppleLanguages")
+            } else {
+                defaults.set([newValue.rawValue], forKey: "AppleLanguages")
+            }
+        }
+    }
 
     /// The system-wide shortcut that opens a new Arbor window (Explorer's Win+E). Off by default,
     /// because a global shortcut takes the key away from every other app.

@@ -479,6 +479,7 @@ private final class NavigationRowView: NSTableRowView {
             ? NSColor.controlAccentColor.withAlphaComponent(0.18)
             : NSColor.labelColor.withAlphaComponent(0.09)
         color.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
+        let r = ArborMetrics.selectionCornerRadius
+        NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill()
     }
 }

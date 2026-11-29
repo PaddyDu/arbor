@@ -612,7 +612,8 @@ final class ExplorerTableView: NSTableView {
     override func drawRow(_ row: Int, clipRect: NSRect) {
         if row == hoveredRow, !isRowSelected(row) {
             NSColor.labelColor.withAlphaComponent(0.045).setFill()
-            NSBezierPath(roundedRect: rect(ofRow: row).insetBy(dx: 4, dy: 1), xRadius: 5, yRadius: 5).fill()
+            let r = ArborMetrics.selectionCornerRadius
+            NSBezierPath(roundedRect: rect(ofRow: row).insetBy(dx: 4, dy: 1), xRadius: r, yRadius: r).fill()
         }
         super.drawRow(row, clipRect: clipRect)
     }

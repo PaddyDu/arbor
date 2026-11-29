@@ -410,3 +410,11 @@
 "Execute" = "実行";
 "POSIX mode: %@" = "POSIX モード: %@";
 "Owner: %@   Group: %@" = "オーナー: %1$@   グループ: %2$@";
+"System Default" = "システムデフォルト";
+"Language:" = "言語:";
+"Enable tabs (multiple tabs in one window)" = "タブを有効にする (1 つのウィンドウで複数タブ)";
+"Show Tab Bar" = "タブバーを表示";
+"Restart Arbor to apply the new language?" = "新しい言語を適用するために Arbor を再起動しますか?";
+"The language change will take effect the next time Arbor opens." = "言語の変更は次回 Arbor を開いたときに反映されます。";
+"Restart Now" = "今すぐ再起動";
+"Later" = "後で";
