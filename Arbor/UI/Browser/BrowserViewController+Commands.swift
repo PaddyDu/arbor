@@ -72,7 +72,7 @@ extension BrowserViewController: NSMenuItemValidation {
             return location.folderURL != nil
         case #selector(openTemplatesFolder(_:)):
             return true
-        case #selector(compressToZip(_:)), #selector(compressWithFormat(_:)):
+        case #selector(compressToZip(_:)), #selector(compressWithFormat(_:)), #selector(addToArchive(_:)):
             let real = (sender as? NSMenuItem)?.representedObject as? ([URL], ArchiveFormat)
             let urls = real?.0 ?? targets
             return hasRealFiles(urls) && Set(urls.map { $0.parentFolder.pathKey }).count == 1 && urls.allSatisfy(isRemovable)
@@ -407,6 +407,16 @@ extension BrowserViewController: NSMenuItemValidation {
         FileOperationService.shared.compress(urls, format: .zip, window: view.window) { [weak self] archive in
             guard let archive else { return }
             self?.selectAfterOperation([archive], in: folder, rename: archive)
+        }
+    }
+
+    @objc func addToArchive(_ sender: Any?) {
+        let urls = targetURLs(sender)
+        guard !urls.isEmpty, let options = CompressWindowController.run(for: urls) else { return }
+        let destFolder = options.destinationFolder
+        FileOperationService.shared.compress(urls, options: options, window: view.window) { [weak self] archive in
+            guard let archive else { return }
+            self?.selectAfterOperation([archive], in: destFolder)
         }
     }
 

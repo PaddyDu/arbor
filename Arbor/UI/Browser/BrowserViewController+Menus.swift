@@ -102,6 +102,10 @@ extension BrowserViewController {
         let item = NSMenuItem(title: String(localized: "Compress to"), action: nil, keyEquivalent: "")
         item.image = NSImage.symbol("doc.zipper")
         let submenu = NSMenu()
+        let advanced = menuItem(String(localized: "Add to archive…"), #selector(addToArchive(_:)), symbol: "slider.horizontal.3", urls: urls)
+        advanced.attributedTitle = NSAttributedString(string: advanced.title, attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)])
+        submenu.addItem(advanced)
+        submenu.addItem(.separator())
         for format in ArchiveFormat.allCases {
             let entry = NSMenuItem(title: format.title, action: #selector(compressWithFormat(_:)), keyEquivalent: "")
             entry.target = self

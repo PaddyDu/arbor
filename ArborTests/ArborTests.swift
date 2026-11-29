@@ -555,7 +555,7 @@ final class ArchiveAndTemplateTests: XCTestCase {
         try Data("hello world".utf8).write(to: srcDir.appendingPathComponent("readme.txt"))
         try Data("nested data".utf8).write(to: nestedDir.appendingPathComponent("inner.txt"))
 
-        for format in [ArchiveFormat.zip, ArchiveFormat.tarGz] {
+        for format in [ArchiveFormat.zip, ArchiveFormat.sevenZip, ArchiveFormat.tarGz] {
             let archive = try ArchiveService.compress([srcDir], format: format, into: sandbox)
             XCTAssertTrue(FileManager.default.fileExists(atPath: archive.path))
             XCTAssertEqual(ArchiveFormat.detect(for: archive), format)
@@ -573,6 +573,22 @@ final class ArchiveAndTemplateTests: XCTestCase {
             let extracted = try ArchiveService.extract(archive, to: sandbox.appendingPathComponent("out-\(format.rawValue)", isDirectory: true), createSubfolder: true)
             XCTAssertTrue(FileManager.default.fileExists(atPath: extracted.appendingPathComponent("Sample/readme.txt").path))
         }
+
+        // Test 7-Zip advanced options (custom name, Ultra level, LZMA2, metadata exclusion)
+        let advOptions = ArchiveCompressionOptions(
+            archiveName: "CustomUltra.7z",
+            destinationFolder: sandbox,
+            format: .sevenZip,
+            level: .ultra,
+            method: .lzma2,
+            solidArchive: true,
+            excludeMacMetadata: true
+        )
+        let custom7z = try ArchiveService.compress([srcDir], options: advOptions)
+        XCTAssertEqual(custom7z.lastPathComponent, "CustomUltra.7z")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: custom7z.path))
+        let advOut = try ArchiveService.extract(custom7z, to: sandbox.appendingPathComponent("out-ultra", isDirectory: true), createSubfolder: true)
+        XCTAssertEqual(try String(contentsOf: advOut.appendingPathComponent("Sample/readme.txt"), encoding: .utf8), "hello world")
     }
 
     func testSearchQueryParser() {

@@ -90,6 +90,7 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Close Tab"), #selector(NSWindow.performClose(_:)), "w"))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Properties"), #selector(B.showProperties(_:)), "i"))
+        menu.addItem(item(String(localized: "Add to Archive…"), #selector(B.addToArchive(_:))))
         menu.addItem(item(String(localized: "Compress to ZIP File"), #selector(B.compressToZip(_:))))
         menu.addItem(item(String(localized: "Extract All…"), #selector(B.extractAll(_:))))
         menu.addItem(item(String(localized: "Extract Here"), #selector(B.extractHere(_:))))

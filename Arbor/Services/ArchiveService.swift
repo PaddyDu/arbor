@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 /// Supported archive formats for compressing, extracting, and browsing as folders.
 enum ArchiveFormat: String, CaseIterable {
     case zip
+    case sevenZip
     case tarGz
     case tarBz2
     case tarXz
@@ -12,6 +13,18 @@ enum ArchiveFormat: String, CaseIterable {
     var fileExtension: String {
         switch self {
         case .zip: return "zip"
+        case .sevenZip: return "7z"
+        case .tarGz: return "tar.gz"
+        case .tarBz2: return "tar.bz2"
+        case .tarXz: return "tar.xz"
+        case .tar: return "tar"
+        }
+    }
+
+    var shortName: String {
+        switch self {
+        case .zip: return "zip"
+        case .sevenZip: return "7z"
         case .tarGz: return "tar.gz"
         case .tarBz2: return "tar.bz2"
         case .tarXz: return "tar.xz"
@@ -22,6 +35,7 @@ enum ArchiveFormat: String, CaseIterable {
     var title: String {
         switch self {
         case .zip: return String(localized: "ZIP Archive (.zip)")
+        case .sevenZip: return String(localized: "7z Archive (.7z)")
         case .tarGz: return String(localized: "TAR.GZ Archive (.tar.gz)")
         case .tarBz2: return String(localized: "TAR.BZ2 Archive (.tar.bz2)")
         case .tarXz: return String(localized: "TAR.XZ Archive (.tar.xz)")
@@ -35,6 +49,7 @@ enum ArchiveFormat: String, CaseIterable {
         if lower.hasSuffix(".tar.bz2") || lower.hasSuffix(".tbz2") || lower.hasSuffix(".tbz") { return .tarBz2 }
         if lower.hasSuffix(".tar.xz") || lower.hasSuffix(".txz") { return .tarXz }
         if lower.hasSuffix(".tar") { return .tar }
+        if lower.hasSuffix(".7z") { return .sevenZip }
         if lower.hasSuffix(".zip") { return .zip }
         return nil
     }
@@ -42,7 +57,7 @@ enum ArchiveFormat: String, CaseIterable {
     static func strippedBaseName(for url: URL) -> String {
         let name = url.lastPathComponent
         let lower = name.lowercased()
-        for suffix in [".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".tbz", ".txz", ".tar", ".zip"] {
+        for suffix in [".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".tbz2", ".tbz", ".txz", ".tar", ".7z", ".zip"] {
             if lower.hasSuffix(suffix) {
                 return String(name.dropLast(suffix.count))
             }
@@ -51,13 +66,109 @@ enum ArchiveFormat: String, CaseIterable {
     }
 }
 
-/// Built-in zipper, unzipper, and virtual folder reader for `.zip` and `.tar*` archives.
+enum CompressionLevel: Int, CaseIterable {
+    case store = 0
+    case fastest = 1
+    case fast = 3
+    case normal = 5
+    case maximum = 7
+    case ultra = 9
+
+    var title: String {
+        switch self {
+        case .store: return String(localized: "0 - Store")
+        case .fastest: return String(localized: "1 - Fastest")
+        case .fast: return String(localized: "3 - Fast")
+        case .normal: return String(localized: "5 - Normal")
+        case .maximum: return String(localized: "7 - Maximum")
+        case .ultra: return String(localized: "9 - Ultra")
+        }
+    }
+}
+
+enum CompressionMethod: String, CaseIterable {
+    case lzma2 = "LZMA2"
+    case lzma = "LZMA"
+    case bzip2 = "BZip2"
+    case deflate = "Deflate"
+    case ppmd = "PPMd"
+    case copy = "Copy"
+
+    var bsdtar7zName: String {
+        switch self {
+        case .lzma2: return "lzma2"
+        case .lzma: return "lzma1"
+        case .bzip2: return "bzip2"
+        case .deflate: return "deflate"
+        case .ppmd: return "ppmd"
+        case .copy: return "store"
+        }
+    }
+
+    static func supported(for format: ArchiveFormat, has7zCLI: Bool) -> [CompressionMethod] {
+        switch format {
+        case .sevenZip:
+            return has7zCLI ? [.lzma2, .lzma, .ppmd, .bzip2, .deflate, .copy] : [.lzma2, .lzma, .bzip2, .deflate, .copy]
+        case .zip:
+            return [.deflate, .copy]
+        case .tarGz:
+            return [.deflate]
+        case .tarBz2:
+            return [.bzip2]
+        case .tarXz:
+            return [.lzma2]
+        case .tar:
+            return [.copy]
+        }
+    }
+}
+
+/// Full 7-Zip–style advanced archive configuration.
+struct ArchiveCompressionOptions {
+    var archiveName: String
+    var destinationFolder: URL
+    var format: ArchiveFormat = .sevenZip
+    var level: CompressionLevel = .normal
+    var method: CompressionMethod = .lzma2
+    var dictionarySize: String = ""
+    var solidArchive: Bool = true
+    var splitVolumeSize: String = ""
+    var password: String = ""
+    var encryptFileNames: Bool = false
+    var deleteAfterCompression: Bool = false
+    var excludeMacMetadata: Bool = true
+
+    var destinationURL: URL {
+        destinationFolder.appendingPathComponent(archiveName)
+    }
+}
+
+/// Built-in zipper, unzipper, and virtual folder reader for `.zip`, `.7z`, and `.tar*` archives.
+/// Uses native macOS `/usr/bin/tar` (libarchive 7zip + tar), `/usr/bin/ditto`, `/usr/bin/zip`, and
+/// automatically upgrades to installed `7zz`/`7z` when available for AES-256 encryption, split volumes, and tuning.
 enum ArchiveService {
     /// Synthetic URL scheme used to represent entries inside an archive as `FileItem`s.
     static let entryScheme = "arbor-archive"
 
     static func isSupportedArchive(_ url: URL) -> Bool {
         ArchiveFormat.detect(for: url) != nil
+    }
+
+    /// Detects an installed 7-Zip binary (`7zz`, `7z`, or `7za`) outside the App Sandbox.
+    static func sevenZipExecutablePath() -> String? {
+        #if APPSTORE
+        return nil
+        #else
+        let candidates = [
+            "/opt/homebrew/bin/7zz",
+            "/opt/homebrew/bin/7z",
+            "/usr/local/bin/7zz",
+            "/usr/local/bin/7z",
+            "/opt/homebrew/bin/7za",
+            "/usr/local/bin/7za",
+        ]
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
+        #endif
     }
 
     /// Encodes an archive entry as a synthetic URL so it flows through Details/Icon views cleanly.
@@ -82,36 +193,144 @@ enum ArchiveService {
         return (URL(fileURLWithPath: archivePath), innerPath, isDir)
     }
 
-    // MARK: Compress
+    // MARK: Compress (Quick & Advanced)
 
-    /// Compresses `sources` (which must share a parent folder) into a new archive in `destinationFolder`.
+    /// Quick one-click compression into `format` using sensible defaults.
     static func compress(_ sources: [URL], format: ArchiveFormat, into destinationFolder: URL? = nil) throws -> URL {
         guard let first = sources.first else { throw CocoaError(.fileNoSuchFile) }
         let parent = first.parentFolder
         let targetDir = destinationFolder ?? parent
         let fm = FileManager.default
-        let baseName = sources.count == 1 ? first.deletingPathExtension().lastPathComponent : parent.lastPathComponent
+        let isFolder = (try? first.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+        let baseName = sources.count == 1
+            ? NameGenerator.split(first.lastPathComponent, isFolder: isFolder).base
+            : parent.lastPathComponent
         let archiveName = NameGenerator.uniqueName(base: baseName.isEmpty ? "Archive" : baseName, ext: format.fileExtension) {
             fm.fileExists(atPath: targetDir.appendingPathComponent($0).path)
         }
-        let destination = targetDir.appendingPathComponent(archiveName)
-        let names = sources.map(\.lastPathComponent)
+        let defaultMethod = CompressionMethod.supported(for: format, has7zCLI: sevenZipExecutablePath() != nil).first ?? .deflate
+        let options = ArchiveCompressionOptions(
+            archiveName: archiveName,
+            destinationFolder: targetDir,
+            format: format,
+            level: .normal,
+            method: defaultMethod
+        )
+        return try compress(sources, options: options)
+    }
 
-        switch format {
-        case .zip:
-            if sources.count == 1 {
-                try run("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", sources[0].path, destination.path])
+    /// Advanced 7-Zip–style compression supporting format, level, method, dictionary, solid mode,
+    /// split volumes, password encryption, and macOS metadata exclusion.
+    static func compress(_ sources: [URL], options: ArchiveCompressionOptions) throws -> URL {
+        guard let first = sources.first else { throw CocoaError(.fileNoSuchFile) }
+        let parent = first.parentFolder
+        let destination = options.destinationURL
+        let fm = FileManager.default
+        try fm.createDirectory(at: options.destinationFolder, withIntermediateDirectories: true)
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        let names = sources.map(\.lastPathComponent)
+        let sevenZip = sevenZipExecutablePath()
+
+        switch options.format {
+        case .sevenZip:
+            if let bin = sevenZip {
+                var args = ["a", "-t7z", "-y", "-mx=\(options.level.rawValue)"]
+                if options.level != .store {
+                    args.append("-m0=\(options.method.rawValue)")
+                    if !options.dictionarySize.isEmpty {
+                        args.append("-md=\(options.dictionarySize)")
+                    }
+                    args.append(options.solidArchive ? "-ms=on" : "-ms=off")
+                }
+                if !options.splitVolumeSize.isEmpty {
+                    args.append("-v\(options.splitVolumeSize)")
+                }
+                if !options.password.isEmpty {
+                    args.append("-p\(options.password)")
+                    if options.encryptFileNames { args.append("-mhe=on") }
+                }
+                if options.excludeMacMetadata {
+                    args += ["-xr!.DS_Store", "-xr!._*"]
+                }
+                args.append(destination.path)
+                args += names
+                try run(bin, args, cwd: parent)
             } else {
-                try run("/usr/bin/zip", ["-q", "-r", destination.path] + names, cwd: parent)
+                // Built-in macOS libarchive (bsdtar) 7zip creation — works everywhere including App Sandbox.
+                var optParts: [String] = []
+                if options.level == .store || options.method == .copy {
+                    optParts.append("7zip:compression=store")
+                } else {
+                    optParts.append("7zip:compression=\(options.method.bsdtar7zName)")
+                    optParts.append("7zip:compression-level=\(options.level.rawValue)")
+                }
+                var args = ["--format", "7zip", "--options", optParts.joined(separator: ",")]
+                if options.excludeMacMetadata {
+                    args += ["--exclude", ".DS_Store", "--exclude", "._*"]
+                }
+                args += ["-cf", destination.path] + names
+                var env = ProcessInfo.processInfo.environment
+                if options.excludeMacMetadata { env["COPYFILE_DISABLE"] = "1" }
+                try run("/usr/bin/tar", args, cwd: parent, env: env)
             }
-        case .tar:
-            try run("/usr/bin/tar", ["-cf", destination.path] + names, cwd: parent)
-        case .tarGz:
-            try run("/usr/bin/tar", ["-czf", destination.path] + names, cwd: parent)
-        case .tarBz2:
-            try run("/usr/bin/tar", ["-cjf", destination.path] + names, cwd: parent)
-        case .tarXz:
-            try run("/usr/bin/tar", ["-cJf", destination.path] + names, cwd: parent)
+
+        case .zip:
+            let needsAdvanced = options.level != .normal
+                || !options.password.isEmpty
+                || !options.splitVolumeSize.isEmpty
+                || options.method == .copy
+            if !needsAdvanced, sources.count == 1, !options.excludeMacMetadata {
+                try run("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", sources[0].path, destination.path])
+            } else if let bin = sevenZip, !options.password.isEmpty, options.encryptFileNames {
+                var args = ["a", "-tzip", "-y", "-mx=\(options.level.rawValue)", "-mem=AES256", "-p\(options.password)"]
+                if !options.splitVolumeSize.isEmpty { args.append("-v\(options.splitVolumeSize)") }
+                if options.excludeMacMetadata { args += ["-xr!.DS_Store", "-xr!._*"] }
+                args.append(destination.path)
+                args += names
+                try run(bin, args, cwd: parent)
+            } else {
+                let zipLevel = options.method == .copy ? 0 : options.level.rawValue
+                var args = ["-q", "-r", "-\(zipLevel)"]
+                if !options.password.isEmpty { args += ["-P", options.password] }
+                if !options.splitVolumeSize.isEmpty { args += ["-s", options.splitVolumeSize] }
+                args.append(destination.path)
+                args += names
+                if options.excludeMacMetadata { args += ["-x", "*.DS_Store", "*/._*", "._*"] }
+                try run("/usr/bin/zip", args, cwd: parent)
+            }
+
+        case .tar, .tarGz, .tarBz2, .tarXz:
+            var args: [String] = []
+            if options.excludeMacMetadata {
+                args += ["--exclude", ".DS_Store", "--exclude", "._*"]
+            }
+            var env = ProcessInfo.processInfo.environment
+            if options.excludeMacMetadata { env["COPYFILE_DISABLE"] = "1" }
+            let lvl = max(1, min(9, options.level.rawValue))
+            switch options.format {
+            case .tar:
+                args += ["-cf", destination.path] + names
+            case .tarGz:
+                env["GZIP"] = "-\(lvl)"
+                args += ["-czf", destination.path] + names
+            case .tarBz2:
+                env["BZIP2"] = "-\(lvl)"
+                args += ["-cjf", destination.path] + names
+            case .tarXz:
+                env["XZ_OPT"] = "-\(lvl)"
+                args += ["-cJf", destination.path] + names
+            default:
+                break
+            }
+            try run("/usr/bin/tar", args, cwd: parent, env: env)
+        }
+
+        // Split archives create `name.7z.001` or `name.zip` + `.z01`; return the first created file if exact path isn't present.
+        if !fm.fileExists(atPath: destination.path) {
+            let firstPart = URL(fileURLWithPath: destination.path + ".001")
+            if fm.fileExists(atPath: firstPart.path) { return firstPart }
         }
         return destination
     }
@@ -119,7 +338,7 @@ enum ArchiveService {
     // MARK: Extract
 
     /// Extracts an entire archive into `destinationFolder` (creating a subfolder if `createSubfolder` is true).
-    static func extract(_ archive: URL, to destinationFolder: URL? = nil, createSubfolder: Bool = true) throws -> URL {
+    static func extract(_ archive: URL, to destinationFolder: URL? = nil, createSubfolder: Bool = true, password: String? = nil) throws -> URL {
         guard let format = ArchiveFormat.detect(for: archive) else { throw CocoaError(.fileReadCorruptFile) }
         let fm = FileManager.default
         let baseDir = destinationFolder ?? archive.parentFolder
@@ -137,7 +356,24 @@ enum ArchiveService {
 
         switch format {
         case .zip:
-            try run("/usr/bin/ditto", ["-x", "-k", archive.path, target.path])
+            if let password, !password.isEmpty {
+                try run("/usr/bin/unzip", ["-qq", "-o", "-P", password, archive.path, "-d", target.path])
+            } else {
+                try run("/usr/bin/ditto", ["-x", "-k", archive.path, target.path])
+            }
+        case .sevenZip:
+            if let bin = sevenZipExecutablePath() {
+                var args = ["x", "-y", "-o\(target.path)"]
+                if let password, !password.isEmpty {
+                    args.append("-p\(password)")
+                } else {
+                    args.append("-p")
+                }
+                args.append(archive.path)
+                try run(bin, args)
+            } else {
+                try run("/usr/bin/tar", ["-xf", archive.path, "-C", target.path])
+            }
         case .tar, .tarGz, .tarBz2, .tarXz:
             try run("/usr/bin/tar", ["-xf", archive.path, "-C", target.path])
         }
@@ -155,6 +391,12 @@ enum ArchiveService {
         switch format {
         case .zip:
             try run("/usr/bin/unzip", ["-qq", "-o", archive.path, innerPath, "-d", workDir.path])
+        case .sevenZip:
+            if let bin = sevenZipExecutablePath() {
+                try run(bin, ["x", "-y", "-p", "-o\(workDir.path)", archive.path, innerPath])
+            } else {
+                try run("/usr/bin/tar", ["-xf", archive.path, "-C", workDir.path, innerPath])
+            }
         case .tar, .tarGz, .tarBz2, .tarXz:
             try run("/usr/bin/tar", ["-xf", archive.path, "-C", workDir.path, innerPath])
         }
@@ -264,25 +506,74 @@ enum ArchiveService {
                 entries.append((name, size))
             }
             return entries
-        case .tar, .tarGz, .tarBz2, .tarXz:
-            let out = try runOutput("/usr/bin/tar", ["-tvf", archive.path])
-            var entries: [(String, Int64)] = []
-            for line in out.split(separator: "\n") {
-                let parts = line.split(separator: " ", maxSplits: 8, omittingEmptySubsequences: true)
-                guard parts.count >= 9 else { continue }
-                let size = Int64(parts[4]) ?? 0
-                let name = String(parts[8])
-                entries.append((name, size))
+        case .sevenZip:
+            if let bin = sevenZipExecutablePath(), let slt = try? runOutput(bin, ["l", "-slt", "-p", archive.path]) {
+                return parseSevenZipSLT(slt)
             }
-            return entries
+            return try parseTarList(archive)
+        case .tar, .tarGz, .tarBz2, .tarXz:
+            return try parseTarList(archive)
         }
     }
 
-    private static func run(_ executable: String, _ arguments: [String], cwd: URL? = nil) throws {
+    private static func parseTarList(_ archive: URL) throws -> [(path: String, size: Int64)] {
+        let out = try runOutput("/usr/bin/tar", ["-tvf", archive.path])
+        var entries: [(String, Int64)] = []
+        for line in out.split(separator: "\n") {
+            let parts = line.split(separator: " ", maxSplits: 8, omittingEmptySubsequences: true)
+            guard parts.count >= 9 else { continue }
+            let size = Int64(parts[4]) ?? 0
+            let name = String(parts[8])
+            entries.append((name, size))
+        }
+        return entries
+    }
+
+    private static func parseSevenZipSLT(_ output: String) -> [(path: String, size: Int64)] {
+        var entries: [(String, Int64)] = []
+        var inBody = false
+        var currentPath: String?
+        var currentSize: Int64 = 0
+        var isFolder = false
+
+        func flush() {
+            if let p = currentPath, !p.isEmpty {
+                entries.append((isFolder ? p + "/" : p, currentSize))
+            }
+            currentPath = nil
+            currentSize = 0
+            isFolder = false
+        }
+
+        for rawLine in output.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine)
+            if line == "----------" {
+                inBody = true
+                continue
+            }
+            guard inBody else { continue }
+            if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                flush()
+                continue
+            }
+            if line.hasPrefix("Path = ") {
+                currentPath = String(line.dropFirst(7))
+            } else if line.hasPrefix("Size = ") {
+                currentSize = Int64(line.dropFirst(7).trimmingCharacters(in: .whitespaces)) ?? 0
+            } else if line.hasPrefix("Folder = +") {
+                isFolder = true
+            }
+        }
+        flush()
+        return entries
+    }
+
+    private static func run(_ executable: String, _ arguments: [String], cwd: URL? = nil, env: [String: String]? = nil) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         process.currentDirectoryURL = cwd
+        if let env { process.environment = env }
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()

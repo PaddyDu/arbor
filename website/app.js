@@ -4,546 +4,568 @@
 
   const I18N = {
     en: {
-      nav_highlights: "Highlights",
-      nav_familiar: "Explorer Feel",
-      nav_views: "Views",
-      nav_shortcuts: "Shortcuts",
-      nav_power: "Power Tools",
-      nav_faq: "FAQ",
-      nav_download: "Download",
-      notes_title: "Notes",
-      notes_heading: "Why switch to Arbor",
-      notes_1: "⌘X / ⌘V real Cut & Paste",
-      notes_2: "Enter opens, F2 renames",
-      notes_3: "Browse .zip & .tar.gz as folders",
-      notes_4: "Dual-Pane file management",
-      hero_pill: "v0.4.0 · Free & Open Source · macOS 14+",
-      hero_tag: "Windows File Explorer, reborn natively for macOS.",
-      hero_sub: "Real Cut & Paste, F2 rename, editable breadcrumbs, collapsible folder tree, archive browsing, and Dual-Pane mode — built from scratch in pure Swift & AppKit.",
-      hero_dl: "Download for Mac",
-      hero_tf: "Join TestFlight",
-      hero_meta: "Notarized by Apple · 2.5 MB · Universal (Apple Silicon & Intel)",
-      hero_cap_1: "Pure Swift & AppKit.",
-      hero_cap_2: " Instant launch, native speed, familiar muscle memory.",
-      hl_eyebrow: "Built Native",
-      hl_title_1: "Explorer muscle memory.",
-      hl_title_2: "Mac-native speed.",
-      hl_lead: "No Electron wrappers. No sluggish web views. Arbor talks directly to <strong>AppKit, Spotlight, and Quick Look</strong> so your Mac feels fast — and your hands feel right at home.",
-      p1_top: "Pure Swift & AppKit",
-      p1_title: "Web views or Electron",
-      p1_desc: "A 2.5 MB native binary with instant startup, asynchronous icons & thumbnails, Spotlight search, and true Dark Mode.",
-      p2_top: "Per-Folder Memory",
-      p2_title: "Classic Explorer layouts",
-      p2_desc: "Details, List, Small to Extra Large icons, Tiles, and Content — each folder remembers its own view, sort, and groups.",
-      p3_top: "Authentic Wording",
-      p3_title: "Built-in languages",
-      p3_desc: "English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português, Italiano, and Русский — switchable right in Settings.",
-      learn_more: "Learn more ›",
-      see_views: "Explore views ›",
-      dl_now: "Download ›",
-      bw1_label: "True Cut, Copy & Paste",
-      bw1_desc: "<strong>Cut actually moves files.</strong> Cut items dim cleanly until pasted, press <strong>Esc</strong> to cancel, and every move, copy, rename, or delete supports app-wide <strong>⌘Z Undo</strong>.",
-      bw2_label: "Built-In Archive Browser & Zipper",
-      bw2_mid: "Browse as Folder",
-      bw2_end: "Quick Look & Extract",
-      bw2_desc: "<strong>Open archives without extracting first.</strong> Double-click .zip, .tar.gz, .tar.bz2, .tar.xz, or .tar to browse inside, preview with Space, or compress to 5 formats.",
-      cmp_eyebrow: "Familiar by Design",
-      cmp_title: "Stop fighting Finder.",
-      cmp_lead: "Switching from Windows to Mac shouldn’t erase decades of muscle memory. Arbor keeps every detail that makes Windows 11 File Explorer effortless, while feeling <strong>100% native to macOS</strong>.",
-      cmp_old_k: "Default macOS friction",
-      cmp_old_h: "Constant paper cuts",
-      cmp_old_1: "Pressing Enter renames a file instead of opening it",
-      cmp_old_2: "⌘X doesn’t cut files — you have to remember ⌥⌘V later",
-      cmp_old_3: "No collapsible folder tree or clickable editable address bar",
-      cmp_old_4: "No right-click “New document”, no archive browsing, no Dual-Pane",
-      cmp_new_k: "The Arbor way",
-      cmp_new_h: "Effortless from day one",
-      cmp_new_1: "Enter opens, F2 renames base name, Backspace goes back",
-      cmp_new_2: "⌘X cuts with dimmed preview, ⌘V moves, Esc cancels",
-      cmp_new_3: "Full folder tree, breadcrumb bar, marquee drag past last column",
-      cmp_new_4: "Smart New ▸ menu, built-in zipper/unzipper, optional Dual-Pane & menu bar",
-      c3_1_h: "Address bar that speaks paths",
-      c3_1_p: "Click empty space or press <span class=\"code-chip\">⌘L</span> / <span class=\"code-chip\">F4</span> to type <span class=\"code-chip\">~/Downloads</span>, <span class=\"code-chip\">\\\\nas\\share</span>, or even type <span class=\"code-chip\">cmd</span> / <span class=\"code-chip\">zsh</span> to open Terminal right here.",
-      c3_2_h: "Folder merge done right",
-      c3_2_p: "Copying into an existing folder asks once at the top level, merges subfolders silently, and only prompts on clashing files — with Replace, Skip, or Keep Both.",
-      c3_3_h: "Right-click empty space, naturally",
-      c3_3_p: "Click or drag past the last column in Details view to deselect, marquee-select rows, or pull up the folder’s own context menu — just like Windows Explorer.",
-      vw_eyebrow: "Views & Panes",
-      vw_title: "Every view. Every pane.",
-      vw_lead: "Switch between 8 Explorer layouts with <strong>⌃⇧1–8</strong> or zoom smoothly with <strong>⌘+ / ⌘−</strong>. Toggle Preview, Details, Dual-Pane, Tabs, or even an in-window Menu Bar.",
-      tab_details: "Details + Pane",
-      tab_dark: "Large Icons (Dark)",
-      tab_grouped: "Collapsible Groups",
-      tab_thismac: "This Mac",
-      tab_settings: "Folder Options",
-      tab_properties: "Properties",
-      vw_c1_h: "Dual-Pane Mode (⌥⌘2)",
-      vw_c1_p: "Split any window into two independent panes side by side. Press <span class=\"code-chip\">F6</span> to jump focus between panes for fast drag-and-drop or comparison.",
-      vw_c2_h: "Tabs — On or Off",
-      vw_c2_p: "Native macOS tabs with middle-click open, <span class=\"code-chip\">⇧⌘T</span> Reopen Closed Tab, and <span class=\"code-chip\">⇧⌘D</span> Duplicate Tab — or disable tabs altogether in Settings.",
-      vw_c3_h: "Optional In-Window Menu Bar",
-      vw_c3_p: "Prefer File · Edit · View · Go directly under the title bar? Turn on “Always show menus” in Folder Options (off by default).",
-      kb_eyebrow: "Keyboard First",
-      kb_title: "Hands stay on the keyboard.",
-      kb_lead: "Both Windows Explorer and native macOS shortcuts work seamlessly side by side. Click any key pair to inspect what it does inside Arbor.",
-      pw_eyebrow: "Built for Power Users",
-      pw_title: "More than a file browser.",
-      pw_lead: "Archive compression & virtual folder browsing, smart <strong>New ▸</strong> templates, multi-tab Properties with checksums, and Spotlight search filters — all built in.",
-      nd1_t: "Zipper, Unzipper & Browser",
-      nd1_d: "Compress to .zip, .tar.gz, .tar.bz2, .tar.xz, or .tar. Extract All, Extract Here, or double-click to browse & Quick Look files inside.",
-      nd2_t: "Smart Document Creation",
-      nd2_d: "Always-ready .txt, .md, .rtf, .sh, .zip — plus auto-detected Word, Excel, PowerPoint, LibreOffice & WPS templates only when installed.",
-      nd3_t: "General · Details · Permissions",
-      nd3_d: "Inspect EXIF camera data, compute SHA-256 & MD5 checksums on demand with one-click copy, and edit POSIX rwx permissions live.",
-      pw_c1_h: "Spotlight Search Filters",
-      pw_c1_p: "Type <span class=\"code-chip\">kind:image</span>, <span class=\"code-chip\">ext:pdf</span>, <span class=\"code-chip\">size:&gt;10MB</span>, or <span class=\"code-chip\">modified:week</span> alongside wildcards like <span class=\"code-chip\">IMG_????.jpg</span>.",
-      pw_c2_h: "Image Quick Actions",
-      pw_c2_p: "Right-click photos to Rotate Right / Left 90° losslessly via macOS imaging tools or Set as Desktop Background in one click.",
-      pw_c3_h: "Create Alias & Send to ▸",
-      pw_c3_p: "Create Finder-compatible aliases, Paste alias, or Send to Desktop, Compressed ZIP, and any mounted external drive.",
-      ev_eyebrow: "Everyday Polish",
-      ev_title: "Thought through to the last pixel.",
-      ev1_h: "Network Drives & This Mac",
-      ev1_p: "Connect to SMB, AFP, NFS, and WebDAV shares with <span class=\"code-chip\">\\\\server\\share</span> or <span class=\"code-chip\">smb://</span>, reconnect automatically at launch, and see all drives & Favorites at a glance on This Mac.",
-      ev2_h: "Open from Anywhere",
-      ev2_p: "Set a system-wide global hotkey like Windows’ Win+E to open a fresh Arbor window from any app, and optionally set Arbor as your Mac’s default folder viewer.",
-      ev3_h: "Batch Rename & Safe Extensions",
-      ev3_p: "Select twenty photos, press F2, and rename them all to Holiday (1).jpg, Holiday (2).jpg in one shot — with extension warnings and instant Undo.",
-      ev4_h: "Quick Access & Favorites",
-      ev4_p: "Pin favorite folders to the sidebar, star files to This Mac Favorites, and jump back to Recent Files or frequent folders whenever you want.",
-      pr_eyebrow: "Open & Trustworthy",
-      pr_title: "Open source.<br />Zero telemetry.",
-      pr_lead: "A file manager touches everything you care about. Arbor stays completely local, transparent, and MIT-licensed.",
-      pr1_h: "100% Open Source (MIT)",
-      pr1_p: "Every line of Swift is public on GitHub. Audit it, customize it, or build it yourself with XcodeGen in seconds.",
-      pr2_h: "Apple Notarized & App Store Sandboxed",
-      pr2_p: "Direct GitHub releases are signed with Developer ID and notarized by Apple with Sparkle EdDSA updates. Prefer full App Sandbox? Install Arbor Files via TestFlight / App Store.",
-      pr3_h: "Zero Analytics, Zero Accounts",
-      pr3_p: "No sign-in, no subscription, no background telemetry. Arbor never phones home except when checking signed Sparkle release feeds.",
-      pr4_h: "Respects macOS Safety",
-      pr4_p: "Normal Delete moves safely to macOS Trash, permanent delete confirms first, and every file change is recorded as reversible Undo data.",
-      dl_title: "Arbor for macOS",
-      dl_ver: "Version 0.4.0 · Signed & Notarized",
-      dl_btn: "Download ZIP (2.5 MB)",
-      dl_tf: "TestFlight Beta",
-      dl_req: "Requires macOS 14.0 Sonoma or later · Universal (Apple Silicon & Intel)",
-      ed1_n: "Direct Download",
-      ed1_b: "Recommended",
-      ed1_d: "Apple notarized, Sparkle auto-updates, supports setting Arbor as your default folder viewer.",
-      ed2_n: "Arbor Files (App Store)",
-      ed2_d: "Fully App Sandboxed edition with one-time disk access grant via security-scoped bookmarks.",
-      copy: "Copy",
-      copied: "Copied",
-      dl_langs: "Available in English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, and Русский.",
-      faq_title: "Frequently Asked Questions",
+      nav_gallery: "Screenshots", nav_features: "Features", nav_shortcuts: "Shortcuts", nav_download: "Download", nav_faq: "FAQ", nav_get: "Get Arbor",
+      hero_badge: "v0.4.0 · Pure Swift & AppKit · Free & Open Source",
+      hero_t1: "File Explorer muscle memory.", hero_t2: "Built natively for macOS.",
+      hero_sub: "Cut actually moves. Enter actually opens. F2 renames the base name. Double-click archives to browse inside — all in a 2.5 MB native Mac app with zero Electron.",
+      hero_dl: "Download for macOS", hero_tf: "Join TestFlight",
+      hero_meta: "Notarized by Apple · macOS 14+ · Apple Silicon & Intel · MIT License",
+      sim_prompt: "Try it right here:", sim_cut: "⌘X Cut & Paste", sim_f2: "F2 Rename", sim_zip: "Browse .zip", sim_new: "+ New Folder",
+      cmd_new: "+ New", cmd_cut: "Cut", cmd_paste: "Paste", cmd_rename: "Rename", cmd_details: "Details",
+      col_name: "Name", col_mod: "Date modified", col_type: "Type", col_size: "Size",
+      m1_l: "Pure Swift & AppKit", m1_d: "Zero Electron, zero Chromium, instant launch on Apple Silicon & Intel.",
+      m2_l: "Explorer Layouts", m2_d: "Details, List, Tiles, Content, and 4 icon sizes — remembered per folder.",
+      m3_l: "Archive Formats", m3_d: "ZIP, 7z, and TAR* with a 7-Zip–style Add to Archive dialog & virtual browsing.",
+      m4_l: "Native Languages", m4_d: "Switchable directly in Settings with authentic File Explorer wording.",
+      gal_eb: "Real Native UI", gal_h2: "Every view, pane, and dialog — crafted in AppKit.",
+      gal_sub: "Not mockups. Real 2× Retina captures of Arbor running natively on macOS in Light and Dark Mode.",
+      tab_details: "Details + Pane", tab_dark: "Large Icons (Dark)", tab_grouped: "Collapsible Groups", tab_thismac: "This Mac", tab_settings: "Folder Options", tab_properties: "Properties",
+      ft_eb: "Full Explorer Experience", ft_h2: "Everything you missed from Windows, plus macOS superpowers.",
+      f1_h: "True Cut, Merge & Undo", f1_p: "<span class=\"code\">⌘X</span> dims items and moves on <span class=\"code\">⌘V</span> (<span class=\"code\">Esc</span> cancels). Folder copies merge subfolders cleanly, and app-wide <span class=\"code\">⌘Z</span> undoes moves, renames, deletes, and archives.",
+      f2_h: "Dual-Pane, Tabs & Menu Bar", f2_p: "Split any window with <span class=\"code\">⌥⌘2</span> (<span class=\"code\">F6</span> jumps focus). Use native tabs with <span class=\"code\">⇧⌘T</span> reopen &amp; <span class=\"code\">⇧⌘D</span> duplicate — or turn tabs off and enable the classic in-window menu bar.",
+      f3_h: "Built-In 7z, ZIP & TAR Manager", f3_p: "Compress to <span class=\"code\">.7z</span>, <span class=\"code\">.zip</span>, <span class=\"code\">.tar.gz</span>, <span class=\"code\">.tar.bz2</span>, <span class=\"code\">.tar.xz</span>, or <span class=\"code\">.tar</span> with a 7-Zip–style Add to Archive dialog (levels, LZMA2, split volumes, encryption), and double-click any archive to browse inside.",
+      f4_h: "Smart “New ▸” & Empty-Space UX", f4_p: "Always-ready <span class=\"code\">.txt</span>, <span class=\"code\">.md</span>, <span class=\"code\">.rtf</span>, <span class=\"code\">.sh</span>, <span class=\"code\">.zip</span>, plus auto-detected Word, Excel, PowerPoint, LibreOffice &amp; WPS templates only when installed. Right-click past the last column for the folder menu &amp; marquee drag.",
+      f5_h: "Spotlight Filters & Path Commands", f5_p: "Search with <span class=\"code\">kind:image</span>, <span class=\"code\">ext:pdf</span>, <span class=\"code\">size:&gt;10MB</span>, or <span class=\"code\">modified:week</span>. Type <span class=\"code\">cmd</span> or <span class=\"code\">zsh</span> in the address bar to open Terminal right in the current folder.",
+      f6_h: "Multi-Tab Properties & Quick Actions", f6_p: "Inspect EXIF data, compute on-demand <strong>SHA-256 / MD5</strong> checksums, edit POSIX <span class=\"code\">rwx</span> permissions, rotate photos 90°, set wallpaper, or mount <span class=\"code\">\\\\server\\share</span> SMB drives.",
+      sc_eb: "Muscle Memory Preserved", sc_h2: "Explorer keys and Mac keys, side by side.", sc_sub: "No relearning required. On a Mac keyboard, Alt is ⌥.",
+      k1_t: "Open file, folder, or archive", k1_d: "Never accidentally renames on Enter",
+      k2_t: "Inline & batch rename", k2_d: "Selects base filename, preserves extension",
+      k3_t: "Real Cut, Copy & Paste", k3_d: "Press Esc anytime to cancel pending Cut",
+      k4_t: "Back, Forward & Up", k4_d: "Backspace goes back (configurable)",
+      k5_t: "Dual-Pane & switch focus", k5_d: "Two side-by-side panes in one window",
+      k6_t: "Properties & Quick Look", k6_d: "Works even on files inside .zip archives",
+      k7_t: "Address bar & Search", k7_d: "Autocomplete paths, cmd/zsh, filter syntax",
+      k8_t: "8 Layouts & smooth zoom", k8_d: "Step cleanly from Details to Extra Large",
+      dl_ver: "Version 0.4.0 · Signed & Notarized · MIT Open Source",
+      dl_zip: "Download ZIP (2.5 MB)", dl_tf: "Join TestFlight Beta", dl_rel: "All Releases",
+      dl_req: "Requires macOS 14.0 Sonoma or later · Universal binary (Apple Silicon & Intel) · Zero telemetry",
+      ed1_n: "Direct Download", ed1_b: "Recommended", ed1_d: "Apple notarized, Sparkle EdDSA auto-updates, supports setting Arbor as your Mac’s default folder viewer.",
+      ed2_n: "Arbor Files (App Store)", ed2_d: "Fully App Sandboxed edition with one-time security-scoped disk access grant.",
+      copy: "Copy", copied: "Copied",
+      faq_h2: "Questions & Answers",
       q1: "How is Arbor different from Finder?",
-      a1: "Arbor recreates the Windows 11 File Explorer workflow natively in Swift & AppKit: Enter opens items, F2 renames, ⌘X/⌘V performs real Cut & Paste, Backspace navigates back, breadcrumbs are clickable and editable, and built-in archive browsing, Dual-Pane mode, and multi-tab Properties are included out of the box.",
-      q2: "Direct Download vs. App Store (Arbor Files) — which should I choose?",
-      a2: "Both are built from the exact same open-source codebase. Direct Download is signed & notarized by Apple, includes Sparkle automatic updates, and lets you set Arbor as your Mac’s default folder viewer. Arbor Files on TestFlight / Mac App Store runs inside macOS App Sandbox and asks once for disk access.",
-      q3: "Can I browse ZIP and TAR archives without extracting them?",
-      a3: "Yes! Double-click any .zip, .tar, .tar.gz, .tar.bz2, or .tar.xz file to browse inside like a normal folder. You can preview files inside archives with Spacebar Quick Look, extract single items, or compress selected files into any of the 5 formats.",
-      q4: "Can I customize the right-click “New ▸” menu?",
-      a4: "Yes. Plain text (.txt), Markdown (.md), Rich Text (.rtf), Shell Script (.sh), and ZIP are always available; Microsoft Office, LibreOffice, and WPS document templates appear automatically only when those apps are installed. Drop any custom file into ~/Library/Application Support/Arbor/Templates/ to add your own templates.",
-      q5: "Can I turn off tabs or show a classic in-window menu bar?",
-      a5: "Both are configurable in Settings (⌘,). Turn off “Enable tabs” under General if you prefer single-window browsing, or turn on “Always show menus” under View to display a classic File · Edit · View · Go menu bar directly under the title bar.",
-      q6: "Is Arbor really free and open source?",
-      a6: "Yes — Arbor is released under the permissive MIT License with full source code on GitHub, zero tracking, and zero subscriptions.",
-      ft_dl: "Download v0.4.0",
-      ft_note: "macOS, Finder, Quick Look, and Spotlight are trademarks of Apple Inc. Windows and File Explorer are trademarks of Microsoft Corporation. Arbor is an independent open-source project.",
-      ft_mit: "MIT License",
+      a1: "Arbor recreates Windows 11 File Explorer natively in Swift & AppKit: Enter opens items, F2 renames, ⌘X/⌘V performs real Cut & Paste, Backspace goes back, breadcrumbs are editable, clicking past the last column acts as empty folder space, and archive browsing, Dual-Pane, and multi-tab Properties are built in.",
+      q2: "Direct Download vs. Arbor Files (App Store / TestFlight)?",
+      a2: "Both share the exact same open-source codebase. Direct Download is notarized by Apple, uses Sparkle automatic updates, and lets you set Arbor as your default folder viewer. Arbor Files runs inside macOS App Sandbox and requests disk access once.",
+      q3: "Can I customize “New ▸”, tabs, language, or the menu bar?",
+      a3: "Yes! Open Settings (⌘,) to switch between 11 languages, turn tabs on or off, or enable the classic in-window menu bar under the title bar. Drop any custom file into ~/Library/Application Support/Arbor/Templates/ to extend the “New ▸” menu.",
+      q4: "Is Arbor free, private, and open source?",
+      a4: "Completely. Arbor is MIT-licensed on GitHub with zero accounts, zero subscriptions, and zero analytics.",
     },
     zh: {
-      nav_highlights: "亮点",
-      nav_familiar: "顺手体验",
-      nav_views: "视图",
-      nav_shortcuts: "快捷键",
-      nav_power: "效率工具",
-      nav_faq: "问答",
-      nav_download: "下载",
-      notes_title: "备忘录",
-      notes_heading: "为什么换用 Arbor",
-      notes_1: "⌘X / ⌘V 真正的剪切与粘贴",
-      notes_2: "回车打开，F2 直接重命名",
-      notes_3: "像文件夹一样直接浏览 .zip / .tar.gz",
-      notes_4: "双栏视图并行管理文件",
-      hero_pill: "v0.4.0 · 免费开源 · macOS 14+",
-      hero_tag: "原生重构于 macOS 的 Windows 文件资源管理器。",
-      hero_sub: "真正的剪切粘贴、F2 重命名、可编辑面包屑地址栏、文件夹树、内置压缩包浏览与双栏模式 —— 纯 Swift & AppKit 从零打造。",
-      hero_dl: "下载 Mac 版",
-      hero_tf: "加入 TestFlight",
-      hero_meta: "Apple 官方公证 · 2.5 MB · Apple Silicon & Intel 通用",
-      hero_cap_1: "纯 Swift & AppKit 原生打造。",
-      hero_cap_2: " 秒开零延迟，Mac 的丝滑速度，Windows 的肌肉记忆。",
-      hl_eyebrow: "纯原生架构",
-      hl_title_1: "熟悉的资源管理器手感，",
-      hl_title_2: "原生的 Mac 速度。",
-      hl_lead: "没有 Electron 套壳，没有迟缓的网页视图。Arbor 直接构建于 <strong>AppKit、Spotlight 与 Quick Look</strong> 之上，让 Mac 保持轻快，让双手立刻顺手。",
-      p1_top: "纯 Swift & AppKit",
-      p1_title: "Electron 或网页套壳",
-      p1_desc: "仅 2.5 MB 的原生应用，启动即开，异步图标与缩略图加载，Spotlight 极速搜索，完美支持深色模式。",
-      p2_top: "每文件夹独立记忆",
-      p2_title: "种经典资源管理器布局",
-      p2_desc: "详细信息、列表、小/中/大/超大图标、平铺与内容 —— 每个文件夹独立记忆布局、排序与分组方式。",
-      p3_top: "地道原生术语",
-      p3_title: "种内置界面语言",
-      p3_desc: "支持简体中文、繁體中文、English、日本語、한국어、Español、Français、Deutsch、Português、Italiano 与 Русский，设置内一键切换。",
-      learn_more: "了解更多 ›",
-      see_views: "查看全部视图 ›",
-      dl_now: "立即下载 ›",
-      bw1_label: "真正的剪切、复制与粘贴",
-      bw1_desc: "<strong>剪切即移动文件。</strong>被剪切的项目自动半透明提示，按 <strong>Esc</strong> 即可取消；所有移动、复制、重命名与删除均支持全局 <strong>⌘Z 撤销</strong>。",
-      bw2_label: "内置压缩解压与虚拟目录浏览",
-      bw2_mid: "直接浏览内部",
-      bw2_end: "空格预览 / 解压",
-      bw2_desc: "<strong>无需先解压即可查看压缩包。</strong>双击 .zip、.tar.gz、.tar.bz2、.tar.xz、.tar 直接进入浏览，支持空格 Quick Look 预览与 5 种格式压缩。",
-      cmp_eyebrow: "符合直觉",
-      cmp_title: "不再和访达较劲。",
-      cmp_lead: "从 Windows 换到 Mac，不该被迫重学几十年养成的操作习惯。Arbor 保留 Windows 11 文件资源管理器的每一处顺手细节，同时保持 <strong>100% macOS 原生质感</strong>。",
-      cmp_old_k: "默认访达的别扭之处",
-      cmp_old_h: "处处反直觉",
-      cmp_old_1: "按下回车键变成了重命名，而不是打开文件",
-      cmp_old_2: "⌘X 无法剪切文件，还要记着粘贴时按 ⌥⌘V",
-      cmp_old_3: "没有可折叠的左侧文件夹树，也没有可键入路径的地址栏",
-      cmp_old_4: "右键不能新建常用文档，不能浏览压缩包，也没有双栏",
-      cmp_new_k: "换用 Arbor 之后",
-      cmp_new_h: "上手即顺手",
-      cmp_new_1: "回车打开，F2 仅选中文件名重命名，退格键直接返回",
-      cmp_new_2: "⌘X 剪切并半透明高亮，⌘V 移动，Esc 取消",
-      cmp_new_3: "完整文件夹树、面包屑导航、最后一列外点击呼出目录菜单并支持框选",
-      cmp_new_4: "智能“新建 ▸”菜单、内置压缩解压浏览、可选双栏与窗口内菜单栏",
-      c3_1_h: "能直接敲路径和命令的地址栏",
-      c3_1_p: "点击空白或按 <span class=\"code-chip\">⌘L</span> / <span class=\"code-chip\">F4</span> 即可输入 <span class=\"code-chip\">~/Downloads</span>、<span class=\"code-chip\">\\\\nas\\share</span>，甚至输入 <span class=\"code-chip\">cmd</span> / <span class=\"code-chip\">zsh</span> 在当前目录打开终端。",
-      c3_2_h: "真正好用的文件夹合并",
-      c3_2_p: "复制同名文件夹时仅顶层询问一次，子目录静默合并，只针对冲突文件弹出替换、跳过或保留两者。",
-      c3_3_h: "最后一列右侧即是目录空白",
-      c3_3_p: "在详细信息视图中，点击或拖动最后一列右侧的空白区域，可直接取消选择、拉框多选或右键打开文件夹菜单。",
-      vw_eyebrow: "视图与窗格",
-      vw_title: "每种视图，恰到好处。",
-      vw_lead: "使用 <strong>⌃⇧1–8</strong> 秒切 8 种布局，或用 <strong>⌘+ / ⌘−</strong> 平滑缩放。随时开关预览窗格、详细信息窗格、双栏视图、标签页与窗口内菜单栏。",
-      tab_details: "详细信息 + 窗格",
-      tab_dark: "深色模式大图标",
-      tab_grouped: "可折叠分组",
-      tab_thismac: "此 Mac",
-      tab_settings: "文件夹选项",
-      tab_properties: "多标签属性",
-      vw_c1_h: "双栏视图 (⌥⌘2)",
-      vw_c1_p: "一键将窗口拆分为左右独立双栏，按 <span class=\"code-chip\">F6</span> 快速切换焦点，跨目录拖拽和对比文件效率翻倍。",
-      vw_c2_h: "标签页自由开关",
-      vw_c2_p: "支持原生 macOS 标签页、中键新标签打开、<span class=\"code-chip\">⇧⌘T</span> 恢复关闭标签与 <span class=\"code-chip\">⇧⌘D</span> 复制标签 —— 也可在设置中一键关闭标签功能。",
-      vw_c3_h: "可选窗口内菜单栏",
-      vw_c3_p: "习惯标题栏下方显示「文件 · 编辑 · 视图 · 前往」？在文件夹选项中勾选“始终显示菜单”即可开启（默认关闭）。",
-      kb_eyebrow: "键盘优先",
-      kb_title: "双手无需离开键盘。",
-      kb_lead: "Windows 资源管理器与 macOS 原生快捷键双轨并行。点击下方任意按键组合查看在 Arbor 中的效果。",
-      pw_eyebrow: "为进阶用户打造",
-      pw_title: "远不止文件浏览器。",
-      pw_lead: "内置多格式压缩解压与目录化浏览、智能<strong>新建 ▸</strong> 模板、带校验和与权限的多标签属性窗口、Spotlight 语法筛选搜索，开箱即用。",
-      nd1_t: "压缩、解压与压缩包浏览",
-      nd1_d: "支持压缩为 .zip、.tar.gz、.tar.bz2、.tar.xz、.tar；支持解压到当前位置/指定目录，双击压缩包直接浏览并用空格预览内部文件。",
-      nd2_t: "智能“新建 ▸”菜单",
-      nd2_d: "内置 .txt、.md、.rtf、.sh、.zip；仅在已安装 Word、Excel、PowerPoint、LibreOffice 或 WPS 时才显示对应文档模板，并支持自定义模板文件夹。",
-      nd3_t: "常规 · 详细信息 · 权限",
-      nd3_d: "查看照片 EXIF 拍摄参数，按需计算 SHA-256 与 MD5 校验和并一键复制，直接可视化修改 POSIX rwx 权限。",
-      pw_c1_h: "Spotlight 高级搜索语法",
-      pw_c1_p: "支持 <span class=\"code-chip\">kind:image</span>、<span class=\"code-chip\">ext:pdf</span>、<span class=\"code-chip\">size:&gt;10MB</span>、<span class=\"code-chip\">modified:week</span> 以及通配符 <span class=\"code-chip\">IMG_????.jpg</span>。",
-      pw_c2_h: "图片快捷操作",
-      pw_c2_p: "右键图片即可向左/向右旋转 90°，或一键设为桌面背景，无需打开第三方软件。",
-      pw_c3_h: "创建替身与发送到 ▸",
-      pw_c3_p: "一键创建访达兼容替身、粘贴替身，或直接发送到桌面、压缩为 ZIP 或拷贝到外接移动硬盘。",
-      ev_eyebrow: "日常打磨",
-      ev_title: "把每个高频细节做到极致。",
-      ev1_h: "网络驱动器与“此 Mac”",
-      ev1_p: "支持通过 <span class=\"code-chip\">\\\\server\\share</span> 或 <span class=\"code-chip\">smb://</span> 连接 SMB/AFP/NFS/WebDAV，启动自动重连，在“此 Mac”直观查看所有磁盘容量条与收藏夹。",
-      ev2_h: "全局快捷键随叫随到",
-      ev2_p: "可配置类似 Win+E 的全局快捷键（如 ⌥⌘E）在任意 App 中秒开新窗口，直装版还支持设为系统默认文件夹查看器。",
-      ev3_h: "批量重命名与扩展名保护",
-      ev3_p: "选中多张照片按 F2 即可批量重命名为 Holiday (1).jpg、Holiday (2).jpg，修改可见扩展名时温和提醒，随时 ⌘Z 撤销。",
-      ev4_h: "快速访问与文件收藏夹",
-      ev4_p: "常用文件夹固定到侧栏快速访问，重要文件星标至“此 Mac”收藏夹，搭配最近使用的文件与常用文件夹记录。",
-      pr_eyebrow: "开放透明",
-      pr_title: "完全开源。<br />零数据追踪。",
-      pr_lead: "文件管理器触及你电脑上最私密的一切。Arbor 完全离线运行，代码以 MIT 协议公开。",
-      pr1_h: "100% MIT 开源",
-      pr1_p: "全部 Swift 源码公开托管于 GitHub，随时审计、修改或使用 XcodeGen 本地秒级构建。",
-      pr2_h: "Apple 官方公证 + App Store 沙盒版",
-      pr2_p: "GitHub 直装版经 Developer ID 签名与 Apple 公证，支持 Sparkle 签名自动更新；偏好严格沙盒可选 TestFlight / App Store 版（Arbor Files）。",
-      pr3_h: "无账号、无订阅、无遥测",
-      pr3_p: "无需登录，没有付费墙，不收集任何使用统计，除检查签名更新外不主动发起任何网络请求。",
-      pr4_h: "尊重 macOS 文件安全机制",
-      pr4_p: "普通删除安全移入废纸篓，永久删除二次确认，每次文件变动均记录为可逆的撤销栈。",
-      dl_title: "Arbor for macOS",
-      dl_ver: "版本 0.4.0 · 已通过 Apple 签名公证",
-      dl_btn: "下载 ZIP (2.5 MB)",
-      dl_tf: "TestFlight 公测",
-      dl_req: "需要 macOS 14.0 Sonoma 或更高版本 · Apple Silicon & Intel 通用",
-      ed1_n: "GitHub 直装版",
-      ed1_b: "推荐",
-      ed1_d: "Apple 公证，支持 Sparkle 自动更新及设为默认文件夹查看器。",
-      ed2_n: "Arbor Files (App Store)",
-      ed2_d: "完整 App Sandbox 沙盒版本，通过安全作用域书签一次授权磁盘访问。",
-      copy: "复制",
-      copied: "已复制",
-      dl_langs: "内置支持 简体中文、繁體中文、English、日本語、한국어、Español、Français、Deutsch、Português (Brasil)、Italiano 与 Русский。",
-      faq_title: "常见问题",
-      q1: "Arbor 和 macOS 自带的访达有什么区别？",
-      a1: "Arbor 使用纯 Swift & AppKit 原生还原 Windows 11 文件资源管理器的核心工作流：回车打开、F2 重命名、⌘X/⌘V 真剪切粘贴、退格返回、可点击和输入路径的面包屑地址栏，并内置压缩包直接浏览、双栏视图和多标签属性窗口。",
-      q2: "GitHub 直装版和 App Store（Arbor Files）该选哪个？",
-      a2: "两者来自完全相同的开源代码库。GitHub 直装版经 Apple 公证、支持 Sparkle 自动更新，并可将 Arbor 设为默认文件夹查看器；TestFlight / Mac App Store 版运行在完整的 App Sandbox 沙盒环境中，只需首次授权磁盘即可使用。",
-      q3: "可以不解压直接浏览 ZIP 和 TAR 压缩包吗？",
-      a3: "可以！双击 .zip、.tar、.tar.gz、.tar.bz2 或 .tar.xz 即可像普通文件夹一样进入浏览，支持空格 Quick Look 预览内部文件、提取单个条目，也支持右键将文件压缩为 5 种格式。",
-      q4: "右键“新建 ▸”菜单可以自定义吗？",
-      a4: "可以。纯文本 (.txt)、Markdown (.md)、富文本 (.rtf)、Shell 脚本 (.sh) 与 ZIP 始终可用；Microsoft Office、LibreOffice 与 WPS 文档模板仅在检测到本机安装了对应软件时才会显示。将任意文件放入 ~/Library/Application Support/Arbor/Templates/ 还可添加个人模板。",
-      q5: "可以关闭标签页，或显示传统窗口内菜单栏吗？",
-      a5: "都可以！在设置 (⌘,) 的「常规」中可随时关闭“启用标签页”；在「查看」中勾选“始终显示菜单”即可在窗口标题栏下方显示经典菜单栏。",
-      q6: "Arbor 真的免费且开源吗？",
-      a6: "是的，Arbor 采用宽松的 MIT 协议在 GitHub 开源，永久免费、无广告、无追踪。",
-      ft_dl: "下载 v0.4.0",
-      ft_note: "macOS、Finder、Quick Look 与 Spotlight 为 Apple Inc. 商标；Windows 与 File Explorer 为 Microsoft Corporation 商标。Arbor 为独立开源项目。",
-      ft_mit: "MIT 开源许可",
+      nav_gallery: "截图", nav_features: "功能", nav_shortcuts: "快捷键", nav_download: "下载", nav_faq: "问答", nav_get: "下载 Arbor",
+      hero_badge: "v0.4.0 · 纯 Swift & AppKit · 免费开源",
+      hero_t1: "熟悉的资源管理器手感，", hero_t2: "为 macOS 原生重生。",
+      hero_sub: "⌘X 真正剪切移动，回车直接打开，F2 只选主文件名重命名，双击压缩包直接浏览 —— 仅 2.5 MB 的纯原生 Mac 应用，零 Electron。",
+      hero_dl: "下载 macOS 版", hero_tf: "加入 TestFlight",
+      hero_meta: "Apple 官方公证 · macOS 14+ · Apple Silicon & Intel 通用 · MIT 开源",
+      sim_prompt: "直接在这里试试：", sim_cut: "⌘X 剪切粘贴", sim_f2: "F2 重命名", sim_zip: "浏览 .zip", sim_new: "+ 新建文件夹",
+      cmd_new: "+ 新建", cmd_cut: "剪切", cmd_paste: "粘贴", cmd_rename: "重命名", cmd_details: "详细信息",
+      col_name: "名称", col_mod: "修改日期", col_type: "类型", col_size: "大小",
+      m1_l: "纯 Swift & AppKit", m1_d: "零 Electron、零网页套壳，Apple Silicon 与 Intel 秒级启动。",
+      m2_l: "种经典布局", m2_d: "详细信息、列表、平铺、内容与 4 种图标尺寸，每个目录独立记忆。",
+      m3_l: "种压缩包格式", m3_d: "支持 .7z / .zip / .tar.* 压缩解压、7-Zip 风格高级压缩对话框及直接浏览。",
+      m4_l: "种界面语言", m4_d: "设置内随时切换，还原地道 Windows 11 资源管理器术语。",
+      gal_eb: "真实原生界面", gal_h2: "每一处视图、窗格与对话框，均由 AppKit 精雕。",
+      gal_sub: "非概念图 —— 全部为 Arbor 在 macOS 浅色与深色模式下的真实 2× Retina 截图。",
+      tab_details: "详细信息 + 窗格", tab_dark: "深色大图标", tab_grouped: "可折叠分组", tab_thismac: "此 Mac", tab_settings: "文件夹选项", tab_properties: "属性",
+      ft_eb: "完整资源管理器体验", ft_h2: "你怀念的 Windows 顺手体验，加上 macOS 原生能力。",
+      f1_h: "真剪切、智能合并与全局撤销", f1_p: "<span class=\"code\">⌘X</span> 半透明高亮，<span class=\"code\">⌘V</span> 直接移动（<span class=\"code\">Esc</span> 取消）。同名文件夹静默合并子目录，全局 <span class=\"code\">⌘Z</span> 一键撤销。",
+      f2_h: "双栏视图、标签页与窗口菜单栏", f2_p: "按 <span class=\"code\">⌥⌘2</span> 开启左右双栏（<span class=\"code\">F6</span> 切换焦点）；支持 <span class=\"code\">⇧⌘T</span> 恢复关闭标签与 <span class=\"code\">⇧⌘D</span> 复制标签，也可关闭标签或开启标题栏下方菜单栏。",
+      f3_h: "内置 7z / ZIP / TAR 压缩浏览器", f3_p: "支持 <span class=\"code\">.7z</span>、<span class=\"code\">.zip</span>、<span class=\"code\">.tar.gz</span>、<span class=\"code\">.tar.bz2</span>、<span class=\"code\">.tar.xz</span>、<span class=\"code\">.tar</span>，配备 7-Zip 风格“添加到压缩包”高级对话框（压缩级别、LZMA2、分卷与加密），并支持双击直接浏览压缩包内部。",
+      f4_h: "智能“新建 ▸”与列外空白交互", f4_p: "内置 <span class=\"code\">.txt</span>、<span class=\"code\">.md</span>、<span class=\"code\">.rtf</span>、<span class=\"code\">.sh</span>、<span class=\"code\">.zip</span>，并仅在安装了 Word / Excel / PowerPoint / LibreOffice / WPS 时显示对应模板；最后一列外支持右键目录菜单与拉框多选。",
+      f5_h: "Spotlight 语法筛选与路径命令", f5_p: "支持 <span class=\"code\">kind:image</span>、<span class=\"code\">ext:pdf</span>、<span class=\"code\">size:&gt;10MB</span>、<span class=\"code\">modified:week</span>；地址栏输入 <span class=\"code\">cmd</span> 或 <span class=\"code\">zsh</span> 直接在当前目录启动终端。",
+      f6_h: "多标签属性与快捷操作", f6_p: "查看照片 EXIF、按需计算 <strong>SHA-256 / MD5</strong> 校验和、可视化编辑 POSIX <span class=\"code\">rwx</span> 权限、90° 旋转图片、设为壁纸及挂载 <span class=\"code\">\\\\server\\share</span> 共享。",
+      sc_eb: "肌肉记忆无缝衔接", sc_h2: "Windows 与 Mac 快捷键双轨并行。", sc_sub: "无需重新适应。在 Mac 键盘上，Alt 即 ⌥。",
+      k1_t: "打开文件、文件夹或压缩包", k1_d: "按回车直接打开，不再误触重命名",
+      k2_t: "行内重命名与批量重命名", k2_d: "仅选中主文件名，完整保留扩展名",
+      k3_t: "真正的剪切、复制与粘贴", k3_d: "按 Esc 随时取消待剪切状态",
+      k4_t: "后退、前进与返回上级", k4_d: "Backspace 直接后退（可在设置中切换）",
+      k5_t: "双栏视图与焦点切换", k5_d: "同一窗口左右独立双栏操作",
+      k6_t: "属性与 Quick Look 预览", k6_d: "在 .zip 压缩包内部同样支持空格预览",
+      k7_t: "地址栏与 Spotlight 搜索", k7_d: "路径自动补全、cmd/zsh 启动终端与筛选语法",
+      k8_t: "8 种视图与平滑缩放", k8_d: "在详细信息与超大图标间自由步进",
+      dl_ver: "版本 0.4.0 · Apple 签名公证 · MIT 开源",
+      dl_zip: "下载 ZIP (2.5 MB)", dl_tf: "加入 TestFlight 公测", dl_rel: "全部版本",
+      dl_req: "需要 macOS 14.0 Sonoma 或更高版本 · Apple Silicon & Intel 通用 · 零追踪",
+      ed1_n: "GitHub 直装版", ed1_b: "推荐", ed1_d: "Apple 公证，Sparkle EdDSA 自动更新，支持设为系统默认文件夹查看器。",
+      ed2_n: "Arbor Files (App Store)", ed2_d: "完整 App Sandbox 沙盒版，通过安全作用域书签一次授权磁盘访问。",
+      copy: "复制", copied: "已复制",
+      faq_h2: "常见问题",
+      q1: "Arbor 和 macOS 访达有什么不同？",
+      a1: "Arbor 使用纯 Swift & AppKit 原生还原 Windows 11 文件资源管理器工作流：回车打开、F2 重命名、⌘X/⌘V 真剪切粘贴、退格返回、可编辑面包屑、列外空白区交互，并内置压缩包浏览、双栏与多标签属性。",
+      q2: "GitHub 直装版与 App Store（Arbor Files）如何选择？",
+      a2: "两者基于同一份开源代码。GitHub 直装版支持 Sparkle 自动更新和设为默认文件夹查看器；TestFlight / App Store 版运行在完整 macOS 沙盒内，只需首次授权磁盘。",
+      q3: "可以自定义“新建 ▸”、关闭标签、切换语言或显示菜单栏吗？",
+      a3: "都可以！在设置 (⌘,) 中可自由切换 11 种语言、开关标签页、开启标题栏下方菜单栏；将任意文件放入 ~/Library/Application Support/Arbor/Templates/ 即可扩展“新建 ▸”菜单。",
+      q4: "Arbor 真的完全免费且开源吗？",
+      a4: "是的，Arbor 以 MIT 协议开源于 GitHub，无账号、无订阅、无任何数据收集。",
     },
     ja: {
-      nav_highlights: "特長",
-      nav_familiar: "使い心地",
-      nav_views: "表示",
-      nav_shortcuts: "ショートカット",
-      nav_power: "高機能",
-      nav_faq: "FAQ",
-      nav_download: "ダウンロード",
-      notes_title: "メモ",
-      notes_heading: "Arbor を選ぶ理由",
-      notes_1: "⌘X / ⌘V で本当の切り取り＆貼り付け",
-      notes_2: "Enter で開く、F2 で名前変更",
-      notes_3: ".zip / .tar.gz をフォルダーのように閲覧",
-      notes_4: "デュアルペインで並行作業",
-      hero_pill: "v0.4.0 · 無料・オープンソース · macOS 14+",
-      hero_tag: "Windows エクスプローラーの体験を、macOS ネイティブで。",
-      hero_sub: "切り取り＆貼り付け、F2 リネーム、編集可能なパンくずバー、フォルダーツリー、アーカイブ閲覧、デュアルペインを純粋な Swift & AppKit で構築。",
-      hero_dl: "Mac 版をダウンロード",
-      hero_tf: "TestFlight に参加",
-      hero_meta: "Apple 公証済み · 2.5 MB · Apple Silicon & Intel 対応",
-      hero_cap_1: "純粋な Swift & AppKit 製。",
-      hero_cap_2: " 一瞬で起動、Mac の速さ、使い慣れた操作感。",
-      hl_eyebrow: "完全ネイティブ",
-      hl_title_1: "エクスプローラーの操作感、",
-      hl_title_2: "Mac ネイティブの速さ。",
-      hl_lead: "Electron も WebView も一切なし。<strong>AppKit、Spotlight、Quick Look</strong> に直接統合し、軽快な動作と自然な使い心地を両立しました。",
-      p1_top: "純粋な Swift & AppKit",
-      p1_title: "Electron・WebView ゼロ",
-      p1_desc: "わずか 2.5 MB のネイティブバイナリ。高速起動、非同期サムネイル、Spotlight 検索、完全ダークモード対応。",
-      p2_top: "フォルダーごとに記憶",
-      p2_title: "種類のクラシック表示",
-      p2_desc: "詳細、一覧、小〜特大アイコン、並べて表示、コンテンツ。各フォルダーの表示・並べ替え・グループを記憶します。",
-      p3_top: "自然な日本語表現",
-      p3_title: "言語に標準対応",
-      p3_desc: "日本語、English、简体中文、繁體中文、한국어 など 11 言語を内蔵。設定画面からいつでも切り替え可能です。",
-      learn_more: "詳しく見る ›",
-      see_views: "表示モードを見る ›",
-      dl_now: "ダウンロード ›",
-      bw1_label: "本当の切り取り・コピー・貼り付け",
-      bw1_desc: "<strong>切り取りでそのまま移動。</strong>切り取った項目は半透明になり、<strong>Esc</strong> でキャンセル可能。すべての操作は <strong>⌘Z</strong> で元に戻せます。",
-      bw2_label: "アーカイブ閲覧＆圧縮・展開",
-      bw2_mid: "フォルダーとして閲覧",
-      bw2_end: "Quick Look・展開",
-      bw2_desc: "<strong>展開せずに中身を確認。</strong>.zip / .tar.gz / .tar.bz2 / .tar.xz / .tar をダブルクリックで閲覧でき、Space でプレビューや 5 形式への圧縮に対応。",
-      cmp_eyebrow: "迷わない設計",
-      cmp_title: "もう Finder で迷わない。",
-      cmp_lead: "Windows から Mac へ移行しても、長年身についた操作感はそのまま。Windows 11 エクスプローラーの快適さを <strong>100% macOS ネイティブ</strong> で届けます。",
-      cmp_old_k: "標準 Finder のストレス",
-      cmp_old_h: "小さな違和感の積み重ね",
-      cmp_old_1: "Enter キーで開かず名前変更になってしまう",
-      cmp_old_2: "⌘X でファイルを切り取れず、⌥⌘V を覚える必要がある",
-      cmp_old_3: "折りたたみフォルダーツリーや編集できるアドレスバーがない",
-      cmp_old_4: "右クリック新規作成・アーカイブ閲覧・デュアルペインがない",
-      cmp_new_k: "Arbor なら",
-      cmp_new_h: "初日から手に馴染む",
-      cmp_new_1: "Enter で開く、F2 でベース名リネーム、Backspace で戻る",
-      cmp_new_2: "⌘X で半透明切り取り、⌘V で移動、Esc で取り消し",
-      cmp_new_3: "フォルダーツリー、パンくずバー、最終列の右側クリックで空白メニュー＆範囲選択",
-      cmp_new_4: "スマート新規作成、圧縮・展開ブラウザ、デュアルペイン＆ウィンドウ内メニューバー",
-      c3_1_h: "パスもコマンドも打てるアドレスバー",
-      c3_1_p: "空白クリックまたは <span class=\"code-chip\">⌘L</span> / <span class=\"code-chip\">F4</span> で <span class=\"code-chip\">~/Downloads</span> や <span class=\"code-chip\">\\\\nas\\share</span> を入力。<span class=\"code-chip\">cmd</span> / <span class=\"code-chip\">zsh</span> でターミナル起動も可能。",
-      c3_2_h: "賢いフォルダー統合",
-      c3_2_p: "既存フォルダーへのコピー時は最上位で一度だけ確認。サブフォルダーは自動統合し、重複ファイルだけ置換・スキップ・両方保持を選べます。",
-      c3_3_h: "列の外側は自然な空白領域",
-      c3_3_p: "詳細表示で最終列の右側をクリックまたはドラッグすると、選択解除、矩形選択、フォルダーのコンテキストメニュー表示が行えます。",
-      vw_eyebrow: "表示とペイン",
-      vw_title: "あらゆる表示を自在に。",
-      vw_lead: "<strong>⌃⇧1–8</strong> で 8 種類のレイアウトを瞬時に切り替え、<strong>⌘+ / ⌘−</strong> で拡大縮小。プレビュー、詳細、デュアルペイン、タブ、メニューバーも自由に設定。",
-      tab_details: "詳細 + 詳細ペイン",
-      tab_dark: "大アイコン (ダーク)",
-      tab_grouped: "折りたたみグループ",
-      tab_thismac: "この Mac",
-      tab_settings: "フォルダー オプション",
-      tab_properties: "プロパティ",
-      vw_c1_h: "デュアルペイン (⌥⌘2)",
-      vw_c1_p: "1 つのウィンドウを左右 2 ペインに分割。<span class=\"code-chip\">F6</span> でフォーカスを切り替え、ファイル移動や比較を快適に。",
-      vw_c2_h: "タブのオン / オフ",
-      vw_c2_p: "中クリックで新しいタブ、<span class=\"code-chip\">⇧⌘T</span> で閉じたタブを復元、<span class=\"code-chip\">⇧⌘D</span> で複製。設定からタブ機能自体をオフにもできます。",
-      vw_c3_h: "ウィンドウ内メニューバー（任意）",
-      vw_c3_p: "タイトルバー直下に「ファイル・編集・表示・移動」を表示したい場合は、フォルダー オプションで「常にメニューを表示する」をオンにできます。",
-      kb_eyebrow: "キーボード中心",
-      kb_title: "手を離さず、すべて完結。",
-      kb_lead: "Windows エクスプローラーと macOS 標準のショートカットが両方使えます。下のキーをクリックして動作を確認できます。",
-      pw_eyebrow: "パワーユーザー機能",
-      pw_title: "単なるファイラーを超えて。",
-      pw_lead: "アーカイブ圧縮・展開＆閲覧、スマート<strong>新規作成 ▸</strong>、チェックサム付き多タブプロパティ、Spotlight フィルター検索をすべて内蔵。",
-      nd1_t: "圧縮・展開＆アーカイブ閲覧",
-      nd1_d: ".zip / .tar.gz / .tar.bz2 / .tar.xz / .tar への圧縮と展開に対応。ダブルクリックで中身を閲覧し、Space で Quick Look プレビュー。",
-      nd2_t: "スマート新規作成メニュー",
-      nd2_d: ".txt / .md / .rtf / .sh / .zip は常時利用可能。Word・Excel・PowerPoint・LibreOffice・WPS はインストール時のみ自動表示されます。",
-      nd3_t: "全般・詳細・アクセス権",
-      nd3_d: "写真 EXIF 情報、オンデマンド SHA-256 / MD5 チェックサム計算＆コピー、POSIX rwx 権限のライブ編集に対応。",
-      pw_c1_h: "Spotlight 検索フィルター",
-      pw_c1_p: "<span class=\"code-chip\">kind:image</span>、<span class=\"code-chip\">ext:pdf</span>、<span class=\"code-chip\">size:&gt;10MB</span>、<span class=\"code-chip\">modified:week</span> やワイルドカード検索に対応。",
-      pw_c2_h: "画像クイック操作",
-      pw_c2_p: "右クリックから画像を 90° 左右回転したり、ワンクリックでデスクトップ背景に設定できます。",
-      pw_c3_h: "エイリアス作成＆送る ▸",
-      pw_c3_p: "Finder 互換エイリアス作成、エイリアス貼り付け、デスクトップ・ZIP 圧縮・外付けドライブへの「送る」メニューを搭載。",
-      ev_eyebrow: "日々の快適さ",
-      ev_title: "細部まで、妥協なく。",
-      ev1_h: "ネットワークドライブ＆この Mac",
-      ev1_p: "<span class=\"code-chip\">\\\\server\\share</span> や <span class=\"code-chip\">smb://</span> で SMB/AFP/NFS/WebDAV に接続。起動時自動再接続やドライブ容量バー、お気に入り一覧を表示。",
-      ev2_h: "どこからでも即起動",
-      ev2_p: "Windows の Win+E のようにグローバルショートカット (⌥⌘E など) で任意のアプリから新しいウィンドウを開けます。",
-      ev3_h: "一括リネーム＆拡張子保護",
-      ev3_p: "複数ファイルを選んで F2 を押すだけで連番リネーム。拡張子変更時の確認ダイアログと ⌘Z による元に戻すも完備。",
-      ev4_h: "クイック アクセス＆お気に入り",
-      ev4_p: "よく使うフォルダーをサイドバーにピン留めし、大切なファイルをお気に入りに追加。最近使ったファイルにもすぐ戻れます。",
-      pr_eyebrow: "透明性と安心",
-      pr_title: "オープンソース。<br />テレメトリゼロ。",
-      pr_lead: "大切なファイルを扱うアプリだからこそ、完全ローカル動作・MIT ライセンスで公開しています。",
-      pr1_h: "100% MIT オープンソース",
-      pr1_p: "すべての Swift ソースコードを GitHub で公開。監査もカスタマイズも XcodeGen によるローカルビルドも自由です。",
-      pr2_h: "Apple 公証版 & App Store サンドボックス版",
-      pr2_p: "GitHub 版は Developer ID 署名＆Apple 公証済み（Sparkle 自動更新付き）。App Sandbox を好む場合は TestFlight / App Store 版（Arbor Files）を選べます。",
-      pr3_h: "アカウント不要・追跡なし",
-      pr3_p: "ログインもサブスクリプションも解析送信も一切なし。署名済み更新フィードの確認以外は通信しません。",
-      pr4_h: "macOS の安全設計を尊重",
-      pr4_p: "通常の削除は安全にゴミ箱へ移動。完全削除は確認を挟み、すべての変更が元に戻せる設計です。",
-      dl_title: "Arbor for macOS",
-      dl_ver: "バージョン 0.4.0 · 署名・Apple 公証済み",
-      dl_btn: "ZIP をダウンロード (2.5 MB)",
-      dl_tf: "TestFlight ベータ",
-      dl_req: "macOS 14.0 Sonoma 以降 · Universal (Apple Silicon & Intel)",
-      ed1_n: "ダイレクト版 (GitHub)",
-      ed1_b: "おすすめ",
-      ed1_d: "Apple 公証済み、Sparkle 自動更新、デフォルトのフォルダービューアー設定に対応。",
-      ed2_n: "Arbor Files (App Store)",
-      ed2_d: "完全 App Sandbox 対応版。初回にディスクアクセスを一度だけ許可して利用します。",
-      copy: "コピー",
-      copied: "コピーしました",
-      dl_langs: "日本語、English、简体中文、繁體中文、한국어、Español、Français、Deutsch、Português (Brasil)、Italiano、Русский に対応。",
-      faq_title: "よくある質問",
-      q1: "Finder との違いは何ですか？",
-      a1: "Arbor は Windows 11 エクスプローラーの操作体系を Swift & AppKit でネイティブ再現しています。Enter で開く、F2 リネーム、⌘X/⌘V の切り取り移動、Backspace で戻る、編集できるパンくずバー、アーカイブ閲覧、デュアルペインを標準搭載しています。",
-      q2: "ダイレクト版と App Store 版（Arbor Files）はどちらを選ぶべき？",
-      a2: "どちらも同じオープンソースコードからビルドされています。Sparkle 自動更新や既定のフォルダービューアー設定を使いたい場合はダイレクト版、完全な App Sandbox 環境を重視する場合は TestFlight / App Store 版をおすすめします。",
-      q3: "ZIP や TAR アーカイブを展開せずに閲覧できますか？",
-      a3: "はい。.zip / .tar / .tar.gz / .tar.bz2 / .tar.xz をダブルクリックすると通常のフォルダーのように中身を閲覧でき、Space キーで Quick Look プレビューや個別展開が行えます。",
-      q4: "右クリックの「新規作成 ▸」メニューはカスタマイズできますか？",
-      a4: "はい。.txt / .md / .rtf / .sh / .zip は常に利用でき、Microsoft Office・LibreOffice・WPS はインストール済みの場合のみ自動表示されます。~/Library/Application Support/Arbor/Templates/ に置いたファイルも追加されます。",
-      q5: "タブを無効にしたり、ウィンドウ内メニューバーを表示できますか？",
-      a5: "どちらも設定 (⌘,) から切り替えられます。「全般」でタブの有効/無効を、「表示」で「常にメニューを表示する」をオン/オフできます。",
-      q6: "本当に無料・オープンソースですか？",
-      a6: "はい、MIT ライセンスの完全無料オープンソースソフトウェアです。広告もサブスクリプションもありません。",
-      ft_dl: "v0.4.0 をダウンロード",
-      ft_note: "macOS、Finder、Quick Look、Spotlight は Apple Inc. の商標です。Windows、File Explorer は Microsoft Corporation の商標です。Arbor は独立したオープンソースプロジェクトです。",
-      ft_mit: "MIT ライセンス",
+      nav_gallery: "スクリーンショット", nav_features: "機能", nav_shortcuts: "ショートカット", nav_download: "ダウンロード", nav_faq: "FAQ", nav_get: "入手",
+      hero_badge: "v0.4.0 · 純粋な Swift & AppKit · 無料オープンソース",
+      hero_t1: "エクスプローラーの操作感を、", hero_t2: "macOS ネイティブで。",
+      hero_sub: "⌘X で本当に切り取り移動。Enter で開く。F2 でベース名リネーム。アーカイブをダブルクリックで閲覧 —— Electron ゼロ、わずか 2.5 MB のネイティブ Mac アプリ。",
+      hero_dl: "macOS 版をダウンロード", hero_tf: "TestFlight に参加",
+      hero_meta: "Apple 公証済み · macOS 14+ · Apple Silicon & Intel 対応 · MIT ライセンス",
+      sim_prompt: "ここで試してみる：", sim_cut: "⌘X 切り取り＆貼り付け", sim_f2: "F2 名前変更", sim_zip: ".zip を閲覧", sim_new: "+ 新規フォルダー",
+      cmd_new: "+ 新規", cmd_cut: "切り取り", cmd_paste: "貼り付け", cmd_rename: "名前の変更", cmd_details: "詳細",
+      col_name: "名前", col_mod: "更新日時", col_type: "種類", col_size: "サイズ",
+      m1_l: "純粋な Swift & AppKit", m1_d: "Electron も WebView もなし。Apple Silicon / Intel で一瞬起動。",
+      m2_l: "種類の表示レイアウト", m2_d: "詳細・一覧・並べて表示・コンテンツと 4 種のアイコン。フォルダーごとに記憶。",
+      m3_l: "種類のアーカイブ形式", m3_d: ".7z / .zip / .tar.* の圧縮・展開、7-Zip 風高度な圧縮ダイアログ、仮想フォルダー閲覧を内蔵。",
+      m4_l: "言語に標準対応", m4_d: "設定からいつでも切替可能。Windows エクスプローラーの自然な表現を採用。",
+      gal_eb: "リアルなネイティブ UI", gal_h2: "すべての表示・ペイン・ダイアログを AppKit で。",
+      gal_sub: "モックアップではありません。macOS のライト＆ダークモードで動作する実際の 2× Retina キャプチャです。",
+      tab_details: "詳細 + ペイン", tab_dark: "大アイコン (ダーク)", tab_grouped: "折りたたみグループ", tab_thismac: "この Mac", tab_settings: "フォルダー オプション", tab_properties: "プロパティ",
+      ft_eb: "完全なエクスプローラー体験", ft_h2: "Windows の快適さと、macOS の底力をひとつに。",
+      f1_h: "本当の切り取り・統合・元に戻す", f1_p: "<span class=\"code\">⌘X</span> で半透明表示、<span class=\"code\">⌘V</span> で移動（<span class=\"code\">Esc</span> で取消）。フォルダー統合やアプリ全体の <span class=\"code\">⌘Z</span> に対応。",
+      f2_h: "デュアルペイン・タブ・メニューバー", f2_p: "<span class=\"code\">⌥⌘2</span> で左右分割（<span class=\"code\">F6</span> でフォーカス移動）。<span class=\"code\">⇧⌘T</span> 復元・<span class=\"code\">⇧⌘D</span> 複製、タブ無効化やウィンドウ内メニューバー表示も自在。",
+      f3_h: "内蔵 7z / ZIP / TAR アーカイブ管理", f3_p: "<span class=\"code\">.7z</span> / <span class=\"code\">.zip</span> / <span class=\"code\">.tar.gz</span> / <span class=\"code\">.tar.bz2</span> / <span class=\"code\">.tar.xz</span> / <span class=\"code\">.tar</span> に対応。7-Zip 風「アーカイブに追加」ダイアログ（圧縮レベル・LZMA2・分割・暗号化）とアーカイブ内閲覧を搭載。",
+      f4_h: "スマート「新規作成 ▸」＆余白操作", f4_p: "<span class=\"code\">.txt</span> / <span class=\"code\">.md</span> / <span class=\"code\">.rtf</span> / <span class=\"code\">.sh</span> / <span class=\"code\">.zip</span> は常時利用でき、Office / LibreOffice / WPS は導入時のみ表示。最終列の外側は空白領域として機能します。",
+      f5_h: "Spotlight フィルター＆コマンド", f5_p: "<span class=\"code\">kind:image</span>、<span class=\"code\">ext:pdf</span>、<span class=\"code\">size:&gt;10MB</span>、<span class=\"code\">modified:week</span> に対応。アドレスバーに <span class=\"code\">cmd</span> や <span class=\"code\">zsh</span> でターミナル起動。",
+      f6_h: "多タブプロパティ＆クイック操作", f6_p: "EXIF 情報、オンデマンド <strong>SHA-256 / MD5</strong> チェックサム、POSIX <span class=\"code\">rwx</span> 権限編集、画像 90° 回転、壁紙設定、<span class=\"code\">\\\\server\\share</span> 接続を搭載。",
+      sc_eb: "身についた操作をそのまま", sc_h2: "Explorer キーも Mac キーも両方使える。", sc_sub: "覚え直す必要はありません。Mac キーボードの Alt は ⌥ です。",
+      k1_t: "ファイル・フォルダー・アーカイブを開く", k1_d: "Enter で誤ってリネームになりません",
+      k2_t: "インライン＆一括リネーム", k2_d: "拡張子を残してファイル名本体だけを選択",
+      k3_t: "本当の切り取り・コピー・貼り付け", k3_d: "Esc キーでいつでも切り取りをキャンセル",
+      k4_t: "戻る・進む・上の階層へ", k4_d: "Backspace で戻る（設定で変更可能）",
+      k5_t: "デュアルペイン＆フォーカス移動", k5_d: "1 ウィンドウで左右 2 ペインを操作",
+      k6_t: "プロパティ＆Quick Look", k6_d: ".zip アーカイブ内のファイルも Space でプレビュー",
+      k7_t: "アドレスバー＆Spotlight 検索", k7_d: "パス補完・cmd/zsh・フィルター検索対応",
+      k8_t: "8 種類のレイアウト＆ズーム", k8_d: "詳細表示から特大アイコンまで滑らかに切替",
+      dl_ver: "バージョン 0.4.0 · 署名・Apple 公証済み · MIT オープンソース",
+      dl_zip: "ZIP をダウンロード (2.5 MB)", dl_tf: "TestFlight ベータに参加", dl_rel: "すべてのリリース",
+      dl_req: "macOS 14.0 Sonoma 以降 · Universal (Apple Silicon & Intel) · テレメトリゼロ",
+      ed1_n: "ダイレクト版 (GitHub)", ed1_b: "おすすめ", ed1_d: "Apple 公証済み、Sparkle 自動更新、デフォルトのフォルダービューアー設定に対応。",
+      ed2_n: "Arbor Files (App Store)", ed2_d: "完全 App Sandbox 対応版。初回に一度だけディスクアクセスを許可します。",
+      copy: "コピー", copied: "コピーしました",
+      faq_h2: "よくある質問",
+      q1: "Finder とどう違いますか？",
+      a1: "Enter で開く、F2 でリネーム、⌘X/⌘V の切り取り移動、Backspace で戻る、編集できるパンくずバー、最終列の右側余白クリック、アーカイブ閲覧、デュアルペインを純粋な AppKit でネイティブ実装しています。",
+      q2: "ダイレクト版と Arbor Files (App Store / TestFlight) の違いは？",
+      a2: "同じオープンソースコードからビルドされています。ダイレクト版は Sparkle 自動更新と既定フォルダービューアー設定に対応、App Store 版は完全サンドボックスで動作します。",
+      q3: "「新規作成 ▸」、タブ、言語、メニューバーはカスタマイズできますか？",
+      a3: "はい。設定 (⌘,) で 11 言語の切替、タブのオン/オフ、タイトルバー直下のメニューバー表示を設定できます。~/Library/Application Support/Arbor/Templates/ に任意のテンプレートを追加可能です。",
+      q4: "本当に無料・オープンソースですか？",
+      a4: "はい。MIT ライセンスで GitHub に公開されており、アカウント登録・サブスクリプション・解析送信は一切ありません。",
     },
   };
 
   const SHOTS = {
     details: {
-      en: ["Details View + Details Pane", "Sortable columns, pill breadcrumbs, command bar, and live EXIF & folder metadata on the right."],
-      zh: ["详细信息视图 + 详细信息窗格", "可排序列、圆角胶囊面包屑地址栏、命令栏，以及右侧实时 EXIF 与目录统计窗格。"],
-      ja: ["詳細表示 + 詳細ペイン", "並べ替え可能な列、カプセル型パンくずバー、コマンドバー、右側のリアルタイム詳細ペイン。"],
+      en: ["Details View + Details Pane", "Sortable columns, pill breadcrumbs, command bar, and live EXIF & folder metadata."],
+      zh: ["详细信息视图 + 详细信息窗格", "可排序列、统一圆角胶囊面包屑、命令栏，以及右侧实时 EXIF 与文件夹统计。"],
+      ja: ["詳細表示 + 詳細ペイン", "並べ替え可能な列、カプセル型パンくずバー、コマンドバー、右側のリアルタイム詳細情報。"],
     },
     "photos-dark": {
-      en: ["Large Icons in Dark Mode", "Native macOS Dark Mode with asynchronous Quick Look thumbnails and live image details."],
-      zh: ["深色模式大图标视图", "原生 macOS 深色模式，搭配异步高清缩略图加载与实时图片信息面板。"],
+      en: ["Large Icons in Dark Mode", "Native macOS Dark Mode with asynchronous Quick Look thumbnails and media details."],
+      zh: ["深色模式大图标视图", "原生 macOS 深色模式，搭配异步缩略图加载与实时媒体详情面板。"],
       ja: ["ダークモード大アイコン", "ネイティブ macOS ダークモードで高速サムネイルと写真メタデータを快適に表示。"],
     },
     grouped: {
-      en: ["Collapsible Groups", "Group by Type, Date modified, Name, or Size — click any group header to fold or expand."],
-      zh: ["可折叠分组视图", "按类型、修改日期、名称或大小分组，点击任意分组标题即可一键折叠或展开。"],
+      en: ["Collapsible Groups", "Group by Type, Date modified, Name, or Size — fold or expand any group in one click."],
+      zh: ["可折叠分组视图", "按类型、修改日期、名称或大小分组，点击标题一键折叠或展开。"],
       ja: ["折りたたみグループ", "種類・更新日時・名前・サイズでグループ化。見出しクリックで素早く開閉できます。"],
     },
     thismac: {
-      en: ["This Mac Overview", "User folders, mounted drives with rounded capacity bars, mapped network shares, and Favorites."],
-      zh: ["“此 Mac”总览页", "常用用户目录、带圆角容量条的磁盘驱动器、映射网络位置与文件收藏夹一目了然。"],
+      en: ["This Mac Overview", "User folders, mounted drives with pill capacity bars, network shares, and Favorites."],
+      zh: ["“此 Mac”总览页", "用户目录、带圆角容量条的磁盘驱动器、映射网络共享与星标收藏夹一览无余。"],
       ja: ["「この Mac」概要", "ユーザーフォルダー、容量バー付きドライブ、ネットワーク場所、お気に入りを一覧表示。"],
     },
     settings: {
-      en: ["Explorer Folder Options", "Three-tab Settings dialog with Enable Tabs, Language selector, Always Show Menus, and Advanced view options."],
-      zh: ["经典的“文件夹选项”", "三标签页设置窗口，支持开关标签页、切换 11 种语言、开启窗口内菜单栏及完整高级选项。"],
-      ja: ["フォルダー オプション", "タブ切替、11 言語選択、ウィンドウ内メニューバー表示など Explorer 流の 3 タブ設定。"],
+      en: ["Explorer Folder Options", "Three-tab Settings dialog: Language picker, Enable Tabs toggle, Always Show Menus, and Advanced view options."],
+      zh: ["经典的“文件夹选项”", "三标签页设置窗口：内置 11 种语言切换、开关标签页、始终显示菜单与全部高级视图选项。"],
+      ja: ["フォルダー オプション", "11 言語切替、タブのオン/オフ、常にメニューを表示する等を備えた 3 タブ設定。"],
     },
     properties: {
-      en: ["Multi-Tab Properties Dialog", "General stats, Details with EXIF & on-demand SHA-256/MD5 checksums, and live POSIX Permissions editor."],
-      zh: ["多标签“属性”窗口", "包含常规统计、带 EXIF 与 SHA-256/MD5 校验和的详细信息，以及可视化 POSIX 权限编辑。"],
+      en: ["Multi-Tab Properties", "General stats, Details with EXIF & on-demand SHA-256/MD5 checksums, and live POSIX Permissions."],
+      zh: ["多标签“属性”窗口", "常规信息、带 EXIF 与按需 SHA-256/MD5 校验和的详细信息，以及实时 POSIX 权限编辑。"],
       ja: ["多タブ プロパティ", "全般統計、EXIF＆SHA-256/MD5 チェックサム、POSIX アクセス権編集を 1 つに集約。"],
     },
   };
 
-  const SHORTCUTS = [
-    {
-      caps: ["↵ Enter"],
-      en: ["Open files, folders & archives", "Press Enter to launch files, enter folders, or step directly inside .zip and .tar.gz archives — never accidentally rename."],
-      zh: ["打开文件、文件夹与压缩包", "按下回车即可打开文件、进入文件夹或直接浏览 .zip / .tar.gz 压缩包，再也不会误触重命名。"],
-      ja: ["ファイル・フォルダー・アーカイブを開く", "Enter で開く自然な操作。アーカイブの中身もそのまま閲覧できます。"],
+  // ================= LIVE INTERACTIVE ARBOR MINI-EXPLORER =================
+  const FS = {
+    home: {
+      title: "Home",
+      crumbs: ["This Mac", "Macintosh HD", "Users", "alex"],
+      parent: null,
+      items: [
+        { id: "projects", name: "Projects", folder: true, icon: "📁", mod: "Today 12:40", type: "File folder", size: "" },
+        { id: "photos", name: "Photos", folder: true, icon: "🖼️", mod: "Today 10:15", type: "File folder", size: "" },
+        { id: "release_zip", name: "Arbor-0.4.0.zip", archive: true, icon: "🗜️", mod: "Today 11:02", type: "ZIP Archive", size: "2,590 KB", meta: "14 entries · Browse as folder" },
+        { id: "roadmap", name: "Roadmap.md", icon: "📝", mod: "Yesterday", type: "Markdown Document", size: "14 KB", meta: "UTF-8 · 182 lines" },
+        { id: "spec", name: "Architecture.pdf", icon: "📄", mod: "Nov 26", type: "PDF Document", size: "842 KB", meta: "12 pages · Quick Look ready" },
+      ],
     },
-    {
-      caps: ["F2"],
-      en: ["Inline & Batch Rename", "Highlights only the base filename so you keep the extension intact. Select multiple files to rename them sequentially."],
-      zh: ["行内重命名与批量重命名", "自动仅选中主文件名保留扩展名；多选文件后按 F2 即可自动编号批量重命名。"],
-      ja: ["インライン＆一括リネーム", "拡張子を除いたファイル名のみを選択。複数選択時は連番で一括変更します。"],
+    projects: {
+      title: "Projects",
+      crumbs: ["This Mac", "Macintosh HD", "Users", "alex", "Projects"],
+      parent: "home",
+      items: [
+        { id: "arbor_src", name: "Arbor", folder: true, icon: "🌳", mod: "Today 12:55", type: "File folder", size: "" },
+        { id: "build_sh", name: "release.sh", icon: "⚙️", mod: "Today 09:12", type: "Shell Script", size: "4 KB", meta: "POSIX 0755 · executable" },
+        { id: "pkg_tar", name: "Assets.tar.gz", archive: true, icon: "🗜️", mod: "Nov 25", type: "TAR.GZ Archive", size: "4,120 KB", meta: "Click to browse inside" },
+      ],
     },
-    {
-      caps: ["⌘", "+", "X", "→", "⌘", "+", "V"],
-      en: ["Real Cut & Paste (Esc cancels)", "Cuts files with a visual dimmed state, moves them on Paste, works with Finder, and cancels cleanly with Esc."],
-      zh: ["真正的剪切与粘贴（Esc 取消）", "剪切后图标半透明显示，粘贴即移动，兼容访达剪贴板，按 Esc 随时取消。"],
-      ja: ["切り取り＆貼り付け (Esc で取消)", "切り取り項目を半透明表示し、貼り付けで移動。Finder とも連携し Esc で取り消せます。"],
+    arbor_src: {
+      title: "Arbor",
+      crumbs: ["This Mac", "Macintosh HD", "Users", "alex", "Projects", "Arbor"],
+      parent: "projects",
+      items: [
+        { id: "app_del", name: "AppDelegate.swift", icon: "🕊️", mod: "Today 12:54", type: "Swift Source", size: "18 KB", meta: "Pure AppKit · No SwiftUI" },
+        { id: "archive_svc", name: "ArchiveService.swift", icon: "🕊️", mod: "Today 03:18", type: "Swift Source", size: "11 KB", meta: "ZIP / TAR virtual folder" },
+        { id: "new_tpl", name: "NewItemTemplates.swift", icon: "🕊️", mod: "Today 12:51", type: "Swift Source", size: "9 KB", meta: "App-aware New ▸ templates" },
+      ],
     },
-    {
-      caps: ["⌥", "+", "←", "/", "⌥", "+", "↑"],
-      en: ["Back, Forward & Up One Level", "Navigate history with ⌥← / ⌥→ or Backspace, and jump to the parent folder with ⌥↑ — selecting the folder you came from."],
-      zh: ["后退、前进与返回上一级", "用 ⌥← / ⌥→ 或 Backspace 浏览历史，按 ⌥↑ 返回上级目录并自动选中刚才离开的文件夹。"],
-      ja: ["戻る・進む・上の階層へ", "⌥← / ⌥→ や Backspace で履歴移動、⌥↑ で親フォルダーへ戻り元の項目を選択します。"],
+    photos: {
+      title: "Photos",
+      crumbs: ["This Mac", "Macintosh HD", "Users", "alex", "Photos"],
+      parent: "home",
+      items: [
+        { id: "kyoto", name: "Kyoto Autumn.jpg", icon: "🌄", mod: "Nov 24", type: "JPEG Image", size: "4,820 KB", meta: "4032 × 3024 px · f/1.8 · ISO 100" },
+        { id: "desk", name: "Studio Desk.png", icon: "🖥️", mod: "Nov 22", type: "PNG Image", size: "2,190 KB", meta: "3840 × 2160 px · Display P3" },
+        { id: "banner", name: "Hero Banner.heic", icon: "📷", mod: "Nov 20", type: "HEIF Image", size: "1,640 KB", meta: "Right-click → Rotate 90° / Wallpaper" },
+      ],
     },
-    {
-      caps: ["⌥", "+", "Enter"],
-      en: ["Multi-Tab Properties", "Instantly open General, Details (EXIF + SHA-256/MD5 checksums), and POSIX Permissions for any selection."],
-      zh: ["打开多标签属性窗口", "随时查看常规信息、EXIF 与 SHA-256/MD5 校验和，以及可视化修改 POSIX 权限。"],
-      ja: ["多タブ プロパティを開く", "全般、詳細 (EXIF・SHA-256/MD5)、アクセス権を瞬時に確認・編集できます。"],
+    release_zip: {
+      title: "Arbor-0.4.0.zip",
+      crumbs: ["This Mac", "Macintosh HD", "Users", "alex", "Arbor-0.4.0.zip"],
+      parent: "home",
+      isArchive: true,
+      items: [
+        { id: "z_app", name: "Arbor.app", icon: "🌳", mod: "Nov 27", type: "Application", size: "2,540 KB", meta: "Inside archive · Press Space for Quick Look" },
+        { id: "z_readme", name: "README.md", icon: "📝", mod: "Nov 27", type: "Markdown Document", size: "12 KB", meta: "Inside archive · Extract single item" },
+        { id: "z_lic", name: "LICENSE", icon: "📜", mod: "Nov 27", type: "Plain Text", size: "1 KB", meta: "MIT License" },
+      ],
     },
-    {
-      caps: ["⌥", "+", "⌘", "+", "2"],
-      en: ["Dual-Pane Split & F6 Focus", "Open two side-by-side Explorer panes in the same window and press F6 to jump focus between them."],
-      zh: ["双栏视图与 F6 切换焦点", "在同一窗口开启左右独立双栏，按 F6 在左右窗格之间瞬间切换键盘焦点。"],
-      ja: ["デュアルペイン＆F6 フォーカス移動", "左右 2 ペインを並べて表示し、F6 キーで素早くフォーカスを切り替えられます。"],
+    pkg_tar: {
+      title: "Assets.tar.gz",
+      crumbs: ["This Mac", "Macintosh HD", "Users", "alex", "Projects", "Assets.tar.gz"],
+      parent: "projects",
+      isArchive: true,
+      items: [
+        { id: "t_ico", name: "AppIcon.icns", icon: "🎨", mod: "Nov 25", type: "Apple Icon", size: "512 KB", meta: "Inside .tar.gz archive" },
+        { id: "t_str", name: "Localizable.strings", icon: "🌐", mod: "Nov 25", type: "Strings File", size: "48 KB", meta: "11 languages" },
+      ],
     },
-    {
-      caps: ["Space"],
-      en: ["Quick Look (Even Inside Archives)", "Preview photos, PDFs, videos, code — and even individual files nested inside .zip or .tar.gz archives."],
-      zh: ["空格 Quick Look（压缩包内也可用）", "瞬间预览图片、PDF、视频和代码 —— 甚至在 .zip / .tar.gz 压缩包内部也能直接空格预览。"],
-      ja: ["Quick Look（アーカイブ内も対応）", "写真・PDF・動画・コードに加え、圧縮アーカイブ内部のファイルも Space で即プレビュー。"],
-    },
-    {
-      caps: ["F3"],
-      en: ["Spotlight Search + Filter Syntax", "Focus the search box instantly and combine text with kind:image, ext:pdf, size:>10MB, or modified:week."],
-      zh: ["Spotlight 搜索与高级筛选语法", "瞬间聚焦搜索框，组合使用 kind:image、ext:pdf、size:>10MB、modified:week 精准定位文件。"],
-      ja: ["Spotlight 検索＆フィルター構文", "検索ボックスへ即移動。kind:image や size:>10MB、modified:week で高速絞り込み。"],
-    },
-  ];
+  };
 
-  // State
+  let simDir = "home";
+  let simHistory = ["home"];
+  let simSelected = "release_zip";
+  let simCut = null; // { fromDir, item }
+  let simFilter = "";
+  let simDetailsOpen = true;
+  let simRenaming = false;
+
+  const elTabs = document.getElementById("simTabs");
+  const elCrumbs = document.getElementById("simCrumbs");
+  const elSidebar = document.getElementById("simSidebar");
+  const elRows = document.getElementById("simRows");
+  const elDetails = document.getElementById("simDetails");
+  const elBody = document.getElementById("simBody");
+  const elStatus = document.getElementById("simStatus");
+  const elToast = document.getElementById("simToast");
+  const elBack = document.getElementById("simBack");
+  const elUp = document.getElementById("simUp");
+  const elSearch = document.getElementById("simSearch");
+
+  function toast(msg) {
+    elToast.textContent = msg;
+  }
+
+  function simVisit(dirKey, push = true) {
+    if (!FS[dirKey]) return;
+    simDir = dirKey;
+    simFilter = "";
+    elSearch.value = "";
+    simRenaming = false;
+    if (push && simHistory[simHistory.length - 1] !== dirKey) simHistory.push(dirKey);
+    simSelected = FS[dirKey].items[0]?.id || null;
+    renderSim();
+  }
+
+  function getSelectedObj() {
+    return FS[simDir].items.find((x) => x.id === simSelected) || null;
+  }
+
+  function renderSim() {
+    const dir = FS[simDir];
+    elBack.disabled = simHistory.length <= 1;
+    elUp.disabled = !dir.parent;
+
+    // Tabs
+    const tabDefs = [
+      { key: "home", icon: "🏠", label: "alex" },
+      { key: "projects", icon: "📁", label: "Projects" },
+      { key: "release_zip", icon: "🗜️", label: "Arbor-0.4.0.zip" },
+    ];
+    elTabs.innerHTML = tabDefs
+      .map((t) => `<button class="aw-tab ${simDir === t.key ? "active" : ""}" data-tab="${t.key}" type="button"><span>${t.icon}</span><span>${t.label}</span></button>`)
+      .join("");
+    elTabs.querySelectorAll(".aw-tab").forEach((b) => b.addEventListener("click", () => simVisit(b.dataset.tab)));
+
+    // Breadcrumbs
+    elCrumbs.innerHTML = dir.crumbs
+      .map((c, idx) => {
+        const last = idx === dir.crumbs.length - 1;
+        return `<button class="aw-crumb ${last ? "current" : ""}" data-ci="${idx}" type="button">${c}</button>${last ? "" : '<span class="aw-sep">›</span>'}`;
+      })
+      .join("");
+    elCrumbs.querySelectorAll(".aw-crumb").forEach((b) => {
+      b.addEventListener("click", () => {
+        const name = b.textContent;
+        if (name === "alex") simVisit("home");
+        else if (name === "Projects") simVisit("projects");
+        else if (name === "Arbor") simVisit("arbor_src");
+      });
+    });
+
+    // Sidebar
+    const sideItems = [
+      { key: "home", icon: "🏠", label: "Home" },
+      { key: "projects", icon: "📁", label: "Projects" },
+      { key: "photos", icon: "🖼️", label: "Photos" },
+      { key: "release_zip", icon: "🗜️", label: "Arbor-0.4.0.zip" },
+    ];
+    elSidebar.innerHTML =
+      `<div class="aw-side-sec">Quick access</div>` +
+      sideItems
+        .map((s) => `<button class="aw-side-item ${simDir === s.key ? "active" : ""}" data-dir="${s.key}" type="button"><span>${s.icon}</span><span>${s.label}</span></button>`)
+        .join("");
+    elSidebar.querySelectorAll(".aw-side-item").forEach((b) => b.addEventListener("click", () => simVisit(b.dataset.dir)));
+
+    // Rows
+    const filtered = dir.items.filter((it) => !simFilter || it.name.toLowerCase().includes(simFilter.toLowerCase()));
+    elRows.innerHTML = filtered
+      .map((it) => {
+        const sel = it.id === simSelected;
+        const isCut = simCut && simCut.item.id === it.id;
+        const nameHtml =
+          sel && simRenaming
+            ? `<input class="aw-rename-input" id="simRenameInput" value="${it.name.replace(/"/g, "&quot;")}" />`
+            : `<span>${it.name}</span>`;
+        return `<div class="aw-row ${sel ? "selected" : ""} ${isCut ? "cut" : ""}" data-id="${it.id}">
+          <span class="aw-name"><span>${it.icon}</span>${nameHtml}</span>
+          <span class="aw-muted">${it.mod}</span>
+          <span class="aw-muted">${it.type}</span>
+          <span class="aw-muted">${it.size}</span>
+        </div>`;
+      })
+      .join("");
+
+    elRows.querySelectorAll(".aw-row").forEach((row) => {
+      row.addEventListener("click", (e) => {
+        if (e.target.tagName === "INPUT") return;
+        simSelected = row.dataset.id;
+        simRenaming = false;
+        renderSim();
+      });
+      row.addEventListener("dblclick", () => {
+        const item = dir.items.find((x) => x.id === row.dataset.id);
+        if (!item) return;
+        if (item.folder || item.archive) {
+          simVisit(item.id);
+          toast(item.archive ? `Browsing inside ${item.name} as a folder` : `Opened ${item.name}`);
+        } else {
+          toast(`Opened ${item.name}`);
+        }
+      });
+    });
+
+    if (simRenaming) {
+      const inp = document.getElementById("simRenameInput");
+      if (inp) {
+        inp.focus();
+        const dot = inp.value.lastIndexOf(".");
+        inp.setSelectionRange(0, dot > 0 ? dot : inp.value.length);
+        const commit = () => {
+          const obj = getSelectedObj();
+          const val = inp.value.trim();
+          if (obj && val) {
+            obj.name = val;
+            toast(`Renamed to “${val}” (⌘Z Undoable)`);
+          }
+          simRenaming = false;
+          renderSim();
+        };
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") commit();
+          if (e.key === "Escape") { simRenaming = false; renderSim(); }
+        });
+        inp.addEventListener("blur", commit);
+      }
+    }
+
+    // Details Pane
+    elBody.classList.toggle("no-details", !simDetailsOpen);
+    document.getElementById("cmdDetails").classList.toggle("active", simDetailsOpen);
+    const sel = getSelectedObj();
+    if (sel) {
+      elDetails.innerHTML = `
+        <div class="aw-det-icon">${sel.icon}</div>
+        <div class="aw-det-name">${sel.name}</div>
+        <div class="aw-det-kind">${sel.type}</div>
+        <div class="aw-det-meta">
+          <div class="aw-det-row"><span class="aw-det-k">Date modified</span><span class="aw-det-v">${sel.mod}</span></div>
+          ${sel.size ? `<div class="aw-det-row"><span class="aw-det-k">Size</span><span class="aw-det-v">${sel.size}</span></div>` : ""}
+          ${sel.meta ? `<div class="aw-det-row"><span class="aw-det-k">Details</span><span class="aw-det-v">${sel.meta}</span></div>` : ""}
+        </div>`;
+    } else {
+      elDetails.innerHTML = `
+        <div class="aw-det-icon">📁</div>
+        <div class="aw-det-name">${dir.title}</div>
+        <div class="aw-det-kind">${dir.items.length} items</div>`;
+    }
+
+    elStatus.textContent = `${filtered.length} items${sel ? "  |  1 item selected" + (sel.size ? `  ${sel.size}` : "") : ""}`;
+  }
+
+  function doCut() {
+    const obj = getSelectedObj();
+    if (!obj || FS[simDir].isArchive) return;
+    simCut = { fromDir: simDir, item: obj };
+    toast(`Cut “${obj.name}” — switch folder and click Paste (Esc cancels)`);
+    renderSim();
+  }
+
+  function doPaste() {
+    if (!simCut || FS[simDir].isArchive) {
+      toast("Select an item and click Cut first");
+      return;
+    }
+    if (simCut.fromDir === simDir) {
+      toast("Switch to another folder (e.g. Projects) to move the cut item");
+      return;
+    }
+    FS[simCut.fromDir].items = FS[simCut.fromDir].items.filter((x) => x.id !== simCut.item.id);
+    FS[simDir].items.push(simCut.item);
+    simSelected = simCut.item.id;
+    toast(`Moved “${simCut.item.name}” into ${FS[simDir].title}`);
+    simCut = null;
+    renderSim();
+  }
+
+  function doRename() {
+    if (!getSelectedObj() || FS[simDir].isArchive) return;
+    simRenaming = true;
+    toast("Base name selected — extension stays protected");
+    renderSim();
+  }
+
+  let newCounter = 1;
+  function doNewFolder() {
+    if (FS[simDir].isArchive) simVisit("home");
+    const id = "new_" + Date.now();
+    const name = newCounter === 1 ? "New folder" : `New folder (${newCounter})`;
+    newCounter++;
+    FS[simDir].items.unshift({ id, name, folder: false, icon: "📁", mod: "Just now", type: "File folder", size: "" });
+    simSelected = id;
+    simRenaming = true;
+    toast(`Created “${name}” — type a name and press Enter`);
+    renderSim();
+  }
+
+  elBack.addEventListener("click", () => {
+    if (simHistory.length > 1) {
+      simHistory.pop();
+      simVisit(simHistory[simHistory.length - 1], false);
+    }
+  });
+  elUp.addEventListener("click", () => {
+    if (FS[simDir].parent) simVisit(FS[simDir].parent);
+  });
+  elSearch.addEventListener("input", () => {
+    simFilter = elSearch.value;
+    renderSim();
+  });
+  document.getElementById("cmdNew").addEventListener("click", doNewFolder);
+  document.getElementById("cmdCut").addEventListener("click", doCut);
+  document.getElementById("cmdPaste").addEventListener("click", doPaste);
+  document.getElementById("cmdRename").addEventListener("click", doRename);
+  document.getElementById("cmdDetails").addEventListener("click", () => {
+    simDetailsOpen = !simDetailsOpen;
+    renderSim();
+  });
+
+  // Hero "Try it" quick chips
+  document.getElementById("tryCutBtn").addEventListener("click", () => {
+    if (simDir !== "home") simVisit("home");
+    simSelected = "roadmap";
+    doCut();
+    setTimeout(() => {
+      simVisit("projects");
+      setTimeout(() => doPaste(), 520);
+    }, 650);
+  });
+  document.getElementById("tryRenameBtn").addEventListener("click", () => {
+    if (FS[simDir].isArchive) simVisit("home");
+    doRename();
+  });
+  document.getElementById("tryZipBtn").addEventListener("click", () => {
+    simVisit("release_zip");
+    toast("Opened Arbor-0.4.0.zip directly as a virtual folder");
+  });
+  document.getElementById("tryNewBtn").addEventListener("click", doNewFolder);
+
+  // Keyboard shortcuts inside the live preview
+  document.getElementById("arborSim").addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    if (e.key === "F2") { e.preventDefault(); doRename(); }
+    else if (e.key === "Escape" && simCut) { simCut = null; toast("Cancelled Cut"); renderSim(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "x") { e.preventDefault(); doCut(); }
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") { e.preventDefault(); doPaste(); }
+    else if (e.key === "Enter") {
+      const sel = getSelectedObj();
+      if (sel && (sel.folder || sel.archive)) { e.preventDefault(); simVisit(sel.id); }
+    } else if (e.key === "Backspace" && simHistory.length > 1) {
+      e.preventDefault();
+      simHistory.pop();
+      simVisit(simHistory[simHistory.length - 1], false);
+    }
+  });
+
+  // ================= LANGUAGE + GALLERY =================
   let lang = localStorage.getItem("arbor_lang");
   if (!LANGS.includes(lang)) {
     const nav = (navigator.language || "en").toLowerCase();
     lang = nav.startsWith("zh") ? "zh" : nav.startsWith("ja") ? "ja" : "en";
   }
   let currentShot = "details";
-  let currentKb = 0;
+
+  const galleryImg = document.getElementById("galleryImg");
+  const galleryCap = document.getElementById("galleryCap");
+  const gtabs = document.querySelectorAll(".gtab");
+
+  function preloadShots() {
+    const imgLang = lang === "zh" ? "zh" : "en";
+    Object.keys(SHOTS).forEach((k) => {
+      const i = new Image();
+      i.src = `assets/screenshots/${k}-${imgLang}.png`;
+    });
+  }
+
+  function renderShot(key, animate = true) {
+    currentShot = key;
+    const imgLang = lang === "zh" ? "zh" : "en";
+    const src = `assets/screenshots/${key}-${imgLang}.png`;
+    const [title, desc] = SHOTS[key][lang];
+    gtabs.forEach((b) => b.classList.toggle("active", b.dataset.shot === key));
+    if (animate && galleryImg.getAttribute("src") !== src) {
+      galleryImg.classList.add("fading");
+      galleryImg.onload = () => galleryImg.classList.remove("fading");
+      galleryImg.src = src;
+      galleryImg.alt = title;
+      setTimeout(() => galleryImg.classList.remove("fading"), 120);
+    } else {
+      galleryImg.src = src;
+      galleryImg.alt = title;
+    }
+    galleryCap.innerHTML = `<strong>${title}</strong><span>${desc}</span>`;
+  }
+  gtabs.forEach((b) => b.addEventListener("click", () => renderShot(b.dataset.shot, true)));
 
   function applyLang() {
     const dict = I18N[lang];
@@ -553,21 +575,10 @@
       if (dict[k] !== undefined) el.innerHTML = dict[k];
     });
     const nextLabel = LANG_LABELS[LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length]];
-    document.getElementById("navLangBtn").textContent = nextLabel;
-    document.getElementById("mbLangBtn").textContent = nextLabel;
+    document.getElementById("langBtn").textContent = nextLabel;
     document.getElementById("ftLangBtn").textContent = LANGS.filter((l) => l !== lang).map((l) => LANG_LABELS[l]).join(" / ");
     renderShot(currentShot, false);
-    renderShortcut(currentKb);
-    tickClock();
     preloadShots();
-  }
-
-  function preloadShots() {
-    const imgLang = lang === "zh" ? "zh" : "en";
-    Object.keys(SHOTS).forEach((k) => {
-      const img = new Image();
-      img.src = `assets/screenshots/${k}-${imgLang}.png`;
-    });
   }
 
   function cycleLang() {
@@ -575,64 +586,20 @@
     localStorage.setItem("arbor_lang", lang);
     applyLang();
   }
+  document.getElementById("langBtn").addEventListener("click", cycleLang);
+  document.getElementById("ftLangBtn").addEventListener("click", cycleLang);
 
-  ["navLangBtn", "mbLangBtn", "ftLangBtn"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("click", cycleLang);
+  // Copy SHA-256
+  const copyBtn = document.getElementById("copySha");
+  copyBtn?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById("shaText").textContent.trim());
+      copyBtn.textContent = I18N[lang].copied;
+      setTimeout(() => { copyBtn.textContent = I18N[lang].copy; }, 1800);
+    } catch {}
   });
 
-  // Live macOS Clock
-  function tickClock() {
-    const now = new Date();
-    const locale = lang === "zh" ? "zh-CN" : lang === "ja" ? "ja-JP" : "en-US";
-    const str = now.toLocaleTimeString(locale, { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
-    const el = document.getElementById("macClock");
-    if (el) el.textContent = str;
-  }
-  tickClock();
-  setInterval(tickClock, 15000);
-
-  // Scroll-Driven Hero Morph (Mirra-style macOS Desktop -> Framed Display)
-  const stage = document.getElementById("top");
-  const bezel = document.getElementById("macBezel");
-  const camera = document.getElementById("macCamera");
-  const caption = document.getElementById("heroCaption");
-  const localnav = document.getElementById("localnav");
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  function updateHeroScroll() {
-    const rect = stage.getBoundingClientRect();
-    const scrollable = Math.max(1, stage.offsetHeight - window.innerHeight);
-    const p = Math.min(1, Math.max(0, -rect.top / scrollable));
-
-    if (!reducedMotion && window.innerWidth > 680) {
-      const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-      const targetW = Math.min(window.innerWidth * 0.78, 980);
-      const targetH = Math.min(window.innerHeight * 0.68, 610);
-      const w = window.innerWidth + (targetW - window.innerWidth) * ease;
-      const h = window.innerHeight + (targetH - window.innerHeight) * ease;
-      bezel.style.width = `${w}px`;
-      bezel.style.height = `${h}px`;
-      bezel.style.borderRadius = `${22 * ease}px`;
-      bezel.style.padding = `${10 * ease}px`;
-      bezel.style.transform = `translateY(${-18 * ease}px)`;
-      camera.style.opacity = ease > 0.55 ? String((ease - 0.55) / 0.45) : "0";
-    } else {
-      bezel.style.width = "100vw";
-      bezel.style.height = "100vh";
-      bezel.style.borderRadius = "0px";
-      bezel.style.padding = "0px";
-      bezel.style.transform = "none";
-      camera.style.opacity = "0";
-    }
-
-    caption.classList.toggle("show", p > 0.58);
-    localnav.classList.toggle("visible", p > 0.42);
-  }
-  window.addEventListener("scroll", () => requestAnimationFrame(updateHeroScroll), { passive: true });
-  window.addEventListener("resize", () => requestAnimationFrame(updateHeroScroll), { passive: true });
-  updateHeroScroll();
-
-  // Scroll Reveal Observer
+  // Scroll Reveal
   const io = new IntersectionObserver((entries) => {
     entries.forEach((entry) => {
       if (entry.isIntersecting) {
@@ -640,89 +607,9 @@
         io.unobserve(entry.target);
       }
     });
-  }, { threshold: 0.12 });
+  }, { threshold: 0.1 });
   document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
 
-  // Interactive Views Switcher
-  const showcaseImg = document.getElementById("showcaseImg");
-  const showcaseCap = document.getElementById("showcaseCap");
-  const segBtns = document.querySelectorAll(".seg-btn");
-
-  function renderShot(key, animate = true) {
-    currentShot = key;
-    const imgLang = lang === "zh" ? "zh" : "en";
-    const src = `assets/screenshots/${key}-${imgLang}.png`;
-    const [title, desc] = SHOTS[key][lang];
-    segBtns.forEach((b) => {
-      const active = b.dataset.shot === key;
-      b.classList.toggle("active", active);
-      b.setAttribute("aria-selected", String(active));
-    });
-    if (animate && showcaseImg.getAttribute("src") !== src) {
-      showcaseImg.classList.add("fading");
-      setTimeout(() => {
-        showcaseImg.src = src;
-        showcaseImg.alt = title;
-        showcaseImg.onload = () => showcaseImg.classList.remove("fading");
-        setTimeout(() => showcaseImg.classList.remove("fading"), 120);
-      }, 150);
-    } else {
-      showcaseImg.src = src;
-      showcaseImg.alt = title;
-    }
-    showcaseCap.innerHTML = `<strong>${title}</strong> <span>${desc}</span>`;
-  }
-  segBtns.forEach((btn) => btn.addEventListener("click", () => renderShot(btn.dataset.shot, true)));
-
-  // Interactive Keyboard Showcase
-  const kbdPills = document.querySelectorAll(".kbd-pick");
-  const kbdActiveCaps = document.getElementById("kbdActiveCaps");
-  const kbdActionTitle = document.getElementById("kbdActionTitle");
-  const kbdActionDesc = document.getElementById("kbdActionDesc");
-
-  function renderShortcut(idx) {
-    currentKb = idx;
-    const item = SHORTCUTS[idx];
-    kbdPills.forEach((p, i) => p.classList.toggle("active", i === idx));
-    kbdActiveCaps.innerHTML = item.caps
-      .map((c) => (c === "+" || c === "→" || c === "/" ? `<span class="key-plus">${c}</span>` : `<span class="keycap">${c}</span>`))
-      .join("");
-    const [t, d] = item[lang];
-    kbdActionTitle.textContent = t;
-    kbdActionDesc.textContent = d;
-  }
-
-  let kbdTimer = setInterval(() => renderShortcut((currentKb + 1) % SHORTCUTS.length), 4200);
-  kbdPills.forEach((pill) => {
-    pill.addEventListener("click", () => {
-      clearInterval(kbdTimer);
-      renderShortcut(Number(pill.dataset.kb));
-    });
-  });
-
-  // Subtle Bento Keycap Press Pulse
-  const bentoCaps = document.querySelectorAll("#bentoKeycaps .keycap");
-  if (!reducedMotion && bentoCaps.length >= 4) {
-    let phase = 0;
-    setInterval(() => {
-      bentoCaps.forEach((c) => c.classList.remove("pressed"));
-      if (phase === 0) { bentoCaps[0].classList.add("pressed"); bentoCaps[1].classList.add("pressed"); }
-      if (phase === 2) { bentoCaps[2].classList.add("pressed"); bentoCaps[3].classList.add("pressed"); }
-      phase = (phase + 1) % 4;
-    }, 900);
-  }
-
-  // Copy SHA-256
-  const copyBtn = document.getElementById("copyShaBtn");
-  copyBtn?.addEventListener("click", async () => {
-    const sha = document.getElementById("shaValue").textContent.trim();
-    try {
-      await navigator.clipboard.writeText(sha);
-      copyBtn.textContent = I18N[lang].copied;
-      setTimeout(() => { copyBtn.textContent = I18N[lang].copy; }, 1800);
-    } catch {}
-  });
-
-  // Initial render
+  renderSim();
   applyLang();
 })();

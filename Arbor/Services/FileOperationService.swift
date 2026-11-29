@@ -379,15 +379,51 @@ final class FileOperationService {
         }
     }
 
-    /// Extracts `archive` (ZIP, TAR, TAR.GZ, TAR.BZ2, TAR.XZ) into `destinationFolder`.
-    func extract(_ archive: URL, to destinationFolder: URL? = nil, createSubfolder: Bool = true, window: NSWindow?, completion: @escaping (URL?) -> Void) {
+    /// Compresses `urls` using full 7-Zip–style `ArchiveCompressionOptions`.
+    func compress(_ urls: [URL], options: ArchiveCompressionOptions, window: NSWindow?, completion: @escaping (URL?) -> Void) {
+        guard !urls.isEmpty else { return completion(nil) }
+        let title = String(localized: "Compressing \(Format.items(urls.count))")
+        let progressWindow = ProgressWindowController(title: title, progress: nil)
+        progressWindow.scheduleShow(after: 0.6, over: window)
+        Task.detached(priority: .userInitiated) {
+            let result: Result<URL, Error>
+            do {
+                result = .success(try ArchiveService.compress(urls, options: options))
+            } catch {
+                result = .failure(error)
+            }
+            await MainActor.run {
+                progressWindow.finish()
+                let service = FileOperationService.shared
+                switch result {
+                case .success(let destination):
+                    service.didApply([.created(destination)], actionName: String(localized: "Compress"))
+                    if options.deleteAfterCompression {
+                        service.trash(urls, window: window)
+                    }
+                    completion(destination)
+                case .failure:
+                    service.showAlert(
+                        message: String(localized: "Arbor couldn't create the archive."),
+                        info: nil,
+                        window: window
+                    )
+                    completion(nil)
+                }
+            }
+        }
+    }
+
+    /// Extracts `archive` (ZIP, 7z, TAR, TAR.GZ, TAR.BZ2, TAR.XZ) into `destinationFolder`.
+    /// Prompts for a password automatically if extraction fails on an encrypted archive.
+    func extract(_ archive: URL, to destinationFolder: URL? = nil, createSubfolder: Bool = true, password: String? = nil, window: NSWindow?, completion: @escaping (URL?) -> Void) {
         let title = String(localized: "Extracting “\(archive.lastPathComponent)”")
         let progressWindow = ProgressWindowController(title: title, progress: nil)
         progressWindow.scheduleShow(after: 0.6, over: window)
         Task.detached(priority: .userInitiated) {
             let result: Result<URL, Error>
             do {
-                result = .success(try ArchiveService.extract(archive, to: destinationFolder, createSubfolder: createSubfolder))
+                result = .success(try ArchiveService.extract(archive, to: destinationFolder, createSubfolder: createSubfolder, password: password))
             } catch {
                 result = .failure(error)
             }
@@ -403,15 +439,35 @@ final class FileOperationService {
                     }
                     completion(destination)
                 case .failure:
+                    let format = ArchiveFormat.detect(for: archive)
+                    if password == nil, format == .zip || (format == .sevenZip && ArchiveService.sevenZipExecutablePath() != nil),
+                       let entered = service.promptArchivePassword(for: archive.lastPathComponent) {
+                        service.extract(archive, to: destinationFolder, createSubfolder: createSubfolder, password: entered, window: window, completion: completion)
+                        return
+                    }
                     service.showAlert(
                         message: String(localized: "Arbor couldn't extract “\(archive.lastPathComponent)”."),
-                        info: String(localized: "The archive may be damaged or use an unsupported format."),
+                        info: String(localized: "The archive may be damaged, password-protected, or use an unsupported format."),
                         window: window
                     )
                     completion(nil)
                 }
             }
         }
+    }
+
+    private func promptArchivePassword(for archiveName: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Enter password for “\(archiveName)”")
+        alert.informativeText = String(localized: "This archive may be password-protected.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let value = field.stringValue
+        return value.isEmpty ? nil : value
     }
 
     /// Extracts a single entry from an archive into `destinationFolder`.

@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Arbor — Windows File Explorer, reborn natively for macOS</title>
-  <meta name="description" content="Arbor brings the complete Windows 11 File Explorer experience natively to macOS in pure Swift & AppKit: real Cut & Paste, F2 rename, breadcrumbs, folder tree, archive browser, Dual-Pane mode, and 11 languages." />
+  <title>Arbor — Native Windows File Explorer for macOS</title>
+  <meta name="description" content="Arbor brings the Windows 11 File Explorer workflow natively to macOS in pure Swift & AppKit: real Cut & Paste, F2 rename, breadcrumbs, folder tree, archive browser, Dual-Pane mode, and 11 languages." />
   <link rel="icon" type="image/png" href="assets/favicon.png" />
-  <meta property="og:title" content="Arbor — Windows File Explorer for macOS" />
-  <meta property="og:description" content="Pure Swift & AppKit file manager with real Cut & Paste, F2 rename, breadcrumbs, folder tree, built-in archive browser, Dual-Pane mode, and 11 languages." />
+  <meta property="og:title" content="Arbor — Native Windows File Explorer for macOS" />
+  <meta property="og:description" content="Pure Swift & AppKit file manager with real Cut & Paste, F2 rename, editable breadcrumbs, folder tree, built-in archive browser, Dual-Pane mode, and 11 languages." />
   <meta property="og:image" content="https://arbor.ieb.app/assets/screenshots/details-en.png" />
   <meta property="og:url" content="https://arbor.ieb.app/" />
   <meta property="og:type" content="website" />
@@ -15,564 +15,346 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Sticky Frosted Top Navbar (slides in as hero morphs) -->
-  <nav class="localnav" id="localnav" aria-label="Primary">
-    <div class="localnav-inner">
-      <a class="nav-brand" href="#top">
+  <!-- Top Navbar -->
+  <nav class="topbar" aria-label="Main navigation">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
         <img src="assets/arbor-icon.png" alt="Arbor" />
         <span>Arbor</span>
       </a>
       <div class="nav-links">
-        <a href="#highlights" data-i18n="nav_highlights">Highlights</a>
-        <a href="#compare" data-i18n="nav_familiar">Explorer Feel</a>
-        <a href="#views" data-i18n="nav_views">Views</a>
+        <a href="#gallery" data-i18n="nav_gallery">Screenshots</a>
+        <a href="#features" data-i18n="nav_features">Features</a>
         <a href="#shortcuts" data-i18n="nav_shortcuts">Shortcuts</a>
-        <a href="#power" data-i18n="nav_power">Power Tools</a>
+        <a href="#download" data-i18n="nav_download">Download</a>
         <a href="#faq" data-i18n="nav_faq">FAQ</a>
       </div>
       <div class="nav-right">
-        <button class="lang-btn" id="navLangBtn" type="button" aria-label="Switch language">EN</button>
-        <a class="nav-cta" href="#download" data-i18n="nav_download">Download</a>
+        <button class="lang-pill" id="langBtn" type="button" aria-label="Switch language">中文</button>
+        <a class="nav-dl" href="https://github.com/iebb/arbor/releases/download/v0.4.0/Arbor-0.4.0.zip" data-i18n="nav_get">Get Arbor</a>
       </div>
     </div>
   </nav>
 
-  <!-- ================= HERO: FULL-BLEED MACOS DESKTOP SCROLL STAGE ================= -->
-  <header class="hero-stage" id="top">
-    <div class="hero-sticky">
-      <div class="mac-bezel" id="macBezel">
-        <div class="mac-camera" id="macCamera"></div>
-        <div class="mac-screen">
-          <!-- Simulated macOS Menu Bar -->
-          <div class="mac-menubar">
-            <div class="mb-left">
-              <span aria-hidden="true"></span>
-              <span class="mb-app">Arbor</span>
-              <a class="mb-link" href="#highlights" data-i18n="nav_highlights">Highlights</a>
-              <a class="mb-link" href="#views" data-i18n="nav_views">Views</a>
-              <a class="mb-link" href="#shortcuts" data-i18n="nav_shortcuts">Shortcuts</a>
-              <a class="mb-link" href="#power" data-i18n="nav_power">Power Tools</a>
-              <a class="mb-link" href="#faq" data-i18n="nav_faq">FAQ</a>
+  <!-- ================= HERO: INTERACTIVE LIVE ARBOR EXPLORER ================= -->
+  <header class="hero" id="top">
+    <div class="wrap">
+      <div class="hero-head">
+        <div class="hero-badge">
+          <span class="dot"></span>
+          <span data-i18n="hero_badge">v0.4.0 · Pure Swift &amp; AppKit · Free &amp; Open Source</span>
+        </div>
+        <h1 class="hero-title">
+          <span data-i18n="hero_t1">File Explorer muscle memory.</span><br />
+          <span class="accent" data-i18n="hero_t2">Built natively for macOS.</span>
+        </h1>
+        <p class="hero-sub" data-i18n="hero_sub">
+          Cut actually moves. Enter actually opens. F2 renames the base name. Double-click archives to browse inside — all in a 2.5 MB native Mac app with zero Electron.
+        </p>
+        <div class="hero-cta">
+          <a class="btn-emerald" href="https://github.com/iebb/arbor/releases/download/v0.4.0/Arbor-0.4.0.zip">
+            <span aria-hidden="true">↓</span>
+            <span data-i18n="hero_dl">Download for macOS</span>
+          </a>
+          <a class="btn-outline" href="https://testflight.apple.com/join/hhZMEqaN" target="_blank" rel="noopener" data-i18n="hero_tf">Join TestFlight</a>
+          <a class="btn-outline" href="https://github.com/iebb/arbor" target="_blank" rel="noopener">GitHub</a>
+        </div>
+        <div class="hero-meta" data-i18n="hero_meta">Notarized by Apple · macOS 14+ · Apple Silicon &amp; Intel · MIT License</div>
+      </div>
+
+      <!-- Interactive Playable Arbor Demo Window -->
+      <div class="sim-wrap">
+        <div class="sim-hint">
+          <span data-i18n="sim_prompt">Try it right here:</span>
+          <button class="sim-chip" id="tryCutBtn" type="button" data-i18n="sim_cut">⌘X Cut &amp; Paste</button>
+          <button class="sim-chip" id="tryRenameBtn" type="button" data-i18n="sim_f2">F2 Rename</button>
+          <button class="sim-chip" id="tryZipBtn" type="button" data-i18n="sim_zip">Browse .zip</button>
+          <button class="sim-chip" id="tryNewBtn" type="button" data-i18n="sim_new">+ New Folder</button>
+        </div>
+
+        <div class="arbor-win" id="arborSim" tabindex="0" aria-label="Interactive Arbor file manager preview">
+          <!-- Titlebar + Tabs -->
+          <div class="aw-titlebar">
+            <div class="aw-lights"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+            <div class="aw-tabs" id="simTabs"></div>
+          </div>
+
+          <!-- Address Bar (Unified Pill Shape) -->
+          <div class="aw-addr">
+            <div class="aw-navbtns">
+              <button class="aw-iconbtn" id="simBack" title="Back (⌥←)" type="button">←</button>
+              <button class="aw-iconbtn" id="simUp" title="Up (⌥↑)" type="button">↑</button>
             </div>
-            <div class="mb-right">
-              <button class="lang-btn" id="mbLangBtn" type="button" aria-label="Switch language">EN</button>
-              <span class="mb-clock" id="macClock">12:00</span>
+            <div class="aw-pill" id="simCrumbs"></div>
+            <div class="aw-search">
+              <span aria-hidden="true">⌕</span>
+              <input id="simSearch" type="search" placeholder="Search folder…" autocomplete="off" />
             </div>
           </div>
 
-          <!-- Top-Right Desktop File Icons -->
-          <div class="desktop-files" aria-hidden="true">
-            <a class="dfile" href="#download">
-              <div class="dfile-sheet"><span class="dfile-badge" style="background:#34c759">ZIP</span></div>
-              <span class="dfile-label">Arbor-0.4.0.zip</span>
-            </a>
-            <a class="dfile" href="#power">
-              <div class="dfile-sheet"><span class="dfile-badge" style="background:#0071e3">TAR</span></div>
-              <span class="dfile-label">Archive.tar.gz</span>
-            </a>
-            <a class="dfile" href="#shortcuts">
-              <div class="dfile-sheet"><span class="dfile-badge" style="background:#8a4be6">⌘</span></div>
-              <span class="dfile-label">Shortcuts.md</span>
-            </a>
-          </div>
-
-          <!-- Bottom-Left Floating Notes Window -->
-          <div class="float-win float-notes" aria-hidden="true">
-            <div class="win-bar">
-              <div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
-              <span class="win-title" data-i18n="notes_title">Notes</span>
+          <!-- Command Bar -->
+          <div class="aw-cmd">
+            <div class="aw-cmd-group">
+              <button class="aw-cmd-btn primary" id="cmdNew" type="button" data-i18n="cmd_new">+ New</button>
+              <span class="aw-vsep"></span>
+              <button class="aw-cmd-btn" id="cmdCut" type="button" data-i18n="cmd_cut">Cut</button>
+              <button class="aw-cmd-btn" id="cmdPaste" type="button" data-i18n="cmd_paste">Paste</button>
+              <button class="aw-cmd-btn" id="cmdRename" type="button" data-i18n="cmd_rename">Rename</button>
             </div>
-            <div class="notes-body">
-              <div class="notes-h" data-i18n="notes_heading">Why switch to Arbor</div>
-              <ul class="notes-list">
-                <li><span class="chk">✓</span><span data-i18n="notes_1">⌘X / ⌘V real Cut &amp; Paste</span></li>
-                <li><span class="chk">✓</span><span data-i18n="notes_2">Enter opens, F2 renames</span></li>
-                <li><span class="chk">✓</span><span data-i18n="notes_3">Browse .zip &amp; .tar.gz as folders</span></li>
-                <li><span class="chk empty"></span><span data-i18n="notes_4">Dual-Pane file management</span></li>
-              </ul>
+            <div class="aw-cmd-group">
+              <button class="aw-cmd-btn active" id="cmdDetails" type="button" data-i18n="cmd_details">Details</button>
             </div>
           </div>
 
-          <!-- Bottom-Right Floating Terminal Window -->
-          <div class="float-win float-term" aria-hidden="true">
-            <div class="win-bar">
-              <div class="dots"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
-              <span class="win-title">Terminal — zsh</span>
+          <!-- 3-Pane Explorer Body -->
+          <div class="aw-body" id="simBody">
+            <aside class="aw-sidebar" id="simSidebar"></aside>
+            <div class="aw-list" id="simList">
+              <div class="aw-cols">
+                <span data-i18n="col_name">Name</span>
+                <span data-i18n="col_mod">Date modified</span>
+                <span data-i18n="col_type">Type</span>
+                <span data-i18n="col_size">Size</span>
+              </div>
+              <div class="aw-rows" id="simRows"></div>
             </div>
-            <div class="term-body">
-              <div><span class="term-prompt">~ %</span> <span class="term-cmd">open -a Arbor ~/Projects</span></div>
-              <div class="term-dim">Swift + AppKit · 2.5 MB · 0 Electron</div>
-              <div><span class="term-prompt">~ %</span> <span class="cursor"></span></div>
-            </div>
+            <aside class="aw-details" id="simDetails"></aside>
           </div>
 
-          <!-- Center Hero Display -->
-          <div class="hero-center">
-            <div class="hero-pill">
-              <span class="pulse"></span>
-              <span data-i18n="hero_pill">v0.4.0 · Free &amp; Open Source · macOS 14+</span>
-            </div>
-            <h1 class="hero-h1">Arbor</h1>
-            <p class="hero-tag" data-i18n="hero_tag">Windows File Explorer, reborn natively for macOS.</p>
-            <p class="hero-sub" data-i18n="hero_sub">
-              Real Cut &amp; Paste, F2 rename, editable breadcrumbs, collapsible folder tree, archive browsing, and Dual-Pane mode — built from scratch in pure Swift &amp; AppKit.
-            </p>
-            <div class="hero-actions">
-              <a class="btn-primary" href="https://github.com/iebb/arbor/releases/download/v0.4.0/Arbor-0.4.0.zip">
-                <span aria-hidden="true">↓</span>
-                <span data-i18n="hero_dl">Download for Mac</span>
-              </a>
-              <a class="btn-ghost" href="https://testflight.apple.com/join/hhZMEqaN" target="_blank" rel="noopener">
-                <span data-i18n="hero_tf">Join TestFlight</span>
-              </a>
-              <a class="btn-ghost" href="https://github.com/iebb/arbor" target="_blank" rel="noopener">
-                <span>GitHub</span>
-              </a>
-            </div>
-            <div class="hero-meta" data-i18n="hero_meta">Notarized by Apple · 2.5 MB · Universal (Apple Silicon &amp; Intel)</div>
-          </div>
-
-          <!-- Simulated macOS Dock -->
-          <div class="mac-dock" aria-hidden="true">
-            <div class="dock-item active" title="Arbor"><img src="assets/arbor-icon.png" alt="" /></div>
-            <div class="dock-item" style="background:linear-gradient(180deg,#25c4ff,#007aff);color:#fff">🧭</div>
-            <div class="dock-item" style="background:linear-gradient(180deg,#30d158,#1f9d45);color:#fff">💬</div>
-            <div class="dock-item" style="background:linear-gradient(180deg,#3a3a3f,#1c1c1e);color:#fff;font-family:monospace;font-size:14px">&gt;_</div>
-            <div class="dock-item" style="background:linear-gradient(180deg,#ffd60a,#f59e0b);color:#1d1d1f">📝</div>
-            <div class="dock-sep"></div>
-            <div class="dock-item" style="background:rgba(255,255,255,0.2);color:#fff">🗂️</div>
+          <!-- Status Bar -->
+          <div class="aw-status">
+            <span id="simStatus">5 items</span>
+            <span class="aw-toast" id="simToast">Double-click a folder or .zip archive</span>
           </div>
         </div>
       </div>
-
-      <p class="hero-caption" id="heroCaption">
-        <span data-i18n="hero_cap_1">Pure Swift &amp; AppKit.</span>
-        <strong data-i18n="hero_cap_2"> Instant launch, native speed, familiar muscle memory.</strong>
-      </p>
     </div>
   </header>
 
-  <!-- ================= #highlights (PURE BLACK BENTO) ================= -->
-  <section class="sec-dark" id="highlights">
+  <!-- ================= COMPACT METRICS STRIP ================= -->
+  <section class="s-dark" style="padding: 36px 0 84px">
     <div class="wrap">
-      <div class="sec-intro reveal">
-        <p class="eyebrow eb-blue" data-i18n="hl_eyebrow">Built Native</p>
-        <h2 class="title">
-          <span data-i18n="hl_title_1">Explorer muscle memory.</span><br />
-          <span class="grad-text" data-i18n="hl_title_2">Mac-native speed.</span>
-        </h2>
-        <p class="lead" data-i18n="hl_lead">
-          No Electron wrappers. No sluggish web views. Arbor talks directly to <strong>AppKit, Spotlight, and Quick Look</strong> so your Mac feels fast — and your hands feel right at home.
-        </p>
+      <div class="metrics reveal">
+        <div class="metric">
+          <div class="metric-val">2.5 MB</div>
+          <div class="metric-lbl" data-i18n="m1_l">Pure Swift &amp; AppKit</div>
+          <div class="metric-desc" data-i18n="m1_d">Zero Electron, zero Chromium, instant launch on Apple Silicon &amp; Intel.</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">8</div>
+          <div class="metric-lbl" data-i18n="m2_l">Explorer Layouts</div>
+          <div class="metric-desc" data-i18n="m2_d">Details, List, Tiles, Content, and 4 icon sizes — remembered per folder.</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">6</div>
+          <div class="metric-lbl" data-i18n="m3_l">Archive Formats</div>
+          <div class="metric-desc" data-i18n="m3_d">ZIP, 7z, and TAR* with a 7-Zip–style Add to Archive dialog &amp; virtual browsing.</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">11</div>
+          <div class="metric-lbl" data-i18n="m4_l">Native Languages</div>
+          <div class="metric-desc" data-i18n="m4_d">Switchable directly in Settings with authentic File Explorer wording.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= REAL MACOS SCREENSHOTS GALLERY ================= -->
+  <section class="s-stone" id="gallery">
+    <div class="wrap">
+      <div class="s-head reveal">
+        <span class="eyebrow" data-i18n="gal_eb">Real Native UI</span>
+        <h2 class="h2" data-i18n="gal_h2">Every view, pane, and dialog — crafted in AppKit.</h2>
+        <p class="sub" data-i18n="gal_sub">Not mockups. Real 2× Retina captures of Arbor running natively on macOS in Light and Dark Mode.</p>
       </div>
 
-      <div class="pillars">
-        <article class="pillar p1 reveal">
-          <span class="pillar-top" data-i18n="p1_top">Pure Swift &amp; AppKit</span>
-          <div>
-            <div class="pillar-num">0</div>
-            <h3 data-i18n="p1_title">Web views or Electron</h3>
-            <p data-i18n="p1_desc">A 2.5 MB native binary with instant startup, asynchronous icons &amp; thumbnails, Spotlight search, and true Dark Mode.</p>
-          </div>
-          <a class="more-link" href="#compare" data-i18n="learn_more">Learn more ›</a>
+      <div class="gallery-tabs reveal" role="tablist">
+        <button class="gtab active" data-shot="details" data-i18n="tab_details">Details + Pane</button>
+        <button class="gtab" data-shot="photos-dark" data-i18n="tab_dark">Large Icons (Dark)</button>
+        <button class="gtab" data-shot="grouped" data-i18n="tab_grouped">Collapsible Groups</button>
+        <button class="gtab" data-shot="thismac" data-i18n="tab_thismac">This Mac</button>
+        <button class="gtab" data-shot="settings" data-i18n="tab_settings">Folder Options</button>
+        <button class="gtab" data-shot="properties" data-i18n="tab_properties">Properties</button>
+      </div>
+
+      <div class="gallery-card reveal">
+        <div class="gallery-frame">
+          <img id="galleryImg" src="assets/screenshots/details-en.png" alt="Arbor screenshot" />
+        </div>
+        <div class="gallery-caption" id="galleryCap">
+          <strong>Details View + Details Pane</strong>
+          <span>Sortable columns, pill breadcrumbs, command bar, and live EXIF &amp; folder size summary.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CORE FEATURES (CLEAN 6-CARD GRID) ================= -->
+  <section class="s-white" id="features">
+    <div class="wrap">
+      <div class="s-head reveal">
+        <span class="eyebrow" data-i18n="ft_eb">Full Explorer Experience</span>
+        <h2 class="h2" data-i18n="ft_h2">Everything you missed from Windows, plus macOS superpowers.</h2>
+      </div>
+
+      <div class="feat-grid">
+        <article class="feat reveal">
+          <div class="feat-ico">✂</div>
+          <h3 data-i18n="f1_h">True Cut, Merge &amp; Undo</h3>
+          <p data-i18n="f1_p"><span class="code">⌘X</span> dims items and moves on <span class="code">⌘V</span> (<span class="code">Esc</span> cancels). Folder copies merge subfolders cleanly, and app-wide <span class="code">⌘Z</span> undoes moves, renames, deletes, and archives.</p>
         </article>
 
-        <article class="pillar p2 reveal">
-          <span class="pillar-top" data-i18n="p2_top">Per-Folder Memory</span>
-          <div>
-            <div class="pillar-num">8</div>
-            <h3 data-i18n="p2_title">Classic Explorer layouts</h3>
-            <p data-i18n="p2_desc">Details, List, Small to Extra Large icons, Tiles, and Content — each folder remembers its own view, sort, and groups.</p>
-          </div>
-          <a class="more-link" href="#views" data-i18n="see_views">Explore views ›</a>
+        <article class="feat reveal">
+          <div class="feat-ico">⊞</div>
+          <h3 data-i18n="f2_h">Dual-Pane, Tabs &amp; Menu Bar</h3>
+          <p data-i18n="f2_p">Split any window with <span class="code">⌥⌘2</span> (<span class="code">F6</span> jumps focus). Use native tabs with <span class="code">⇧⌘T</span> reopen &amp; <span class="code">⇧⌘D</span> duplicate — or turn tabs off and enable the classic in-window menu bar.</p>
         </article>
 
-        <article class="pillar p3 reveal">
-          <span class="pillar-top" data-i18n="p3_top">Authentic Wording</span>
-          <div>
-            <div class="pillar-num">11</div>
-            <h3 data-i18n="p3_title">Built-in languages</h3>
-            <p data-i18n="p3_desc">English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português, Italiano, and Русский — switchable right in Settings.</p>
-          </div>
-          <a class="more-link" href="#download" data-i18n="dl_now">Download ›</a>
+        <article class="feat reveal">
+          <div class="feat-ico">🗜</div>
+          <h3 data-i18n="f3_h">Built-In Archive Browser &amp; Zipper</h3>
+          <p data-i18n="f3_p">Compress to <span class="code">.zip</span>, <span class="code">.tar.gz</span>, <span class="code">.tar.bz2</span>, <span class="code">.tar.xz</span>, or <span class="code">.tar</span>. Double-click archives to browse inside as folders and Spacebar Quick Look files without extracting.</p>
+        </article>
+
+        <article class="feat reveal">
+          <div class="feat-ico">+</div>
+          <h3 data-i18n="f4_h">Smart “New ▸” &amp; Empty-Space UX</h3>
+          <p data-i18n="f4_p">Always-ready <span class="code">.txt</span>, <span class="code">.md</span>, <span class="code">.rtf</span>, <span class="code">.sh</span>, <span class="code">.zip</span>, plus auto-detected Word, Excel, PowerPoint, LibreOffice &amp; WPS templates only when installed. Right-click past the last column for the folder menu &amp; marquee drag.</p>
+        </article>
+
+        <article class="feat reveal">
+          <div class="feat-ico">⌕</div>
+          <h3 data-i18n="f5_h">Spotlight Filters &amp; Path Commands</h3>
+          <p data-i18n="f5_p">Search with <span class="code">kind:image</span>, <span class="code">ext:pdf</span>, <span class="code">size:&gt;10MB</span>, or <span class="code">modified:week</span>. Type <span class="code">cmd</span> or <span class="code">zsh</span> in the address bar to open Terminal right in the current folder.</p>
+        </article>
+
+        <article class="feat reveal">
+          <div class="feat-ico">ⓘ</div>
+          <h3 data-i18n="f6_h">Multi-Tab Properties &amp; Quick Actions</h3>
+          <p data-i18n="f6_p">Inspect EXIF data, compute on-demand <strong>SHA-256 / MD5</strong> checksums, edit POSIX <span class="code">rwx</span> permissions, rotate photos 90°, set wallpaper, or mount <span class="code">\\server\share</span> SMB drives.</p>
         </article>
       </div>
+    </div>
+  </section>
 
-      <div class="bento-wide">
-        <div class="bento-tile reveal">
-          <span class="bento-tile-label" data-i18n="bw1_label">True Cut, Copy &amp; Paste</span>
-          <div class="keycap-row" id="bentoKeycaps">
-            <span class="keycap">⌘</span>
-            <span class="key-plus">+</span>
-            <span class="keycap">X</span>
-            <span class="key-plus">→</span>
-            <span class="keycap">⌘</span>
-            <span class="key-plus">+</span>
-            <span class="keycap">V</span>
-          </div>
-          <p data-i18n="bw1_desc"><strong>Cut actually moves files.</strong> Cut items dim cleanly until pasted, press <strong>Esc</strong> to cancel, and every move, copy, rename, or delete supports app-wide <strong>⌘Z Undo</strong>.</p>
+  <!-- ================= SHORTCUTS ================= -->
+  <section class="s-dark" id="shortcuts">
+    <div class="wrap">
+      <div class="s-head reveal">
+        <span class="eyebrow" data-i18n="sc_eb">Muscle Memory Preserved</span>
+        <h2 class="h2" data-i18n="sc_h2">Explorer keys and Mac keys, side by side.</h2>
+        <p class="sub" data-i18n="sc_sub">No relearning required. On a Mac keyboard, Alt is ⌥.</p>
+      </div>
+
+      <div class="kbd-grid reveal">
+        <div class="kbd-item">
+          <div><strong data-i18n="k1_t">Open file, folder, or archive</strong><span data-i18n="k1_d">Never accidentally renames on Enter</span></div>
+          <div class="keys"><kbd>Enter</kbd><kbd>⌘↓</kbd></div>
         </div>
-
-        <div class="bento-tile reveal">
-          <span class="bento-tile-label" data-i18n="bw2_label">Built-In Archive Browser &amp; Zipper</span>
-          <div class="flow-nodes">
-            <span class="flow-node">.zip / .tar.gz</span>
-            <span class="flow-line"></span>
-            <span class="flow-node hl" data-i18n="bw2_mid">Browse as Folder</span>
-            <span class="flow-line"></span>
-            <span class="flow-node" data-i18n="bw2_end">Quick Look &amp; Extract</span>
-          </div>
-          <p data-i18n="bw2_desc"><strong>Open archives without extracting first.</strong> Double-click `.zip`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, or `.tar` to browse inside, preview with Space, or compress to 5 formats.</p>
+        <div class="kbd-item">
+          <div><strong data-i18n="k2_t">Inline &amp; batch rename</strong><span data-i18n="k2_d">Selects base filename, preserves extension</span></div>
+          <div class="keys"><kbd>F2</kbd></div>
+        </div>
+        <div class="kbd-item">
+          <div><strong data-i18n="k3_t">Real Cut, Copy &amp; Paste</strong><span data-i18n="k3_d">Press Esc anytime to cancel pending Cut</span></div>
+          <div class="keys"><kbd>⌘X</kbd><kbd>⌘V</kbd><kbd>Esc</kbd></div>
+        </div>
+        <div class="kbd-item">
+          <div><strong data-i18n="k4_t">Back, Forward &amp; Up</strong><span data-i18n="k4_d">Backspace goes back (configurable)</span></div>
+          <div class="keys"><kbd>⌥←</kbd><kbd>⌥↑</kbd><kbd>⌫</kbd></div>
+        </div>
+        <div class="kbd-item">
+          <div><strong data-i18n="k5_t">Dual-Pane &amp; switch focus</strong><span data-i18n="k5_d">Two side-by-side panes in one window</span></div>
+          <div class="keys"><kbd>⌥⌘2</kbd><kbd>F6</kbd></div>
+        </div>
+        <div class="kbd-item">
+          <div><strong data-i18n="k6_t">Properties &amp; Quick Look</strong><span data-i18n="k6_d">Works even on files inside .zip archives</span></div>
+          <div class="keys"><kbd>⌥Enter</kbd><kbd>Space</kbd></div>
+        </div>
+        <div class="kbd-item">
+          <div><strong data-i18n="k7_t">Address bar &amp; Search</strong><span data-i18n="k7_d">Autocomplete paths, cmd/zsh, filter syntax</span></div>
+          <div class="keys"><kbd>F4</kbd><kbd>⌘L</kbd><kbd>F3</kbd></div>
+        </div>
+        <div class="kbd-item">
+          <div><strong data-i18n="k8_t">8 Layouts &amp; smooth zoom</strong><span data-i18n="k8_d">Step cleanly from Details to Extra Large</span></div>
+          <div class="keys"><kbd>⌃⇧1–8</kbd><kbd>⌘+</kbd><kbd>⌘−</kbd></div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ================= #compare (WHITE: FINDER VS ARBOR) ================= -->
-  <section class="sec-white" id="compare">
+  <!-- ================= DOWNLOAD ================= -->
+  <section class="s-forest" id="download">
     <div class="wrap">
-      <div class="sec-intro reveal">
-        <p class="eyebrow eb-blue-light" data-i18n="cmp_eyebrow">Familiar by Design</p>
-        <h2 class="title" data-i18n="cmp_title">Stop fighting Finder.</h2>
-        <p class="lead" data-i18n="cmp_lead">
-          Switching from Windows to Mac shouldn’t erase decades of muscle memory. Arbor keeps every detail that makes Windows 11 File Explorer effortless, while feeling <strong>100% native to macOS</strong>.
-        </p>
-      </div>
-
-      <div class="compare-grid">
-        <div class="card-light reveal">
-          <div class="card-kicker" data-i18n="cmp_old_k">Default macOS friction</div>
-          <h3 data-i18n="cmp_old_h">Constant paper cuts</h3>
-          <ul class="cmp-list">
-            <li><span class="cmp-mark no">✕</span><span data-i18n="cmp_old_1">Pressing Enter renames a file instead of opening it</span></li>
-            <li><span class="cmp-mark no">✕</span><span data-i18n="cmp_old_2">⌘X doesn’t cut files — you have to remember ⌥⌘V later</span></li>
-            <li><span class="cmp-mark no">✕</span><span data-i18n="cmp_old_3">No collapsible folder tree or clickable editable address bar</span></li>
-            <li><span class="cmp-mark no">✕</span><span data-i18n="cmp_old_4">No right-click “New document”, no archive browsing, no Dual-Pane</span></li>
-          </ul>
-        </div>
-
-        <div class="card-dark reveal">
-          <div class="card-kicker" data-i18n="cmp_new_k">The Arbor way</div>
-          <h3 data-i18n="cmp_new_h">Effortless from day one</h3>
-          <ul class="cmp-list">
-            <li><span class="cmp-mark yes">✓</span><span data-i18n="cmp_new_1">Enter opens, F2 renames base name, Backspace goes back</span></li>
-            <li><span class="cmp-mark yes">✓</span><span data-i18n="cmp_new_2">⌘X cuts with dimmed preview, ⌘V moves, Esc cancels</span></li>
-            <li><span class="cmp-mark yes">✓</span><span data-i18n="cmp_new_3">Full folder tree, breadcrumb bar, marquee drag past last column</span></li>
-            <li><span class="cmp-mark yes">✓</span><span data-i18n="cmp_new_4">Smart New ▸ menu, built-in zipper/unzipper, optional Dual-Pane &amp; menu bar</span></li>
-          </ul>
-        </div>
-      </div>
-
-      <div class="cards-3">
-        <div class="mini-card reveal">
-          <h4 data-i18n="c3_1_h">Address bar that speaks paths</h4>
-          <p data-i18n="c3_1_p">Click empty space or press <span class="code-chip">⌘L</span> / <span class="code-chip">F4</span> to type <span class="code-chip">~/Downloads</span>, <span class="code-chip">\\nas\share</span>, or even type <span class="code-chip">cmd</span> / <span class="code-chip">zsh</span> to open Terminal right here.</p>
-        </div>
-        <div class="mini-card reveal">
-          <h4 data-i18n="c3_2_h">Folder merge done right</h4>
-          <p data-i18n="c3_2_p">Copying into an existing folder asks once at the top level, merges subfolders silently, and only prompts on clashing files — with Replace, Skip, or Keep Both.</p>
-        </div>
-        <div class="mini-card reveal">
-          <h4 data-i18n="c3_3_h">Right-click empty space, naturally</h4>
-          <p data-i18n="c3_3_p">Click or drag past the last column in Details view to deselect, marquee-select rows, or pull up the folder’s own context menu — just like Windows Explorer.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= #views (LIGHT GRAY: INTERACTIVE SHOWCASE) ================= -->
-  <section class="sec-gray" id="views">
-    <div class="wrap">
-      <div class="sec-intro reveal">
-        <p class="eyebrow eb-purple" data-i18n="vw_eyebrow">Views &amp; Panes</p>
-        <h2 class="title" data-i18n="vw_title">Every view. Every pane.</h2>
-        <p class="lead" data-i18n="vw_lead">
-          Switch between 8 Explorer layouts with <strong>⌃⇧1–8</strong> or zoom smoothly with <strong>⌘+ / ⌘−</strong>. Toggle Preview, Details, Dual-Pane, Tabs, or even an in-window Menu Bar.
-        </p>
-      </div>
-
-      <div class="seg-wrap reveal">
-        <div class="seg-bar" role="tablist" aria-label="Arbor views">
-          <button class="seg-btn active" role="tab" aria-selected="true" data-shot="details" data-i18n="tab_details">Details + Pane</button>
-          <button class="seg-btn" role="tab" aria-selected="false" data-shot="photos-dark" data-i18n="tab_dark">Large Icons (Dark)</button>
-          <button class="seg-btn" role="tab" aria-selected="false" data-shot="grouped" data-i18n="tab_grouped">Collapsible Groups</button>
-          <button class="seg-btn" role="tab" aria-selected="false" data-shot="thismac" data-i18n="tab_thismac">This Mac</button>
-          <button class="seg-btn" role="tab" aria-selected="false" data-shot="settings" data-i18n="tab_settings">Folder Options</button>
-          <button class="seg-btn" role="tab" aria-selected="false" data-shot="properties" data-i18n="tab_properties">Properties</button>
-        </div>
-      </div>
-
-      <div class="showcase-stage reveal">
-        <div class="showcase-frame">
-          <img id="showcaseImg" src="assets/screenshots/details-en.png" alt="Arbor screenshot" />
-        </div>
-        <div class="showcase-cap" id="showcaseCap">
-          <strong data-i18n="cap_details_t">Details View + Details Pane</strong>
-          <span data-i18n="cap_details_d">Sortable columns, pill breadcrumbs, command bar, and live EXIF &amp; folder metadata on the right.</span>
-        </div>
-      </div>
-
-      <div class="cards-3">
-        <div class="mini-card reveal">
-          <h4 data-i18n="vw_c1_h">Dual-Pane Mode (⌥⌘2)</h4>
-          <p data-i18n="vw_c1_p">Split any window into two independent panes side by side. Press <span class="code-chip">F6</span> to jump focus between panes for fast drag-and-drop or comparison.</p>
-        </div>
-        <div class="mini-card reveal">
-          <h4 data-i18n="vw_c2_h">Tabs — On or Off</h4>
-          <p data-i18n="vw_c2_p">Native macOS tabs with middle-click open, <span class="code-chip">⇧⌘T</span> Reopen Closed Tab, and <span class="code-chip">⇧⌘D</span> Duplicate Tab — or disable tabs altogether in Settings.</p>
-        </div>
-        <div class="mini-card reveal">
-          <h4 data-i18n="vw_c3_h">Optional In-Window Menu Bar</h4>
-          <p data-i18n="vw_c3_p">Prefer File · Edit · View · Go directly under the title bar? Turn on “Always show menus” in Folder Options (off by default).</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= #shortcuts (WHITE: ASYMMETRIC KEYBOARD SPLIT) ================= -->
-  <section class="sec-white" id="shortcuts">
-    <div class="wrap">
-      <div class="split-grid">
-        <div class="reveal">
-          <p class="eyebrow eb-orange" data-i18n="kb_eyebrow">Keyboard First</p>
-          <h2 class="sec-head" data-i18n="kb_title">Hands stay on the keyboard.</h2>
-          <p class="lead" style="margin-left:0" data-i18n="kb_lead">
-            Both Windows Explorer and native macOS shortcuts work seamlessly side by side. Click any key pair to inspect what it does inside Arbor.
-          </p>
-        </div>
-
-        <div class="kbd-stage reveal">
-          <div class="kbd-pills" id="kbdPills">
-            <button class="kbd-pick active" data-kb="0">Enter</button>
-            <button class="kbd-pick" data-kb="1">F2</button>
-            <button class="kbd-pick" data-kb="2">⌘X / ⌘V</button>
-            <button class="kbd-pick" data-kb="3">⌥← / ⌥↑</button>
-            <button class="kbd-pick" data-kb="4">⌥Enter</button>
-            <button class="kbd-pick" data-kb="5">⌥⌘2 / F6</button>
-            <button class="kbd-pick" data-kb="6">Space</button>
-            <button class="kbd-pick" data-kb="7">F3</button>
-          </div>
-          <div class="kbd-demo-box">
-            <div class="keycap-row" id="kbdActiveCaps">
-              <span class="keycap">↵ Enter</span>
-            </div>
-            <div>
-              <div class="kbd-action-title" id="kbdActionTitle">Open files, folders &amp; archives</div>
-              <div class="kbd-action-desc" id="kbdActionDesc">Press Enter to launch files, enter folders, or step directly inside .zip and .tar.gz archives — never accidentally rename.</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= #power (DEEP NAVY: ARCHIVES, TEMPLATES, PROPERTIES) ================= -->
-  <section class="sec-navy" id="power">
-    <div class="wrap">
-      <div class="sec-intro reveal">
-        <p class="eyebrow eb-cyan" data-i18n="pw_eyebrow">Built for Power Users</p>
-        <h2 class="title" data-i18n="pw_title">More than a file browser.</h2>
-        <p class="lead" data-i18n="pw_lead">
-          Archive compression &amp; virtual folder browsing, smart <strong>New ▸</strong> templates, multi-tab Properties with checksums, and Spotlight search filters — all built in.
-        </p>
-      </div>
-
-      <div class="navy-diagram reveal">
-        <div class="nd-box">
-          <div class="nd-tag">01 · ARCHIVES</div>
-          <h3 class="nd-title" data-i18n="nd1_t">Zipper, Unzipper &amp; Browser</h3>
-          <p class="nd-sub" data-i18n="nd1_d">Compress to .zip, .tar.gz, .tar.bz2, .tar.xz, or .tar. Extract All, Extract Here, or double-click to browse &amp; Quick Look files inside.</p>
-        </div>
-        <div class="nd-box">
-          <div class="nd-tag">02 · NEW ▸ MENU</div>
-          <h3 class="nd-title" data-i18n="nd2_t">Smart Document Creation</h3>
-          <p class="nd-sub" data-i18n="nd2_d">Always-ready .txt, .md, .rtf, .sh, .zip — plus auto-detected Word, Excel, PowerPoint, LibreOffice &amp; WPS templates only when installed.</p>
-        </div>
-        <div class="nd-box">
-          <div class="nd-tag">03 · PROPERTIES</div>
-          <h3 class="nd-title" data-i18n="nd3_t">General · Details · Permissions</h3>
-          <p class="nd-sub" data-i18n="nd3_d">Inspect EXIF camera data, compute SHA-256 &amp; MD5 checksums on demand with one-click copy, and edit POSIX rwx permissions live.</p>
-        </div>
-      </div>
-
-      <div class="cards-3">
-        <div class="mini-card reveal">
-          <h4 data-i18n="pw_c1_h">Spotlight Search Filters</h4>
-          <p data-i18n="pw_c1_p">Type <span class="code-chip">kind:image</span>, <span class="code-chip">ext:pdf</span>, <span class="code-chip">size:&gt;10MB</span>, or <span class="code-chip">modified:week</span> alongside wildcards like <span class="code-chip">IMG_????.jpg</span>.</p>
-        </div>
-        <div class="mini-card reveal">
-          <h4 data-i18n="pw_c2_h">Image Quick Actions</h4>
-          <p data-i18n="pw_c2_p">Right-click photos to Rotate Right / Left 90° losslessly via macOS imaging tools or Set as Desktop Background in one click.</p>
-        </div>
-        <div class="mini-card reveal">
-          <h4 data-i18n="pw_c3_h">Create Alias &amp; Send to ▸</h4>
-          <p data-i18n="pw_c3_p">Create Finder-compatible aliases, Paste alias, or Send to Desktop, Compressed ZIP, and any mounted external drive.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= #everyday (LIGHT GRAY: 2x2 LARGE SHOWCASE CARDS) ================= -->
-  <section class="sec-gray" id="everyday">
-    <div class="wrap">
-      <div class="sec-intro reveal">
-        <p class="eyebrow eb-green" data-i18n="ev_eyebrow">Everyday Polish</p>
-        <h2 class="title" data-i18n="ev_title">Thought through to the last pixel.</h2>
-      </div>
-
-      <div class="grid-2x2">
-        <div class="ev-card reveal">
-          <div class="ev-icon" style="background:rgba(0,113,227,0.12);color:#0071e3">⌘K</div>
+      <div class="dl-panel reveal">
+        <div class="dl-top">
           <div>
-            <h3 data-i18n="ev1_h">Network Drives &amp; This Mac</h3>
-            <p data-i18n="ev1_p">Connect to SMB, AFP, NFS, and WebDAV shares with <span class="code-chip">\\server\share</span> or <span class="code-chip">smb://</span>, reconnect automatically at launch, and see all drives &amp; Favorites at a glance on This Mac.</p>
-          </div>
-        </div>
-
-        <div class="ev-card reveal">
-          <div class="ev-icon" style="background:rgba(138,75,230,0.12);color:#8a4be6">⌥⌘E</div>
-          <div>
-            <h3 data-i18n="ev2_h">Open from Anywhere</h3>
-            <p data-i18n="ev2_p">Set a system-wide global hotkey like Windows’ Win+E to open a fresh Arbor window from any app, and optionally set Arbor as your Mac’s default folder viewer.</p>
-          </div>
-        </div>
-
-        <div class="ev-card reveal">
-          <div class="ev-icon" style="background:rgba(240,90,0,0.12);color:#f05a00">F2</div>
-          <div>
-            <h3 data-i18n="ev3_h">Batch Rename &amp; Safe Extensions</h3>
-            <p data-i18n="ev3_p">Select twenty photos, press F2, and rename them all to Holiday (1).jpg, Holiday (2).jpg in one shot — with extension warnings and instant Undo.</p>
-          </div>
-        </div>
-
-        <div class="ev-card reveal">
-          <div class="ev-icon" style="background:rgba(21,145,63,0.12);color:#15913f">★</div>
-          <div>
-            <h3 data-i18n="ev4_h">Quick Access &amp; Favorites</h3>
-            <p data-i18n="ev4_p">Pin favorite folders to the sidebar, star files to This Mac Favorites, and jump back to Recent Files or frequent folders whenever you want.</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= #privacy (WHITE: STICKY SPLIT CHECKLIST) ================= -->
-  <section class="sec-white" id="privacy">
-    <div class="wrap">
-      <div class="privacy-grid">
-        <div class="privacy-sticky reveal">
-          <p class="eyebrow eb-blue-light" data-i18n="pr_eyebrow">Open &amp; Trustworthy</p>
-          <h2 class="sec-head" data-i18n="pr_title">Open source.<br />Zero telemetry.</h2>
-          <p class="lead" style="margin-left:0" data-i18n="pr_lead">
-            A file manager touches everything you care about. Arbor stays completely local, transparent, and MIT-licensed.
-          </p>
-        </div>
-
-        <div class="priv-list reveal">
-          <div class="priv-row">
-            <h4 data-i18n="pr1_h">100% Open Source (MIT)</h4>
-            <p data-i18n="pr1_p">Every line of Swift is public on GitHub. Audit it, customize it, or build it yourself with XcodeGen in seconds.</p>
-          </div>
-          <div class="priv-row">
-            <h4 data-i18n="pr2_h">Apple Notarized &amp; App Store Sandboxed</h4>
-            <p data-i18n="pr2_p">Direct GitHub releases are signed with Developer ID and notarized by Apple with Sparkle EdDSA updates. Prefer full App Sandbox? Install Arbor Files via TestFlight / App Store.</p>
-          </div>
-          <div class="priv-row">
-            <h4 data-i18n="pr3_h">Zero Analytics, Zero Accounts</h4>
-            <p data-i18n="pr3_p">No sign-in, no subscription, no background telemetry. Arbor never phones home except when checking signed Sparkle release feeds.</p>
-          </div>
-          <div class="priv-row">
-            <h4 data-i18n="pr4_h">Respects macOS Safety</h4>
-            <p data-i18n="pr4_p">Normal Delete moves safely to macOS Trash, permanent delete confirms first, and every file change is recorded as reversible Undo data.</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= #download (BLACK: ROTATING GRADIENT CARD) ================= -->
-  <section class="sec-dl" id="download">
-    <div class="wrap">
-      <div class="dl-shell reveal">
-        <div class="dl-inner">
-          <div class="dl-main">
-            <div>
-              <img class="dl-icon" src="assets/arbor-icon.png" alt="Arbor app icon" />
-              <h2 class="dl-title" data-i18n="dl_title">Arbor for macOS</h2>
-              <p class="dl-ver" data-i18n="dl_ver">Version 0.4.0 · Signed &amp; Notarized</p>
-              <div class="dl-btns">
-                <a class="btn-lg" href="https://github.com/iebb/arbor/releases/download/v0.4.0/Arbor-0.4.0.zip">
-                  <span aria-hidden="true">↓</span>
-                  <span data-i18n="dl_btn">Download ZIP (2.5 MB)</span>
-                </a>
-                <a class="btn-lg-ghost" href="https://testflight.apple.com/join/hhZMEqaN" target="_blank" rel="noopener" data-i18n="dl_tf">TestFlight Beta</a>
-              </div>
-              <p class="dl-req" data-i18n="dl_req">Requires macOS 14.0 Sonoma or later · Universal (Apple Silicon &amp; Intel)</p>
-            </div>
-
-            <div class="dl-editions">
-              <div class="ed-row">
-                <div class="ed-name">
-                  <span data-i18n="ed1_n">Direct Download</span>
-                  <span class="ed-badge" data-i18n="ed1_b">Recommended</span>
-                </div>
-                <div class="ed-desc" data-i18n="ed1_d">Apple notarized, Sparkle auto-updates, supports setting Arbor as your default folder viewer.</div>
-              </div>
-              <div class="ed-row">
-                <div class="ed-name">
-                  <span data-i18n="ed2_n">Arbor Files (App Store)</span>
-                  <span class="ed-badge">TestFlight</span>
-                </div>
-                <div class="ed-desc" data-i18n="ed2_d">Fully App Sandboxed edition with one-time disk access grant via security-scoped bookmarks.</div>
+            <div class="dl-brand-row">
+              <img src="assets/arbor-icon.png" alt="Arbor icon" />
+              <div>
+                <h2>Arbor for macOS</h2>
+                <p data-i18n="dl_ver">Version 0.4.0 · Signed &amp; Notarized · MIT Open Source</p>
               </div>
             </div>
+            <div class="dl-actions">
+              <a class="btn-emerald" href="https://github.com/iebb/arbor/releases/download/v0.4.0/Arbor-0.4.0.zip">
+                <span aria-hidden="true">↓</span>
+                <span data-i18n="dl_zip">Download ZIP (2.5 MB)</span>
+              </a>
+              <a class="btn-outline" href="https://testflight.apple.com/join/hhZMEqaN" target="_blank" rel="noopener" data-i18n="dl_tf">Join TestFlight Beta</a>
+              <a class="btn-outline" href="https://github.com/iebb/arbor/releases" target="_blank" rel="noopener" data-i18n="dl_rel">All Releases</a>
+            </div>
+            <p class="dl-req" data-i18n="dl_req">Requires macOS 14.0 Sonoma or later · Universal binary (Apple Silicon &amp; Intel) · Zero telemetry</p>
           </div>
 
-          <div class="dl-foot">
-            <div class="sha-bar">
-              <div class="sha-text"><strong>SHA-256</strong><span id="shaValue">24ddb4b5563893828e56d8d982474e50103e89488f9b1123c2a20a7eb551516e</span></div>
-              <button class="copy-btn" id="copyShaBtn" type="button" data-i18n="copy">Copy</button>
+          <div class="ed-box">
+            <div class="ed-item">
+              <div class="ed-head">
+                <span data-i18n="ed1_n">Direct Download</span>
+                <span class="ed-tag" data-i18n="ed1_b">Recommended</span>
+              </div>
+              <div class="ed-desc" data-i18n="ed1_d">Apple notarized, Sparkle EdDSA auto-updates, supports setting Arbor as your Mac’s default folder viewer.</div>
             </div>
-            <div class="dl-langs" data-i18n="dl_langs">
-              Available in English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, and Русский.
+            <div class="ed-item">
+              <div class="ed-head">
+                <span data-i18n="ed2_n">Arbor Files (App Store)</span>
+                <span class="ed-tag">TestFlight</span>
+              </div>
+              <div class="ed-desc" data-i18n="ed2_d">Fully App Sandboxed edition with one-time security-scoped disk access grant.</div>
             </div>
           </div>
+        </div>
+
+        <div class="dl-sha">
+          <div class="sha-code"><strong>SHA-256</strong><span id="shaText">24ddb4b5563893828e56d8d982474e50103e89488f9b1123c2a20a7eb551516e</span></div>
+          <button class="copy-pill" id="copySha" type="button" data-i18n="copy">Copy</button>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- ================= #faq (WHITE: HAIRLINE ACCORDION) ================= -->
-  <section class="sec-white" id="faq">
+  <!-- ================= FAQ ================= -->
+  <section class="s-white" id="faq">
     <div class="wrap narrow">
-      <div class="sec-intro reveal" style="margin-bottom:24px">
-        <h2 class="sec-head" data-i18n="faq_title">Frequently Asked Questions</h2>
+      <div class="s-head reveal" style="margin-bottom:32px">
+        <h2 class="h2" data-i18n="faq_h2">Questions &amp; Answers</h2>
       </div>
-
-      <div class="faq-list reveal">
-        <details class="faq-item">
+      <div class="faq reveal">
+        <details class="fq">
           <summary data-i18n="q1">How is Arbor different from Finder?</summary>
-          <div class="faq-ans" data-i18n="a1">Arbor recreates the Windows 11 File Explorer workflow natively in Swift &amp; AppKit: Enter opens items, F2 renames, ⌘X/⌘V performs real Cut &amp; Paste, Backspace navigates back, breadcrumbs are clickable and editable, and built-in archive browsing, Dual-Pane mode, and multi-tab Properties are included out of the box.</div>
+          <div class="fq-body" data-i18n="a1">Arbor recreates Windows 11 File Explorer natively in Swift &amp; AppKit: Enter opens items, F2 renames, ⌘X/⌘V performs real Cut &amp; Paste, Backspace goes back, breadcrumbs are editable, clicking past the last column acts as empty folder space, and archive browsing, Dual-Pane, and multi-tab Properties are built in.</div>
         </details>
-        <details class="faq-item">
-          <summary data-i18n="q2">Direct Download vs. App Store (Arbor Files) — which should I choose?</summary>
-          <div class="faq-ans" data-i18n="a2">Both are built from the exact same open-source codebase. Direct Download is signed &amp; notarized by Apple, includes Sparkle automatic updates, and lets you set Arbor as your Mac’s default folder viewer. Arbor Files on TestFlight / Mac App Store runs inside macOS App Sandbox and asks once for disk access.</div>
+        <details class="fq">
+          <summary data-i18n="q2">Direct Download vs. Arbor Files (App Store / TestFlight)?</summary>
+          <div class="fq-body" data-i18n="a2">Both share the exact same open-source codebase. Direct Download is notarized by Apple, uses Sparkle automatic updates, and lets you set Arbor as your default folder viewer. Arbor Files runs inside macOS App Sandbox and requests disk access once.</div>
         </details>
-        <details class="faq-item">
-          <summary data-i18n="q3">Can I browse ZIP and TAR archives without extracting them?</summary>
-          <div class="faq-ans" data-i18n="a3">Yes! Double-click any .zip, .tar, .tar.gz, .tar.bz2, or .tar.xz file to browse inside like a normal folder. You can preview files inside archives with Spacebar Quick Look, extract single items, or compress selected files into any of the 5 formats.</div>
+        <details class="fq">
+          <summary data-i18n="q3">Can I customize “New ▸”, tabs, language, or the menu bar?</summary>
+          <div class="fq-body" data-i18n="a3">Yes! Open Settings (⌘,) to switch between 11 languages, turn tabs on or off, or enable the classic in-window menu bar under the title bar. Drop any custom file into ~/Library/Application Support/Arbor/Templates/ to extend the “New ▸” menu.</div>
         </details>
-        <details class="faq-item">
-          <summary data-i18n="q4">Can I customize the right-click “New ▸” menu?</summary>
-          <div class="faq-ans" data-i18n="a4">Yes. Plain text (.txt), Markdown (.md), Rich Text (.rtf), Shell Script (.sh), and ZIP are always available; Microsoft Office, LibreOffice, and WPS document templates appear automatically only when those apps are installed. Drop any custom file into ~/Library/Application Support/Arbor/Templates/ to add your own templates.</div>
-        </details>
-        <details class="faq-item">
-          <summary data-i18n="q5">Can I turn off tabs or show a classic in-window menu bar?</summary>
-          <div class="faq-ans" data-i18n="a5">Both are configurable in Settings (⌘,). Turn off “Enable tabs” under General if you prefer single-window browsing, or turn on “Always show menus” under View to display a classic File · Edit · View · Go menu bar directly under the title bar.</div>
-        </details>
-        <details class="faq-item">
-          <summary data-i18n="q6">Is Arbor really free and open source?</summary>
-          <div class="faq-ans" data-i18n="a6">Yes — Arbor is released under the permissive MIT License with full source code on GitHub, zero tracking, and zero subscriptions.</div>
+        <details class="fq">
+          <summary data-i18n="q4">Is Arbor free, private, and open source?</summary>
+          <div class="fq-body" data-i18n="a4">Completely. Arbor is MIT-licensed on GitHub with zero accounts, zero subscriptions, and zero analytics.</div>
         </details>
       </div>
     </div>
@@ -581,26 +363,18 @@
   <!-- ================= FOOTER ================= -->
   <footer>
     <div class="wrap">
-      <div class="ft-top">
-        <a class="ft-brand" href="#top">
+      <div class="ft-row">
+        <div class="brand" style="color:var(--ink)">
           <img src="assets/arbor-icon.png" alt="Arbor" />
           <span>Arbor</span>
-        </a>
-        <a class="ft-cta" href="#download" data-i18n="ft_dl">Download v0.4.0</a>
-      </div>
-      <p class="ft-note" data-i18n="ft_note">
-        macOS, Finder, Quick Look, and Spotlight are trademarks of Apple Inc. Windows and File Explorer are trademarks of Microsoft Corporation. Arbor is an independent open-source project.
-      </p>
-      <div class="ft-bottom">
-        <span>© 2026 Arbor</span>
-        <span>·</span>
-        <a href="https://github.com/iebb/arbor" target="_blank" rel="noopener">GitHub</a>
-        <span>·</span>
-        <a href="https://github.com/iebb/arbor/blob/master/LICENSE" target="_blank" rel="noopener" data-i18n="ft_mit">MIT License</a>
-        <span>·</span>
-        <a href="https://testflight.apple.com/join/hhZMEqaN" target="_blank" rel="noopener">TestFlight</a>
-        <span>·</span>
-        <button class="ft-cta" id="ftLangBtn" type="button" style="font-size:12px">中文 / 日本語</button>
+          <span style="font-weight:400;color:var(--ink-3);font-size:12.5px">· © 2026 MIT License</span>
+        </div>
+        <div class="ft-links">
+          <a href="https://github.com/iebb/arbor" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/iebb/arbor/releases" target="_blank" rel="noopener" data-i18n="dl_rel">All Releases</a>
+          <a href="https://testflight.apple.com/join/hhZMEqaN" target="_blank" rel="noopener">TestFlight</a>
+          <button id="ftLangBtn" type="button">中文 / 日本語</button>
+        </div>
       </div>
     </div>
   </footer>
