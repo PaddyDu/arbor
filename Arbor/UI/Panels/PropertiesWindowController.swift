@@ -16,7 +16,11 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         return controller
     }
 
-    private let urls: [URL]
+    private var urls: [URL]
+    private var nameField: NSTextField?
+    private var originalName: String = ""
+    private var tabControl: ArborTabControl?
+    private let tabView = NSTabView()
     private let sizeLabel = NSTextField.label(String(localized: "Calculating…"))
     private let diskSizeLabel = NSTextField.label(String(localized: "Calculating…"))
     private let containsLabel = NSTextField.label(String(localized: "Calculating…"))
@@ -32,7 +36,7 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
     private init(urls: [URL]) {
         self.urls = urls
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 460, height: 500),
+            contentRect: NSRect(x: 0, y: 0, width: 460, height: 440),
             styleMask: [.titled, .closable, .utilityWindow],
             backing: .buffered,
             defer: false
@@ -65,40 +69,77 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         }
         window.title = String(localized: "\(title) Properties")
 
-        let tabView = NSTabView()
+        tabView.tabViewType = .noTabsNoBorder
         tabView.translatesAutoresizingMaskIntoConstraints = false
 
+        var tabTitles = [String(localized: "General")]
         let generalItem = NSTabViewItem(identifier: "general")
         generalItem.label = String(localized: "General")
         generalItem.view = buildGeneralTab(items: items, folders: folders, files: files, title: title)
         tabView.addTabViewItem(generalItem)
 
         if let single, let item = items.first {
+            tabTitles.append(String(localized: "Details"))
             let detailsItem = NSTabViewItem(identifier: "details")
             detailsItem.label = String(localized: "Details")
             detailsItem.view = buildDetailsTab(url: single, item: item)
             tabView.addTabViewItem(detailsItem)
 
+            tabTitles.append(String(localized: "Permissions"))
             let permItem = NSTabViewItem(identifier: "permissions")
             permItem.label = String(localized: "Permissions")
             permItem.view = buildPermissionsTab(url: single)
             tabView.addTabViewItem(permItem)
         }
 
-        let ok = NSButton(title: String(localized: "OK"), target: self, action: #selector(closeWindow))
+        let control = ArborTabControl(titles: tabTitles)
+        control.onSelect = { [weak self] index in
+            self?.tabView.selectTabViewItem(at: index)
+        }
+        tabControl = control
+
+        let card = NSBox()
+        card.boxType = .custom
+        card.cornerRadius = 10
+        card.borderWidth = 0.75
+        card.borderColor = .separatorColor.withAlphaComponent(0.45)
+        card.fillColor = .clear
+        card.contentViewMargins = .zero
+        card.translatesAutoresizingMaskIntoConstraints = false
+        card.contentView?.addSubview(tabView)
+        if let cardContent = card.contentView {
+            NSLayoutConstraint.activate([
+                tabView.topAnchor.constraint(equalTo: cardContent.topAnchor),
+                tabView.leadingAnchor.constraint(equalTo: cardContent.leadingAnchor),
+                tabView.trailingAnchor.constraint(equalTo: cardContent.trailingAnchor),
+                tabView.bottomAnchor.constraint(equalTo: cardContent.bottomAnchor),
+            ])
+        }
+
+        let ok = NSButton(title: String(localized: "OK"), target: self, action: #selector(okPressed))
         ok.keyEquivalent = "\r"
-        ok.translatesAutoresizingMaskIntoConstraints = false
+        let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(closeWindow))
+        cancel.keyEquivalent = "\u{1b}"
+        ok.widthAnchor.constraint(greaterThanOrEqualToConstant: 78).isActive = true
+        cancel.widthAnchor.constraint(greaterThanOrEqualToConstant: 78).isActive = true
+        let buttons = NSStackView(views: [cancel, ok])
+        buttons.spacing = 8
+        buttons.translatesAutoresizingMaskIntoConstraints = false
 
         let content = WindowBackgroundView()
-        content.addSubview(tabView)
-        content.addSubview(ok)
+        content.addSubview(control)
+        content.addSubview(card)
+        content.addSubview(buttons)
         NSLayoutConstraint.activate([
-            tabView.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
-            tabView.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
-            tabView.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
-            ok.topAnchor.constraint(equalTo: tabView.bottomAnchor, constant: 12),
-            ok.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
-            ok.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -14),
+            control.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
+            control.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            card.topAnchor.constraint(equalTo: control.bottomAnchor, constant: 8),
+            card.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
+            card.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
+            card.heightAnchor.constraint(greaterThanOrEqualToConstant: 340),
+            buttons.topAnchor.constraint(equalTo: card.bottomAnchor, constant: 10),
+            buttons.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -16),
+            buttons.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -14),
             content.widthAnchor.constraint(equalToConstant: 460),
         ])
         window.contentView = content
@@ -111,36 +152,74 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         let icon = NSImageView(image: single.map { IconCache.icon(for: $0) } ?? (NSImage(named: NSImage.multipleDocumentsName) ?? NSImage()))
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.translatesAutoresizingMaskIntoConstraints = false
-        icon.widthAnchor.constraint(equalToConstant: 48).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 48).isActive = true
-        let name = NSTextField(string: single?.lastPathComponent ?? title)
-        name.isEditable = false
-        name.isSelectable = true
-        name.font = .systemFont(ofSize: 13, weight: .semibold)
-        let header = NSStackView(views: [icon, name])
-        header.spacing = 14
+        icon.widthAnchor.constraint(equalToConstant: 42).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 42).isActive = true
 
-        var rows: [[NSView]] = []
-        func row(_ label: String, _ value: NSView) {
-            let caption = NSTextField.label(label + ":", color: .secondaryLabelColor)
-            caption.alignment = .right
-            rows.append([caption, value])
+        // Full-width Explorer-style filename input field (editable for single renameable items).
+        let canRename = single.map { !$0.isVolumeRoot && $0.pathKey != fm.realHomeDirectory.pathKey } ?? false
+        originalName = single?.lastPathComponent ?? title
+        let name = NSTextField()
+        name.stringValue = originalName
+        name.isBezeled = true
+        name.bezelStyle = .squareBezel
+        name.drawsBackground = true
+        name.isEditable = canRename
+        name.isSelectable = true
+        name.usesSingleLineMode = true
+        name.cell?.isScrollable = true
+        name.cell?.wraps = false
+        name.font = .systemFont(ofSize: 13)
+        name.translatesAutoresizingMaskIntoConstraints = false
+        name.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        nameField = name
+
+        let header = NSStackView(views: [icon, name])
+        header.orientation = .horizontal
+        header.alignment = .centerY
+        header.spacing = 14
+        header.translatesAutoresizingMaskIntoConstraints = false
+
+        func makeDivider() -> NSView {
+            let line = NSBox()
+            line.boxType = .separator
+            line.translatesAutoresizingMaskIntoConstraints = false
+            return line
         }
-        func row(_ label: String, _ text: String) {
+
+        func makeGrid(_ pairs: [(String, NSView)]) -> NSGridView {
+            let rows: [[NSView]] = pairs.map { label, value in
+                let caption = NSTextField.label(label + ":", color: .secondaryLabelColor)
+                caption.alignment = .right
+                return [caption, value]
+            }
+            let grid = NSGridView(views: rows)
+            grid.column(at: 0).xPlacement = .trailing
+            grid.column(at: 0).width = 100
+            grid.rowSpacing = 6
+            grid.columnSpacing = 10
+            grid.setContentHuggingPriority(.required, for: .vertical)
+            grid.translatesAutoresizingMaskIntoConstraints = false
+            return grid
+        }
+
+        func textValue(_ text: String) -> NSTextField {
             let value = NSTextField.label(text)
             value.isSelectable = true
             value.lineBreakMode = .byTruncatingMiddle
-            row(label, value)
+            return value
         }
 
+        var typePairs: [(String, NSView)] = []
         if let single, let item = items.first {
-            row(String(localized: "Type of file"), item.isFolder ? String(localized: "File folder") : "\(item.kind)\(item.fileExtension.isEmpty ? "" : " (.\(item.fileExtension))")")
+            typePairs.append((String(localized: "Type of file"), textValue(item.isFolder ? String(localized: "File folder") : "\(item.kind)\(item.fileExtension.isEmpty ? "" : " (.\(item.fileExtension))")")))
             if !item.isFolder, let app = NSWorkspace.shared.urlForApplication(toOpen: single) {
-                row(String(localized: "Opens with"), fm.displayName(atPath: app.path))
+                typePairs.append((String(localized: "Opens with"), textValue(fm.displayName(atPath: app.path))))
             }
         } else {
-            row(String(localized: "Type"), files > 0 && folders > 0 ? String(localized: "Multiple types") : (folders > 0 ? String(localized: "All of type File folder") : String(localized: "Multiple files")))
+            typePairs.append((String(localized: "Type"), textValue(files > 0 && folders > 0 ? String(localized: "Multiple types") : (folders > 0 ? String(localized: "All of type File folder") : String(localized: "Multiple files")))))
         }
+
         let parents = Set(urls.map { $0.parentFolder.path })
         let rawLocation = parents.count == 1 ? parents.first! : String(localized: "Various folders")
         #if DEBUG
@@ -148,21 +227,23 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         #else
         let shownLocation = rawLocation
         #endif
-        row(String(localized: "Location"), shownLocation)
-        rows.append([NSView(), NSView()])
-        row(String(localized: "Size"), sizeLabel)
-        row(String(localized: "Size on disk"), diskSizeLabel)
-        if folders > 0 { row(String(localized: "Contains"), containsLabel) }
+        var storagePairs: [(String, NSView)] = [
+            (String(localized: "Location"), textValue(shownLocation)),
+            (String(localized: "Size"), sizeLabel),
+            (String(localized: "Size on disk"), diskSizeLabel),
+        ]
+        if folders > 0 { storagePairs.append((String(localized: "Contains"), containsLabel)) }
 
+        var datePairs: [(String, NSView)] = []
         if let single {
             let values = try? single.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey, .contentAccessDateKey])
-            rows.append([NSView(), NSView()])
-            row(String(localized: "Created"), Format.longDate(values?.creationDate))
-            row(String(localized: "Modified"), Format.longDate(values?.contentModificationDate))
-            row(String(localized: "Accessed"), Format.longDate(values?.contentAccessDate))
+            datePairs = [
+                (String(localized: "Created"), textValue(Format.longDate(values?.creationDate))),
+                (String(localized: "Modified"), textValue(Format.longDate(values?.contentModificationDate))),
+                (String(localized: "Accessed"), textValue(Format.longDate(values?.contentAccessDate))),
+            ]
         }
 
-        rows.append([NSView(), NSView()])
         let locked = NSButton(checkboxWithTitle: String(localized: "Read-only (Locked)"), target: self, action: #selector(toggleLocked(_:)))
         let hidden = NSButton(checkboxWithTitle: String(localized: "Hidden"), target: self, action: #selector(toggleHidden(_:)))
         let flags = urls.compactMap { try? $0.resourceValues(forKeys: [.isUserImmutableKey, .isHiddenKey]) }
@@ -171,28 +252,27 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         locked.allowsMixedState = true
         hidden.allowsMixedState = true
         let attributes = NSStackView(views: [locked, hidden])
-        attributes.orientation = .vertical
-        attributes.alignment = .leading
-        row(String(localized: "Attributes"), attributes)
+        attributes.orientation = .horizontal
+        attributes.spacing = 16
+        let attrPairs: [(String, NSView)] = [(String(localized: "Attributes"), attributes)]
 
-        let grid = NSGridView(views: rows)
-        grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 0).width = 100
-        grid.rowSpacing = 7
-        grid.columnSpacing = 10
-        for index in 0..<grid.numberOfRows where (rows[index].first?.className == NSView.className()) {
-            grid.row(at: index).height = 4
+        var sections: [NSView] = [header, makeDivider(), makeGrid(typePairs), makeDivider(), makeGrid(storagePairs)]
+        if !datePairs.isEmpty {
+            sections.append(makeDivider())
+            sections.append(makeGrid(datePairs))
         }
+        sections.append(makeDivider())
+        sections.append(makeGrid(attrPairs))
 
-        let separator = NSBox()
-        separator.boxType = .separator
-        let stack = NSStackView(views: [header, separator, grid])
+        let stack = NSStackView(views: sections)
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 12
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 14, left: 18, bottom: 14, right: 18)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        separator.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32).isActive = true
+        for section in sections where section === header || section is NSBox {
+            section.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -36).isActive = true
+        }
 
         let container = NSView()
         container.addSubview(stack)
@@ -273,7 +353,7 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 12
-        stack.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 18, bottom: 16, right: 18)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         if !rows.isEmpty {
@@ -289,7 +369,7 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
             let sep = NSBox()
             sep.boxType = .separator
             stack.addArrangedSubview(sep)
-            sep.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32).isActive = true
+            sep.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -36).isActive = true
 
             let hashTitle = NSTextField.label(String(localized: "Checksums"), size: 12, weight: .semibold)
             stack.addArrangedSubview(hashTitle)
@@ -319,8 +399,8 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
             md5Row.spacing = 6
             stack.addArrangedSubview(shaRow)
             stack.addArrangedSubview(md5Row)
-            shaRow.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32).isActive = true
-            md5Row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32).isActive = true
+            shaRow.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -36).isActive = true
+            md5Row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -36).isActive = true
 
             hashButton.bezelStyle = .rounded
             hashButton.controlSize = .small
@@ -543,6 +623,20 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         }
         let folders = Array(Set(urls.map { $0.parentFolder.pathKey })).map { URL(fileURLWithPath: $0, isDirectory: true) }
         NotificationCenter.default.post(name: .arborFoldersChanged, object: nil, userInfo: ["folders": folders])
+    }
+
+    @objc private func okPressed() {
+        if let single, let field = nameField, field.isEditable {
+            let typed = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !typed.isEmpty && typed != originalName {
+                guard let renamed = FileOperationService.shared.rename(single, to: typed, window: window) else {
+                    return
+                }
+                urls = [renamed]
+                originalName = renamed.lastPathComponent
+            }
+        }
+        window?.close()
     }
 
     @objc private func closeWindow() {

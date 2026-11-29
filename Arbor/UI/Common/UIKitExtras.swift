@@ -81,6 +81,132 @@ enum ArborMetrics {
     static let barHeight: CGFloat = 28
 }
 
+/// Crisp native AppKit tab strip that renders cleanly across macOS 14–26 (Light & Dark Mode)
+/// without macOS 26 Liquid Glass black-bar artifacts on NSTabView/NSSegmentedControl.
+final class ArborTabControl: NSView {
+    var onSelect: ((Int) -> Void)?
+    private(set) var selectedIndex: Int = 0
+    private var titles: [String] = []
+    private var buttons: [TabSegmentButton] = []
+    private let stack = NSStackView()
+
+    init(titles: [String]) {
+        self.titles = titles
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        stack.orientation = .horizontal
+        stack.distribution = .fillEqually
+        stack.spacing = 2
+        stack.edgeInsets = NSEdgeInsets(top: 2, left: 2, bottom: 2, right: 2)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            heightAnchor.constraint(equalToConstant: 28),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+        for (index, title) in titles.enumerated() {
+            let btn = TabSegmentButton(title: title, tag: index, target: self, action: #selector(segmentClicked(_:)))
+            buttons.append(btn)
+            stack.addArrangedSubview(btn)
+        }
+        select(index: 0, notify: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func select(index: Int, notify: Bool = false) {
+        guard buttons.indices.contains(index) else { return }
+        selectedIndex = index
+        for (i, btn) in buttons.enumerated() {
+            btn.isSelectedSegment = (i == index)
+        }
+        if notify { onSelect?(index) }
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            layer?.cornerRadius = 8
+            layer?.cornerCurve = .continuous
+            layer?.backgroundColor = (isDark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.06)).cgColor
+            layer?.borderColor = (isDark ? NSColor(white: 1, alpha: 0.12) : NSColor(white: 0, alpha: 0.08)).cgColor
+            layer?.borderWidth = 0.75
+        }
+    }
+
+    @objc private func segmentClicked(_ sender: NSButton) {
+        select(index: sender.tag, notify: true)
+    }
+
+    private final class TabSegmentButton: NSButton {
+        var isSelectedSegment = false { didSet { updateAppearance() } }
+        private var isHovered = false { didSet { updateAppearance() } }
+
+        init(title: String, tag: Int, target: AnyObject, action: Selector) {
+            super.init(frame: .zero)
+            self.title = title
+            self.tag = tag
+            self.target = target
+            self.action = action
+            isBordered = false
+            setButtonType(.momentaryChange)
+            wantsLayer = true
+            font = .systemFont(ofSize: 12.5, weight: .medium)
+            translatesAutoresizingMaskIntoConstraints = false
+            widthAnchor.constraint(greaterThanOrEqualToConstant: 82).isActive = true
+            heightAnchor.constraint(equalToConstant: 24).isActive = true
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        }
+
+        override func mouseEntered(with event: NSEvent) { isHovered = true }
+        override func mouseExited(with event: NSEvent) { isHovered = false }
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            updateAppearance()
+        }
+
+        private func updateAppearance() {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                layer?.cornerRadius = 6
+                layer?.cornerCurve = .continuous
+                if isSelectedSegment {
+                    layer?.backgroundColor = (isDark ? NSColor(white: 0.28, alpha: 1) : NSColor.white).cgColor
+                    layer?.borderColor = (isDark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.10)).cgColor
+                    layer?.borderWidth = 0.75
+                    contentTintColor = .labelColor
+                    attributedTitle = NSAttributedString(string: title, attributes: [
+                        .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold),
+                        .foregroundColor: NSColor.labelColor,
+                    ])
+                } else {
+                    layer?.backgroundColor = isHovered ? (isDark ? NSColor(white: 1, alpha: 0.05) : NSColor(white: 0, alpha: 0.04)).cgColor : NSColor.clear.cgColor
+                    layer?.borderColor = NSColor.clear.cgColor
+                    layer?.borderWidth = 0
+                    attributedTitle = NSAttributedString(string: title, attributes: [
+                        .font: NSFont.systemFont(ofSize: 12.5, weight: .regular),
+                        .foregroundColor: NSColor.secondaryLabelColor,
+                    ])
+                }
+            }
+        }
+    }
+}
+
 /// Explorer's 16 pt key codes we route by hand.
 enum KeyCode {
     static let returnKey: UInt16 = 36

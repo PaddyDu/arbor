@@ -17,6 +17,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private var refreshers: [() -> Void] = []
     private let startPopup = NSPopUpButton()
     private let applyButton = NSButton(title: String(localized: "Apply"), target: nil, action: nil)
+    private let tabControl = ArborTabControl(titles: [
+        String(localized: "General"),
+        String(localized: "View"),
+        String(localized: "Search"),
+    ])
     private let tabView = NSTabView()
     private let defaultStatus = NSTextField.label("", size: 11, color: .secondaryLabelColor)
 
@@ -46,6 +51,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     func selectTab(at index: Int) {
         guard index >= 0, index < tabView.numberOfTabViewItems else { return }
+        tabControl.select(index: index, notify: false)
         tabView.selectTabViewItem(at: index)
     }
 
@@ -86,12 +92,34 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     // MARK: Layout
 
     private func build() {
+        tabView.tabViewType = .noTabsNoBorder
         tabView.translatesAutoresizingMaskIntoConstraints = false
         for (title, content) in [(String(localized: "General"), generalTab()), (String(localized: "View"), viewTab()), (String(localized: "Search"), searchTab())] {
             let item = NSTabViewItem(identifier: title)
             item.label = title
             item.view = content
             tabView.addTabViewItem(item)
+        }
+        tabControl.onSelect = { [weak self] index in
+            self?.tabView.selectTabViewItem(at: index)
+        }
+
+        let card = NSBox()
+        card.boxType = .custom
+        card.cornerRadius = 10
+        card.borderWidth = 0.75
+        card.borderColor = .separatorColor.withAlphaComponent(0.45)
+        card.fillColor = .clear
+        card.contentViewMargins = .zero
+        card.translatesAutoresizingMaskIntoConstraints = false
+        card.contentView?.addSubview(tabView)
+        if let cardContent = card.contentView {
+            NSLayoutConstraint.activate([
+                tabView.topAnchor.constraint(equalTo: cardContent.topAnchor),
+                tabView.leadingAnchor.constraint(equalTo: cardContent.leadingAnchor),
+                tabView.trailingAnchor.constraint(equalTo: cardContent.trailingAnchor),
+                tabView.bottomAnchor.constraint(equalTo: cardContent.bottomAnchor),
+            ])
         }
 
         let ok = NSButton(title: String(localized: "OK"), target: self, action: #selector(okPressed))
@@ -108,13 +136,16 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         buttons.translatesAutoresizingMaskIntoConstraints = false
 
         let content = WindowBackgroundView()
-        content.addSubview(tabView)
+        content.addSubview(tabControl)
+        content.addSubview(card)
         content.addSubview(buttons)
         NSLayoutConstraint.activate([
-            tabView.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
-            tabView.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
-            tabView.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
-            buttons.topAnchor.constraint(equalTo: tabView.bottomAnchor, constant: 12),
+            tabControl.topAnchor.constraint(equalTo: content.topAnchor, constant: 12),
+            tabControl.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+            card.topAnchor.constraint(equalTo: tabControl.bottomAnchor, constant: 10),
+            card.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
+            card.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
+            buttons.topAnchor.constraint(equalTo: card.bottomAnchor, constant: 12),
             buttons.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -18),
             buttons.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
             content.widthAnchor.constraint(equalToConstant: 480),
