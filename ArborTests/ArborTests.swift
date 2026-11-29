@@ -604,4 +604,14 @@ final class ArchiveAndTemplateTests: XCTestCase {
         XCTAssertEqual(ParsedSearchQuery.parseByteSize("1.5GB"), 1_500_000_000)
         XCTAssertNil(ParsedSearchQuery.parseByteSize("invalid"))
     }
+
+    func testAll20LanguagesBundled() {
+        let concreteLanguages = AppLanguage.allCases.filter { $0 != .system }
+        XCTAssertEqual(concreteLanguages.count, 20)
+        let appBundle = Bundle(for: AppDelegate.self)
+        for lang in concreteLanguages where lang != .en {
+            let path = appBundle.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: lang.rawValue)
+            XCTAssertNotNil(path, "Missing Localizable.strings for \(lang.rawValue)")
+        }
+    }
 }

@@ -470,3 +470,9 @@
 "Engine: Built-in macOS 7z (install p7zip for passwords)" = "エンジン: macOS 内蔵 7z (暗号化には p7zip が必要)";
 "Engine: Native ZIP" = "エンジン: ネイティブ ZIP";
 "TAR formats do not support encryption" = "TAR 形式は暗号化に対応していません";
+"Choose a destination folder for “%@”" = "“%@” の展開先フォルダーを選択";
+"Compress" = "圧縮";
+"Compressing %@" = "%@ を圧縮しています";
+"Extracting “%@”" = "“%@” を展開しています";
+"None" = "なし";
+"alias" = "エイリアス";

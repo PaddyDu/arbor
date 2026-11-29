@@ -64,6 +64,15 @@ enum AppLanguage: String, CaseIterable {
     case ptBR = "pt-BR"
     case it = "it"
     case ru = "ru"
+    case nl = "nl"
+    case pl = "pl"
+    case tr = "tr"
+    case uk = "uk"
+    case vi = "vi"
+    case th = "th"
+    case id = "id"
+    case sv = "sv"
+    case ar = "ar"
 
     var title: String {
         switch self {
@@ -79,6 +88,15 @@ enum AppLanguage: String, CaseIterable {
         case .ptBR: return "Português (Brasil)"
         case .it: return "Italiano"
         case .ru: return "Русский"
+        case .nl: return "Nederlands"
+        case .pl: return "Polski"
+        case .tr: return "Türkçe"
+        case .uk: return "Українська"
+        case .vi: return "Tiếng Việt"
+        case .th: return "ไทย"
+        case .id: return "Bahasa Indonesia"
+        case .sv: return "Svenska"
+        case .ar: return "العربية"
         }
     }
 }

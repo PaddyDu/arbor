@@ -7,10 +7,11 @@
 [![CI](https://github.com/iebb/arbor/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/iebb/arbor/actions/workflows/ci.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)
 ![Swift + AppKit](https://img.shields.io/badge/Swift-AppKit-F05138?logo=swift&logoColor=white)
-![Languages: 11](https://img.shields.io/badge/languages-11-2EA44F)
+![Languages: 20](https://img.shields.io/badge/languages-20-2EA44F)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+[![Website](https://img.shields.io/badge/website-arbor.ieb.app-ec4899)](https://arbor.ieb.app)
 
-Real Cut & Paste (`⌘X` / `⌘V`) · `Enter` to open · `F2` to rename · `Backspace` to go back · Breadcrumbs · Folder tree · Details & Preview panes · Native AppKit speed
+Real Cut & Paste (`⌘X` / `⌘V`) · `Enter` to open · `F2` to rename · Direct-input address bar · Built-in 7z/ZIP/TAR manager · Dual-Pane mode · 20 languages · Native AppKit speed
 
 <br/>
 
@@ -25,9 +26,9 @@ Real Cut & Paste (`⌘X` / `⌘V`) · `Enter` to open · `F2` to rename · `Back
 Switching from Windows to macOS often means relearning decades of file-management muscle memory. **Arbor** brings the full Windows 11 File Explorer workflow to Mac — written from scratch in **Swift and AppKit** (no Electron, no web views) so it stays fast, lightweight, and native with macOS tabs, Quick Look, Finder drag-and-drop, and Dark Mode.
 
 - **Familiar muscle memory:** `⌘X` / `⌘V` really cuts and moves files (with dimmed cut items and `Esc` to cancel), `Enter` opens, `F2` renames (selecting only the base name), and `Backspace` goes back.
-- **Full Explorer layout:** Folder tree on the left, clickable breadcrumb bar you can type paths into, command bar, 8 icon/list/details/content layouts, collapsible groups, Preview & Details panes, and status bar.
-- **Native macOS performance:** Spotlight-accelerated search, asynchronous icon & Quick Look thumbnail loading, native macOS window tabs, Trash support, and full Dark Mode.
-- **11 languages:** English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, and Русский — using Windows 11 Explorer's native terminology.
+- **Full Explorer layout:** Folder tree on the left, clickable breadcrumb bar with direct path & `cmd`/`zsh` input, optional in-window menu bar, Dual-Pane mode (`⌥⌘2`), 8 icon/list/details/content layouts, collapsible groups, Preview & Details panes, and status bar.
+- **Built-in archives & power tools:** Compress and extract `.7z`, `.zip`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, and `.tar` with a 7-Zip–styled **Add to Archive** dialog, double-click archives to browse inside as folders, dynamic **New ▸** menu, and multi-tab **Properties** (editable filename, EXIF, SHA-256/MD5 checksums, POSIX permissions).
+- **20 languages:** English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil), Italiano, Русский, Nederlands, Polski, Türkçe, Українська, Tiếng Việt, ไทย, Bahasa Indonesia, Svenska, and العربية — switchable in Settings with authentic Windows 11 File Explorer wording.
 
 ---
 
@@ -147,7 +148,7 @@ Arbor builds two editions from the same codebase:
 
 ```bash
 make run      # generate Arbor.xcodeproj, build Debug, and launch Arbor
-make test     # run all 40 unit tests
+make test     # run all 46 unit tests
 make app      # build Release Arbor.app into build/
 ```
 
@@ -176,7 +177,7 @@ Arbor/
     Content/      ItemPresenter protocol, DetailsViewController, IconGridViewController (7 layouts),
                   ThisMacViewController, PreviewPaneController, DetailsPaneController
     Panels/       Properties, Folder Options, transfer progress
-  Resources/      Assets, Info plists, 11 localizations (*.lproj)
+  Resources/      Assets, Info plists, 20 localizations (*.lproj)
 ArborTests/       Unit tests for Core, Search, Grouping, Folder Merge, Network, and Clipboard
 ```
 

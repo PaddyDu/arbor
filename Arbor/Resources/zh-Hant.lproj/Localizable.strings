@@ -468,3 +468,9 @@
 "Engine: Built-in macOS 7z (install p7zip for passwords)" = "引擎: macOS 內建 7z（安裝 p7zip 可啟用加密）";
 "Engine: Native ZIP" = "引擎: 原生 ZIP";
 "TAR formats do not support encryption" = "TAR 格式不支援加密";
+"Choose a destination folder for “%@”" = "為「%@」選擇目的地資料夾";
+"Compress" = "壓縮";
+"Compressing %@" = "正在壓縮 %@";
+"Extracting “%@”" = "正在解壓縮「%@」";
+"None" = "無";
+"alias" = "替身";

@@ -4,10 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Arbor — Native Windows File Explorer for macOS</title>
-  <meta name="description" content="Arbor brings the Windows 11 File Explorer workflow natively to macOS in pure Swift & AppKit: real Cut & Paste, F2 rename, breadcrumbs, folder tree, archive browser, Dual-Pane mode, and 11 languages." />
+  <meta name="description" content="Arbor brings the Windows 11 File Explorer workflow natively to macOS in pure Swift & AppKit: direct-input address bar, real Cut & Paste, F2 rename, 7z/ZIP/TAR archives, Dual-Pane mode, and 20 languages." />
   <link rel="icon" type="image/png" href="assets/favicon.png" />
   <meta property="og:title" content="Arbor — Native Windows File Explorer for macOS" />
-  <meta property="og:description" content="Pure Swift & AppKit file manager with real Cut & Paste, F2 rename, editable breadcrumbs, folder tree, built-in archive browser, Dual-Pane mode, and 11 languages." />
+  <meta property="og:description" content="Pure Swift & AppKit file manager with direct-input address bar, real Cut & Paste, F2 rename, built-in 7z/ZIP/TAR browser, Dual-Pane mode, and 20 languages." />
   <meta property="og:image" content="https://arbor.ieb.app/assets/screenshots/details-en.png" />
   <meta property="og:url" content="https://arbor.ieb.app/" />
   <meta property="og:type" content="website" />
@@ -23,11 +23,11 @@
         <span>Arbor</span>
       </a>
       <div class="nav-links">
+        <a href="#address-bar" data-i18n="nav_addr">Address Bar</a>
         <a href="#gallery" data-i18n="nav_gallery">Screenshots</a>
         <a href="#features" data-i18n="nav_features">Features</a>
         <a href="#shortcuts" data-i18n="nav_shortcuts">Shortcuts</a>
         <a href="#download" data-i18n="nav_download">Download</a>
-        <a href="#faq" data-i18n="nav_faq">FAQ</a>
       </div>
       <div class="nav-right">
         <a class="gh-widget" href="https://github.com/iebb/arbor" target="_blank" rel="noopener" aria-label="Star iebb/arbor on GitHub">
@@ -41,7 +41,7 @@
           </span>
         </a>
         <button class="lang-pill" id="langBtn" type="button" aria-label="Switch language">中文</button>
-        <a class="nav-dl" href="https://github.com/iebb/arbor/releases/download/v0.4.0/Arbor-0.4.0.zip" data-i18n="nav_get">Get Arbor</a>
+        <a class="nav-dl" data-release-dl href="https://github.com/iebb/arbor/releases/download/v0.5.0/Arbor-0.5.0.zip" data-i18n="nav_get">Get Arbor</a>
       </div>
     </div>
   </nav>
@@ -52,17 +52,17 @@
       <div class="hero-head">
         <div class="hero-badge">
           <span class="dot"></span>
-          <span data-i18n="hero_badge">v0.4.0 · Pure Swift &amp; AppKit · Free &amp; Open Source</span>
+          <span data-i18n="hero_badge">v0.5.0 · Pure Swift &amp; AppKit · 20 Languages · Open Source</span>
         </div>
         <h1 class="hero-title">
           <span data-i18n="hero_t1">File Explorer muscle memory.</span><br />
           <span class="accent" data-i18n="hero_t2">Built natively for macOS.</span>
         </h1>
         <p class="hero-sub" data-i18n="hero_sub">
-          Cut actually moves. Enter actually opens. F2 renames the base name. Double-click archives to browse inside — all in a 2.5 MB native Mac app with zero Electron.
+          Click the address bar to type paths or launch <span class="inline-code">zsh</span>. Cut actually moves. Enter opens. F2 renames. Double-click <span class="inline-code">.7z</span> &amp; <span class="inline-code">.zip</span> archives to browse inside — in a 2.5 MB native Mac app.
         </p>
         <div class="hero-cta">
-          <a class="btn-emerald" href="https://github.com/iebb/arbor/releases/download/v0.4.0/Arbor-0.4.0.zip">
+          <a class="btn-primary" data-release-dl href="https://github.com/iebb/arbor/releases/download/v0.5.0/Arbor-0.5.0.zip">
             <span aria-hidden="true">↓</span>
             <span data-i18n="hero_dl">Download for macOS</span>
           </a>
@@ -79,10 +79,11 @@
         <div class="hero-meta" data-i18n="hero_meta">Notarized by Apple · macOS 14+ · Apple Silicon &amp; Intel · MIT License</div>
       </div>
 
-      <!-- Interactive Playable Arbor Demo Window -->
+      <!-- Interactive Playable Light-Mode Arbor Demo Window -->
       <div class="sim-wrap">
         <div class="sim-hint">
           <span data-i18n="sim_prompt">Try it right here:</span>
+          <button class="sim-chip sim-chip-accent" id="tryAddrBtn" type="button" data-i18n="sim_addr">⌘L / F4 Direct Path</button>
           <button class="sim-chip" id="tryCutBtn" type="button" data-i18n="sim_cut">⌘X Cut &amp; Paste</button>
           <button class="sim-chip" id="tryRenameBtn" type="button" data-i18n="sim_f2">F2 Rename</button>
           <button class="sim-chip" id="tryZipBtn" type="button" data-i18n="sim_zip">Browse .zip</button>
@@ -96,13 +97,20 @@
             <div class="aw-tabs" id="simTabs"></div>
           </div>
 
-          <!-- Address Bar (Unified Pill Shape) -->
+          <!-- Address Bar (Unified Pill Shape + Direct Input!) -->
           <div class="aw-addr">
             <div class="aw-navbtns">
               <button class="aw-iconbtn" id="simBack" title="Back (⌥←)" type="button">←</button>
               <button class="aw-iconbtn" id="simUp" title="Up (⌥↑)" type="button">↑</button>
             </div>
-            <div class="aw-pill" id="simCrumbs"></div>
+            <div class="aw-pill-wrap">
+              <div class="aw-pill" id="simAddrPill" title="Click empty space or press F4 / ⌘L to type a path or command">
+                <div class="aw-crumbs-row" id="simCrumbs"></div>
+                <input class="aw-addr-input" id="simAddrInput" type="text" autocomplete="off" spellcheck="false" aria-label="Direct address bar path or command input" />
+                <button class="aw-addr-hint" id="simAddrEditBtn" type="button" data-i18n="addr_hint">Click or F4 to type path…</button>
+              </div>
+              <div class="aw-addr-suggest" id="simAddrSuggest" role="listbox" aria-label="Path suggestions"></div>
+            </div>
             <div class="aw-search">
               <span aria-hidden="true">⌕</span>
               <input id="simSearch" type="search" placeholder="Search folder…" autocomplete="off" />
@@ -141,7 +149,7 @@
           <!-- Status Bar -->
           <div class="aw-status">
             <span id="simStatus">5 items</span>
-            <span class="aw-toast" id="simToast">Double-click a folder or .zip archive</span>
+            <span class="aw-toast" id="simToast">Click the address bar to type a path, or double-click any folder</span>
           </div>
         </div>
       </div>
@@ -149,7 +157,7 @@
   </header>
 
   <!-- ================= COMPACT METRICS STRIP ================= -->
-  <section class="s-dark" style="padding: 36px 0 84px">
+  <section class="s-tint" style="padding: 44px 0 80px">
     <div class="wrap">
       <div class="metrics reveal">
         <div class="metric">
@@ -165,19 +173,68 @@
         <div class="metric">
           <div class="metric-val">6</div>
           <div class="metric-lbl" data-i18n="m3_l">Archive Formats</div>
-          <div class="metric-desc" data-i18n="m3_d">ZIP, 7z, and TAR* with a 7-Zip–style Add to Archive dialog &amp; virtual browsing.</div>
+          <div class="metric-desc" data-i18n="m3_d">7z, ZIP, and TAR* with a 7-Zip–style Add to Archive dialog &amp; virtual browsing.</div>
         </div>
         <div class="metric">
-          <div class="metric-val">11</div>
+          <div class="metric-val">20</div>
           <div class="metric-lbl" data-i18n="m4_l">Native Languages</div>
-          <div class="metric-desc" data-i18n="m4_d">Switchable directly in Settings with authentic File Explorer wording.</div>
+          <div class="metric-desc" data-i18n="m4_d">Switchable directly in Settings with authentic Windows 11 Explorer wording.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ADDRESS BAR DIRECT INPUT SPOTLIGHT ================= -->
+  <section class="s-white" id="address-bar">
+    <div class="wrap">
+      <div class="addr-spotlight reveal">
+        <div class="addr-copy">
+          <span class="eyebrow" data-i18n="ab_eb">Direct-Input Address Bar</span>
+          <h2 class="h2-sm" data-i18n="ab_h2">Click the bar. Type a path, UNC share, or shell command.</h2>
+          <p class="sub-left" data-i18n="ab_sub">
+            Unlike Finder's hidden ⇧⌘G sheet, Arbor's breadcrumb bar turns directly into an inline path editor with one click — or <kbd>F4</kbd>, <kbd>⌘L</kbd>, or <kbd>⌥D</kbd>. Autocomplete nested folders with <kbd>Tab</kbd>, paste quoted paths, jump to <span class="code">~/Downloads</span>, mount <span class="code">\\nas\media</span>, or type <span class="code">cmd</span> / <span class="code">zsh</span> to open Terminal right where you are.
+          </p>
+          <div class="addr-try-row">
+            <span class="addr-try-lbl" data-i18n="ab_try">Try in the live demo above:</span>
+            <button class="addr-pill-cmd" data-demo-path="~/Photos" type="button">~/Photos</button>
+            <button class="addr-pill-cmd" data-demo-path="/Users/alex/Projects/Arbor" type="button">/Users/alex/Projects/Arbor</button>
+            <button class="addr-pill-cmd" data-demo-path="zsh" type="button">zsh</button>
+            <button class="addr-pill-cmd" data-demo-path="\\nas\media" type="button">\\nas\media</button>
+          </div>
+        </div>
+
+        <div class="addr-cards">
+          <div class="addr-mini">
+            <div class="addr-mini-bar">
+              <span class="addr-mini-tag">PATH</span>
+              <code>~/Projects/Arbor</code>
+              <span class="addr-mini-kbd">Tab ⇥</span>
+            </div>
+            <p data-i18n="ab_c1">Inline folder autocomplete for POSIX paths, <span class="code">~</span>, relative paths, and pasted quoted strings.</p>
+          </div>
+          <div class="addr-mini">
+            <div class="addr-mini-bar">
+              <span class="addr-mini-tag pink">SHELL</span>
+              <code>cmd  /  zsh  /  terminal</code>
+              <span class="addr-mini-kbd">Enter ↵</span>
+            </div>
+            <p data-i18n="ab_c2">Explorer's classic trick: type <span class="code">cmd</span> or <span class="code">zsh</span> to launch Terminal directly in the open folder.</p>
+          </div>
+          <div class="addr-mini">
+            <div class="addr-mini-bar">
+              <span class="addr-mini-tag">NET</span>
+              <code>\\server\share  ·  smb://</code>
+              <span class="addr-mini-kbd">Mount</span>
+            </div>
+            <p data-i18n="ab_c3">Enter Windows UNC shares or <span class="code">smb://</span> / <span class="code">afp://</span> URLs to connect and browse immediately.</p>
+          </div>
         </div>
       </div>
     </div>
   </section>
 
   <!-- ================= REAL MACOS SCREENSHOTS GALLERY ================= -->
-  <section class="s-stone" id="gallery">
+  <section class="s-blush" id="gallery">
     <div class="wrap">
       <div class="s-head reveal">
         <span class="eyebrow" data-i18n="gal_eb">Real Native UI</span>
@@ -229,8 +286,8 @@
 
         <article class="feat reveal">
           <div class="feat-ico">🗜</div>
-          <h3 data-i18n="f3_h">Built-In Archive Browser &amp; Zipper</h3>
-          <p data-i18n="f3_p">Compress to <span class="code">.zip</span>, <span class="code">.tar.gz</span>, <span class="code">.tar.bz2</span>, <span class="code">.tar.xz</span>, or <span class="code">.tar</span>. Double-click archives to browse inside as folders and Spacebar Quick Look files without extracting.</p>
+          <h3 data-i18n="f3_h">Built-In 7z, ZIP &amp; TAR Manager</h3>
+          <p data-i18n="f3_p">Compress to <span class="code">.7z</span>, <span class="code">.zip</span>, <span class="code">.tar.gz</span>, <span class="code">.tar.bz2</span>, <span class="code">.tar.xz</span>, or <span class="code">.tar</span> with a 7-Zip–style Add to Archive dialog (levels, LZMA2, split volumes, encryption), and double-click archives to browse inside.</p>
         </article>
 
         <article class="feat reveal">
@@ -241,21 +298,21 @@
 
         <article class="feat reveal">
           <div class="feat-ico">⌕</div>
-          <h3 data-i18n="f5_h">Spotlight Filters &amp; Path Commands</h3>
-          <p data-i18n="f5_p">Search with <span class="code">kind:image</span>, <span class="code">ext:pdf</span>, <span class="code">size:&gt;10MB</span>, or <span class="code">modified:week</span>. Type <span class="code">cmd</span> or <span class="code">zsh</span> in the address bar to open Terminal right in the current folder.</p>
+          <h3 data-i18n="f5_h">Spotlight Filters &amp; Direct Input</h3>
+          <p data-i18n="f5_p">Search with <span class="code">kind:image</span>, <span class="code">ext:pdf</span>, <span class="code">size:&gt;10MB</span>, or <span class="code">modified:week</span>. Click the address bar or press <span class="code">F4</span> to type paths directly or run <span class="code">cmd</span> / <span class="code">zsh</span>.</p>
         </article>
 
         <article class="feat reveal">
           <div class="feat-ico">ⓘ</div>
-          <h3 data-i18n="f6_h">Multi-Tab Properties &amp; Quick Actions</h3>
-          <p data-i18n="f6_p">Inspect EXIF data, compute on-demand <strong>SHA-256 / MD5</strong> checksums, edit POSIX <span class="code">rwx</span> permissions, rotate photos 90°, set wallpaper, or mount <span class="code">\\server\share</span> SMB drives.</p>
+          <h3 data-i18n="f6_h">Multi-Tab Properties &amp; 20 Languages</h3>
+          <p data-i18n="f6_p">Full-width renameable Properties with EXIF, <strong>SHA-256 / MD5</strong> checksums, and POSIX <span class="code">rwx</span> permissions — localized into 20 languages switchable in Settings.</p>
         </article>
       </div>
     </div>
   </section>
 
   <!-- ================= SHORTCUTS ================= -->
-  <section class="s-dark" id="shortcuts">
+  <section class="s-tint" id="shortcuts">
     <div class="wrap">
       <div class="s-head reveal">
         <span class="eyebrow" data-i18n="sc_eb">Muscle Memory Preserved</span>
@@ -285,11 +342,11 @@
           <div class="keys"><kbd>⌥⌘2</kbd><kbd>F6</kbd></div>
         </div>
         <div class="kbd-item">
-          <div><strong data-i18n="k6_t">Properties &amp; Quick Look</strong><span data-i18n="k6_d">Works even on files inside .zip archives</span></div>
+          <div><strong data-i18n="k6_t">Properties &amp; Quick Look</strong><span data-i18n="k6_d">Works even on files inside .zip / .7z archives</span></div>
           <div class="keys"><kbd>⌥Enter</kbd><kbd>Space</kbd></div>
         </div>
         <div class="kbd-item">
-          <div><strong data-i18n="k7_t">Address bar &amp; Search</strong><span data-i18n="k7_d">Autocomplete paths, cmd/zsh, filter syntax</span></div>
+          <div><strong data-i18n="k7_t">Direct address bar &amp; Search</strong><span data-i18n="k7_d">Autocomplete paths, cmd/zsh, filter syntax</span></div>
           <div class="keys"><kbd>F4</kbd><kbd>⌘L</kbd><kbd>F3</kbd></div>
         </div>
         <div class="kbd-item">
@@ -301,7 +358,7 @@
   </section>
 
   <!-- ================= DOWNLOAD ================= -->
-  <section class="s-forest" id="download">
+  <section class="s-white" id="download">
     <div class="wrap">
       <div class="dl-panel reveal">
         <div class="dl-top">
@@ -310,13 +367,13 @@
               <img src="assets/arbor-icon.png" alt="Arbor icon" />
               <div>
                 <h2>Arbor for macOS</h2>
-                <p data-i18n="dl_ver">Version 0.4.0 · Signed &amp; Notarized · MIT Open Source</p>
+                <p data-i18n="dl_ver">Version 0.5.0 · Signed &amp; Notarized · 20 Languages · MIT Open Source</p>
               </div>
             </div>
             <div class="dl-actions">
-              <a class="btn-emerald" href="https://github.com/iebb/arbor/releases/download/v0.4.0/Arbor-0.4.0.zip">
+              <a class="btn-primary" data-release-dl href="https://github.com/iebb/arbor/releases/download/v0.5.0/Arbor-0.5.0.zip">
                 <span aria-hidden="true">↓</span>
-                <span data-i18n="dl_zip">Download ZIP (2.5 MB)</span>
+                <span data-i18n="dl_zip">Download ZIP (v0.5.0)</span>
               </a>
               <a class="btn-outline" href="https://testflight.apple.com/join/hhZMEqaN" target="_blank" rel="noopener" data-i18n="dl_tf">Join TestFlight Beta</a>
               <a class="btn-outline" href="https://github.com/iebb/arbor/releases" target="_blank" rel="noopener" data-i18n="dl_rel">All Releases</a>
@@ -330,28 +387,28 @@
                 <span data-i18n="ed1_n">Direct Download</span>
                 <span class="ed-tag" data-i18n="ed1_b">Recommended</span>
               </div>
-              <div class="ed-desc" data-i18n="ed1_d">Apple notarized, Sparkle EdDSA auto-updates, supports setting Arbor as your Mac’s default folder viewer.</div>
+              <div class="ed-desc" data-i18n="ed1_d">Apple notarized, Sparkle EdDSA auto-updates, full 7z CLI integration, and default folder viewer support.</div>
             </div>
             <div class="ed-item">
               <div class="ed-head">
                 <span data-i18n="ed2_n">Arbor Files (App Store)</span>
-                <span class="ed-tag">TestFlight</span>
+                <span class="ed-tag pink">TestFlight</span>
               </div>
               <div class="ed-desc" data-i18n="ed2_d">Fully App Sandboxed edition with one-time security-scoped disk access grant.</div>
             </div>
           </div>
         </div>
 
-        <div class="dl-sha">
-          <div class="sha-code"><strong>SHA-256</strong><span id="shaText">24ddb4b5563893828e56d8d982474e50103e89488f9b1123c2a20a7eb551516e</span></div>
-          <button class="copy-pill" id="copySha" type="button" data-i18n="copy">Copy</button>
+        <div class="dl-langs">
+          <span class="dl-langs-lbl" data-i18n="dl_langs">20 Languages:</span>
+          <span>English · 简体中文 · 繁體中文 · 日本語 · 한국어 · Español · Français · Deutsch · Português · Italiano · Русский · Nederlands · Polski · Türkçe · Українська · Tiếng Việt · ไทย · Bahasa Indonesia · Svenska · العربية</span>
         </div>
       </div>
     </div>
   </section>
 
   <!-- ================= FAQ ================= -->
-  <section class="s-white" id="faq">
+  <section class="s-blush" id="faq">
     <div class="wrap narrow">
       <div class="s-head reveal" style="margin-bottom:32px">
         <h2 class="h2" data-i18n="faq_h2">Questions &amp; Answers</h2>
@@ -359,7 +416,7 @@
       <div class="faq reveal">
         <details class="fq">
           <summary data-i18n="q1">How is Arbor different from Finder?</summary>
-          <div class="fq-body" data-i18n="a1">Arbor recreates Windows 11 File Explorer natively in Swift &amp; AppKit: Enter opens items, F2 renames, ⌘X/⌘V performs real Cut &amp; Paste, Backspace goes back, breadcrumbs are editable, clicking past the last column acts as empty folder space, and archive browsing, Dual-Pane, and multi-tab Properties are built in.</div>
+          <div class="fq-body" data-i18n="a1">Arbor recreates Windows 11 File Explorer natively in Swift &amp; AppKit: Enter opens items, F2 renames, ⌘X/⌘V performs real Cut &amp; Paste, Backspace goes back, the breadcrumb bar accepts direct path and cmd/zsh input, clicking past the last column acts as empty folder space, and 7z/ZIP archive browsing, Dual-Pane, and multi-tab Properties are built in.</div>
         </details>
         <details class="fq">
           <summary data-i18n="q2">Direct Download vs. Arbor Files (App Store / TestFlight)?</summary>
@@ -367,7 +424,7 @@
         </details>
         <details class="fq">
           <summary data-i18n="q3">Can I customize “New ▸”, tabs, language, or the menu bar?</summary>
-          <div class="fq-body" data-i18n="a3">Yes! Open Settings (⌘,) to switch between 11 languages, turn tabs on or off, or enable the classic in-window menu bar under the title bar. Drop any custom file into ~/Library/Application Support/Arbor/Templates/ to extend the “New ▸” menu.</div>
+          <div class="fq-body" data-i18n="a3">Yes! Open Settings (⌘,) to switch between 20 languages, turn tabs on or off, or enable the classic in-window menu bar under the title bar. Drop any custom file into ~/Library/Application Support/Arbor/Templates/ to extend the “New ▸” menu.</div>
         </details>
         <details class="fq">
           <summary data-i18n="q4">Is Arbor free, private, and open source?</summary>

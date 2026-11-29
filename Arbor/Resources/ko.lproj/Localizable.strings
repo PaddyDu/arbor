@@ -468,3 +468,9 @@
 "Engine: Built-in macOS 7z (install p7zip for passwords)" = "엔진: macOS 내장 7z (암호화는 p7zip 필요)";
 "Engine: Native ZIP" = "엔진: 네이티브 ZIP";
 "TAR formats do not support encryption" = "TAR 형식은 암호화를 지원하지 않습니다";
+"Choose a destination folder for “%@”" = "“%@”의 대상 폴더 선택";
+"Compress" = "압축";
+"Compressing %@" = "%@ 압축 중";
+"Extracting “%@”" = "“%@” 압축 푸는 중";
+"None" = "없음";
+"alias" = "가상본";

@@ -468,3 +468,9 @@
 "Engine: Built-in macOS 7z (install p7zip for passwords)" = "Motor: 7z nativo do macOS (instale p7zip para senhas)";
 "Engine: Native ZIP" = "Motor: ZIP nativo";
 "TAR formats do not support encryption" = "Formatos TAR não suportam criptografia";
+"Choose a destination folder for “%@”" = "Escolha uma pasta de destino para “%@”";
+"Compress" = "Compactar";
+"Compressing %@" = "Compactando %@";
+"Extracting “%@”" = "Extraindo “%@”";
+"None" = "Nenhum";
+"alias" = "atalho";
