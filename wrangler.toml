@@ -1,0 +1,9 @@
+name = "arbor-site"
+compatibility_date = "2026-11-29"
+
+[assets]
+directory = "./website"
+
+[[routes]]
+pattern = "arbor.ieb.app"
+custom_domain = true
