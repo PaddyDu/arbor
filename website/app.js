@@ -5,7 +5,7 @@
   const I18N = {
     en: {
       nav_addr: "Address Bar", nav_gallery: "Screenshots", nav_features: "Features", nav_shortcuts: "Shortcuts", nav_download: "Download", nav_star: "Star", nav_get: "Get Arbor",
-      hero_badge: "v0.5.0 · Pure Swift & AppKit · 20 Languages · Open Source",
+      hero_badge: "v0.6.0 · Pure Swift & AppKit · 20 Languages · Open Source",
       hero_t1: "File Explorer muscle memory.", hero_t2: "Built natively for macOS.",
       hero_sub: "Click the address bar to type paths or launch <span class=\"inline-code\">zsh</span>. Cut actually moves. Enter opens. F2 renames. Double-click <span class=\"inline-code\">.7z</span> &amp; <span class=\"inline-code\">.zip</span> archives to browse inside — in a 2.1 MB native Mac app.",
       hero_dl: "Download for macOS", hero_tf: "Join TestFlight", hero_gh: "Star on GitHub",
@@ -34,7 +34,7 @@
       f3_h: "Built-In 7z, ZIP & TAR Manager", f3_p: "Compress to <span class=\"code\">.7z</span>, <span class=\"code\">.zip</span>, <span class=\"code\">.tar.gz</span>, <span class=\"code\">.tar.bz2</span>, <span class=\"code\">.tar.xz</span>, or <span class=\"code\">.tar</span> with a 7-Zip–style Add to Archive dialog (levels, LZMA2, split volumes, encryption), and double-click archives to browse inside.",
       f4_h: "Smart “New ▸” & Empty-Space UX", f4_p: "Always-ready <span class=\"code\">.txt</span>, <span class=\"code\">.md</span>, <span class=\"code\">.rtf</span>, <span class=\"code\">.sh</span>, <span class=\"code\">.zip</span>, plus auto-detected Word, Excel, PowerPoint, LibreOffice &amp; WPS templates only when installed. Right-click past the last column for the folder menu &amp; marquee drag.",
       f5_h: "Spotlight Filters & Direct Input", f5_p: "Search with <span class=\"code\">kind:image</span>, <span class=\"code\">ext:pdf</span>, <span class=\"code\">size:&gt;10MB</span>, or <span class=\"code\">modified:week</span>. Click the address bar or press <span class=\"code\">F4</span> to type paths directly or run <span class=\"code\">cmd</span> / <span class=\"code\">zsh</span>.",
-      f6_h: "Multi-Tab Properties & 20 Languages", f6_p: "Full-width renameable Properties with EXIF, <strong>SHA-256 / MD5</strong> checksums, and POSIX <span class=\"code\">rwx</span> permissions — localized into 20 languages switchable in Settings.",
+      f6_h: "Trash, Finder Tags & Multi-Tab Properties", f6_p: "Browse Trash with Put Back &amp; Empty Trash, assign macOS Finder color tags with <span class=\"code\">tag:</span> search, and inspect EXIF, <strong>SHA-256 / MD5</strong> checksums, and POSIX <span class=\"code\">rwx</span> permissions.",
       sc_eb: "Muscle Memory Preserved", sc_h2: "Explorer keys and Mac keys, side by side.", sc_sub: "No relearning required. On a Mac keyboard, Alt is ⌥.",
       k1_t: "Open file, folder, or archive", k1_d: "Never accidentally renames on Enter",
       k2_t: "Inline & batch rename", k2_d: "Selects base filename, preserves extension",
@@ -44,8 +44,8 @@
       k6_t: "Properties & Quick Look", k6_d: "Works even on files inside .zip / .7z archives",
       k7_t: "Direct address bar & Search", k7_d: "Autocomplete paths, cmd/zsh, filter syntax",
       k8_t: "8 Layouts & smooth zoom", k8_d: "Step cleanly from Details to Extra Large",
-      dl_ver: "Version 0.5.0 · Signed & Notarized · 20 Languages · MIT Open Source",
-      dl_zip: "Download ZIP (v0.5.0)", dl_tf: "Join TestFlight Beta", dl_rel: "All Releases",
+      dl_ver: "Version 0.6.0 · Signed & Notarized · 20 Languages · MIT Open Source",
+      dl_zip: "Download ZIP (v0.6.0)", dl_tf: "Join TestFlight Beta", dl_rel: "All Releases",
       dl_req: "Requires macOS 14.0 Sonoma or later · Universal binary (Apple Silicon & Intel) · Zero telemetry",
       ed1_n: "Direct Download", ed1_b: "Recommended", ed1_d: "Apple notarized, Sparkle EdDSA auto-updates, full 7z CLI integration, and default folder viewer support.",
       ed2_n: "Arbor Files (App Store)", ed2_d: "Fully App Sandboxed edition with one-time security-scoped disk access grant.",
@@ -62,7 +62,7 @@
     },
     zh: {
       nav_addr: "地址栏", nav_gallery: "截图", nav_features: "功能", nav_shortcuts: "快捷键", nav_download: "下载", nav_star: "Star", nav_get: "下载 Arbor",
-      hero_badge: "v0.5.0 · 纯 Swift & AppKit · 20 种语言 · 免费开源",
+      hero_badge: "v0.6.0 · 纯 Swift & AppKit · 20 种语言 · 免费开源",
       hero_t1: "熟悉的资源管理器手感，", hero_t2: "为 macOS 原生重生。",
       hero_sub: "点击地址栏直接输入路径或启动 <span class=\"inline-code\">zsh</span>；⌘X 真正剪切移动，回车打开，F2 重命名，双击直接浏览 <span class=\"inline-code\">.7z</span> / <span class=\"inline-code\">.zip</span> —— 仅 2.1 MB 的纯原生 Mac 应用。",
       hero_dl: "下载 macOS 版", hero_tf: "加入 TestFlight", hero_gh: "GitHub 开源",
@@ -91,7 +91,7 @@
       f3_h: "内置 7z / ZIP / TAR 压缩浏览器", f3_p: "支持 <span class=\"code\">.7z</span>、<span class=\"code\">.zip</span>、<span class=\"code\">.tar.gz</span>、<span class=\"code\">.tar.bz2</span>、<span class=\"code\">.tar.xz</span>、<span class=\"code\">.tar</span>，配备 7-Zip 风格“添加到压缩包”高级对话框，并支持双击直接浏览压缩包内部。",
       f4_h: "智能“新建 ▸”与列外空白交互", f4_p: "内置 <span class=\"code\">.txt</span>、<span class=\"code\">.md</span>、<span class=\"code\">.rtf</span>、<span class=\"code\">.sh</span>、<span class=\"code\">.zip</span>，并仅在安装了 Word / Excel / PowerPoint / LibreOffice / WPS 时显示对应模板；最后一列外支持右键目录菜单与拉框多选。",
       f5_h: "Spotlight 筛选与地址栏直输", f5_p: "支持 <span class=\"code\">kind:image</span>、<span class=\"code\">ext:pdf</span>、<span class=\"code\">size:&gt;10MB</span>、<span class=\"code\">modified:week</span>；轻点地址栏或按 <span class=\"code\">F4</span> 即可直接输入路径或启动 <span class=\"code\">cmd</span> / <span class=\"code\">zsh</span>。",
-      f6_h: "多标签属性与 20 种语言", f6_p: "全宽可重命名属性窗口，内置 EXIF、<strong>SHA-256 / MD5</strong> 校验和与 POSIX <span class=\"code\">rwx</span> 权限编辑，并完整适配 20 种界面语言。",
+      f6_h: "废纸篓、访达彩色标签与多标签属性", f6_p: "在侧边栏直接浏览废纸篓（支持放回原处与清倒），为文件添加 macOS 彩色标签并用 <span class=\"code\">tag:</span> 筛选，内置 EXIF、<strong>SHA-256 / MD5</strong> 与 POSIX <span class=\"code\">rwx</span> 权限。",
       sc_eb: "肌肉记忆无缝衔接", sc_h2: "Windows 与 Mac 快捷键双轨并行。", sc_sub: "无需重新适应。在 Mac 键盘上，Alt 即 ⌥。",
       k1_t: "打开文件、文件夹或压缩包", k1_d: "按回车直接打开，不再误触重命名",
       k2_t: "行内重命名与批量重命名", k2_d: "仅选中主文件名，完整保留扩展名",
@@ -101,8 +101,8 @@
       k6_t: "属性与 Quick Look 预览", k6_d: "在 .zip / .7z 压缩包内部同样支持空格预览",
       k7_t: "地址栏直输与 Spotlight 搜索", k7_d: "路径自动补全、cmd/zsh 启动终端与筛选语法",
       k8_t: "8 种视图与平滑缩放", k8_d: "在详细信息与超大图标间自由步进",
-      dl_ver: "版本 0.5.0 · Apple 签名公证 · 20 种语言 · MIT 开源",
-      dl_zip: "下载 ZIP (v0.5.0)", dl_tf: "加入 TestFlight 公测", dl_rel: "全部版本",
+      dl_ver: "版本 0.6.0 · Apple 签名公证 · 20 种语言 · MIT 开源",
+      dl_zip: "下载 ZIP (v0.6.0)", dl_tf: "加入 TestFlight 公测", dl_rel: "全部版本",
       dl_req: "需要 macOS 14.0 Sonoma 或更高版本 · Apple Silicon & Intel 通用 · 零追踪",
       ed1_n: "GitHub 直装版", ed1_b: "推荐", ed1_d: "Apple 公证，Sparkle EdDSA 自动更新，支持完整 7z CLI 与设为默认文件夹查看器。",
       ed2_n: "Arbor Files (App Store)", ed2_d: "完整 App Sandbox 沙盒版，通过安全作用域书签一次授权磁盘访问。",
@@ -119,7 +119,7 @@
     },
     ja: {
       nav_addr: "アドレスバー", nav_gallery: "スクリーンショット", nav_features: "機能", nav_shortcuts: "ショートカット", nav_download: "ダウンロード", nav_star: "Star", nav_get: "入手",
-      hero_badge: "v0.5.0 · 純粋な Swift & AppKit · 20 言語対応 · オープンソース",
+      hero_badge: "v0.6.0 · 純粋な Swift & AppKit · 20 言語対応 · オープンソース",
       hero_t1: "エクスプローラーの操作感を、", hero_t2: "macOS ネイティブで。",
       hero_sub: "アドレスバーをクリックしてパス直接入力や <span class=\"inline-code\">zsh</span> 起動。⌘X で切り取り移動、Enter で開く、F2 でリネーム、<span class=\"inline-code\">.7z</span> / <span class=\"inline-code\">.zip</span> もそのまま閲覧 —— わずか 2.1 MB のネイティブ Mac アプリ。",
       hero_dl: "macOS 版をダウンロード", hero_tf: "TestFlight に参加", hero_gh: "GitHub でスター",
@@ -148,7 +148,7 @@
       f3_h: "内蔵 7z / ZIP / TAR アーカイブ管理", f3_p: "<span class=\"code\">.7z</span> / <span class=\"code\">.zip</span> / <span class=\"code\">.tar.gz</span> / <span class=\"code\">.tar.bz2</span> / <span class=\"code\">.tar.xz</span> / <span class=\"code\">.tar</span> に対応。7-Zip 風「アーカイブに追加」ダイアログとアーカイブ内閲覧を搭載。",
       f4_h: "スマート「新規作成 ▸」＆余白操作", f4_p: "<span class=\"code\">.txt</span> / <span class=\"code\">.md</span> / <span class=\"code\">.rtf</span> / <span class=\"code\">.sh</span> / <span class=\"code\">.zip</span> は常時利用でき、Office / LibreOffice / WPS は導入時のみ表示。最終列の外側は空白領域として機能します。",
       f5_h: "Spotlight フィルター＆直接入力", f5_p: "<span class=\"code\">kind:image</span>、<span class=\"code\">ext:pdf</span>、<span class=\"code\">size:&gt;10MB</span>、<span class=\"code\">modified:week</span> に対応。アドレスバーや <span class=\"code\">F4</span> でパス直接入力や <span class=\"code\">cmd</span> / <span class=\"code\">zsh</span> 起動。",
-      f6_h: "多タブプロパティ＆ 20 言語", f6_p: "全幅リネーム対応プロパティ、EXIF、<strong>SHA-256 / MD5</strong> チェックサム、POSIX <span class=\"code\">rwx</span> 権限編集を搭載し、20 言語に完全対応。",
+      f6_h: "ゴミ箱・Finder タグ＆多タブプロパティ", f6_p: "サイドバーからゴミ箱を閲覧（戻す・空にする対応）、macOS カラータグ付与と <span class=\"code\">tag:</span> 検索、EXIF・<strong>SHA-256 / MD5</strong>・POSIX <span class=\"code\">rwx</span> 編集を搭載。",
       sc_eb: "身についた操作をそのまま", sc_h2: "Explorer キーも Mac キーも両方使える。", sc_sub: "覚え直す必要はありません。Mac キーボードの Alt は ⌥ です。",
       k1_t: "ファイル・フォルダー・アーカイブを開く", k1_d: "Enter で誤ってリネームになりません",
       k2_t: "インライン＆一括リネーム", k2_d: "拡張子を残してファイル名本体だけを選択",
@@ -158,8 +158,8 @@
       k6_t: "プロパティ＆Quick Look", k6_d: ".zip / .7z アーカイブ内のファイルも Space でプレビュー",
       k7_t: "アドレスバー直接入力＆検索", k7_d: "パス補完・cmd/zsh・フィルター検索対応",
       k8_t: "8 種類のレイアウト＆ズーム", k8_d: "詳細表示から特大アイコンまで滑らかに切替",
-      dl_ver: "バージョン 0.5.0 · 署名・Apple 公証済み · 20 言語 · MIT オープンソース",
-      dl_zip: "ZIP をダウンロード (v0.5.0)", dl_tf: "TestFlight ベータに参加", dl_rel: "すべてのリリース",
+      dl_ver: "バージョン 0.6.0 · 署名・Apple 公証済み · 20 言語 · MIT オープンソース",
+      dl_zip: "ZIP をダウンロード (v0.6.0)", dl_tf: "TestFlight ベータに参加", dl_rel: "すべてのリリース",
       dl_req: "macOS 14.0 Sonoma 以降 · Universal (Apple Silicon & Intel) · テレメトリゼロ",
       ed1_n: "ダイレクト版 (GitHub)", ed1_b: "おすすめ", ed1_d: "Apple 公証済み、Sparkle 自動更新、7z CLI 連携、既定のフォルダービューアー設定に対応。",
       ed2_n: "Arbor Files (App Store)", ed2_d: "完全 App Sandbox 対応版。初回に一度だけディスクアクセスを許可します。",
@@ -219,7 +219,7 @@
       items: [
         { id: "projects", name: "Projects", folder: true, icon: "📁", mod: "Today 12:40", type: "File folder", size: "" },
         { id: "photos", name: "Photos", folder: true, icon: "🖼️", mod: "Today 10:15", type: "File folder", size: "" },
-        { id: "release_zip", name: "Arbor-0.5.0.zip", archive: true, icon: "🗜️", mod: "Today 11:02", type: "ZIP Archive", size: "2,620 KB", meta: "14 entries · Browse as folder" },
+        { id: "release_zip", name: "Arbor-0.6.0.zip", archive: true, icon: "🗜️", mod: "Today 11:02", type: "ZIP Archive", size: "2,620 KB", meta: "14 entries · Browse as folder" },
         { id: "roadmap", name: "Roadmap.md", icon: "📝", mod: "Yesterday", type: "Markdown Document", size: "14 KB", meta: "UTF-8 · 182 lines" },
         { id: "spec", name: "Architecture.pdf", icon: "📄", mod: "Nov 26", type: "PDF Document", size: "842 KB", meta: "12 pages · Quick Look ready" },
       ],
@@ -258,9 +258,9 @@
       ],
     },
     release_zip: {
-      title: "Arbor-0.5.0.zip",
-      path: "/Users/alex/Arbor-0.5.0.zip",
-      crumbs: ["This Mac", "Macintosh HD", "Users", "alex", "Arbor-0.5.0.zip"],
+      title: "Arbor-0.6.0.zip",
+      path: "/Users/alex/Arbor-0.6.0.zip",
+      crumbs: ["This Mac", "Macintosh HD", "Users", "alex", "Arbor-0.6.0.zip"],
       parent: "home",
       isArchive: true,
       items: [
@@ -286,7 +286,7 @@
     { value: "/Users/alex/Projects", desc: "Folder · Projects" },
     { value: "/Users/alex/Projects/Arbor", desc: "Folder · Swift source" },
     { value: "/Users/alex/Photos", desc: "Folder · Photos" },
-    { value: "~/Arbor-0.5.0.zip", desc: "Archive · Browse inside" },
+    { value: "~/Arbor-0.6.0.zip", desc: "Archive · Browse inside" },
     { value: "zsh", desc: "Shell · Open Terminal here" },
     { value: "cmd", desc: "Shell · Open Terminal here" },
     { value: "\\\\nas\\media", desc: "Network · Mount SMB share" },
@@ -424,8 +424,8 @@
       "arbor": "arbor_src",
       "/users/alex/photos": "photos",
       "photos": "photos",
-      "/users/alex/arbor-0.5.0.zip": "release_zip",
-      "arbor-0.5.0.zip": "release_zip",
+      "/users/alex/arbor-0.6.0.zip": "release_zip",
+      "arbor-0.6.0.zip": "release_zip",
       "/users/alex/projects/assets.7z": "pkg_tar",
       "assets.7z": "pkg_tar",
     };
@@ -486,7 +486,7 @@
     const tabDefs = [
       { key: "home", icon: "🏠", label: "alex" },
       { key: "projects", icon: "📁", label: "Projects" },
-      { key: "release_zip", icon: "🗜️", label: "Arbor-0.5.0.zip" },
+      { key: "release_zip", icon: "🗜️", label: "Arbor-0.6.0.zip" },
     ];
     elTabs.innerHTML = tabDefs
       .map((t) => `<button class="aw-tab ${simDir === t.key ? "active" : ""}" data-tab="${t.key}" type="button"><span>${t.icon}</span><span>${t.label}</span></button>`)
@@ -515,7 +515,7 @@
       { key: "home", icon: "🏠", label: "Home" },
       { key: "projects", icon: "📁", label: "Projects" },
       { key: "photos", icon: "🖼️", label: "Photos" },
-      { key: "release_zip", icon: "🗜️", label: "Arbor-0.5.0.zip" },
+      { key: "release_zip", icon: "🗜️", label: "Arbor-0.6.0.zip" },
     ];
     elSidebar.innerHTML =
       `<div class="aw-side-sec">Quick access</div>` +
@@ -694,7 +694,7 @@
   });
   document.getElementById("tryZipBtn").addEventListener("click", () => {
     simVisit("release_zip");
-    toast("Opened Arbor-0.5.0.zip directly as a virtual folder");
+    toast("Opened Arbor-0.6.0.zip directly as a virtual folder");
   });
   document.getElementById("tryNewBtn").addEventListener("click", doNewFolder);
 
