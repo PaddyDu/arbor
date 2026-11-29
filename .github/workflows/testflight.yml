@@ -81,10 +81,61 @@ jobs:
           security set-keychain-settings -lut 3600 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
 
-          echo "$APPLE_DISTRIBUTION_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
-          echo "$MAC_INSTALLER_P12" | base64 --decode > "$RUNNER_TEMP/installer.p12"
-          security import "$RUNNER_TEMP/dist.p12" -k "$KEYCHAIN" -P "$APPLE_DISTRIBUTION_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
-          security import "$RUNNER_TEMP/installer.p12" -k "$KEYCHAIN" -P "$MAC_INSTALLER_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+          import_p12() {
+            local label="$1" b64="$2" pw="$3" out="$4"
+            echo "Importing $label..."
+            printf '%s' "$b64" | tr -d '\r\n ' | base64 --decode > "$out"
+            if security import "$out" -k "$KEYCHAIN" -P "$pw" -T /usr/bin/codesign -T /usr/bin/productbuild 2>/dev/null; then
+              return 0
+            fi
+            local trimmed="${pw%$'\r'}"
+            trimmed="${trimmed%$'\n'}"
+            if [ "$trimmed" != "$pw" ] && security import "$out" -k "$KEYCHAIN" -P "$trimmed" -T /usr/bin/codesign -T /usr/bin/productbuild 2>/dev/null; then
+              echo "Imported $label after trimming trailing newline from password."
+              return 0
+            fi
+            # Fallback for OpenSSL 3 PBES2/AES-256 PKCS12 files rejected by macOS security import:
+            # re-wrap with legacy 3DES/SHA1 using Python cryptography if the password decrypts the bag.
+            if P12_IN="$out" P12_OUT="${out}.legacy.p12" P12_PW="$trimmed" python3 - <<'REWRAP'
+          import os, sys
+          from cryptography.hazmat.primitives import hashes
+          from cryptography.hazmat.primitives.serialization import pkcs12, PrivateFormat, BestAvailableEncryption
+          from cryptography.hazmat.primitives.serialization.pkcs12 import PBES
+          raw = open(os.environ["P12_IN"], "rb").read()
+          pw = os.environ["P12_PW"].encode("utf-8")
+          key = cert = cas = None
+          for candidate in (pw, b""):
+              try:
+                  key, cert, cas = pkcs12.load_key_and_certificates(raw, candidate or None)
+                  break
+              except Exception:
+                  pass
+          if key is None or cert is None:
+              print("ERROR: Could not decrypt PKCS12 with provided password (check secret value/password).", file=sys.stderr)
+              sys.exit(1)
+          enc = (
+              PrivateFormat.PKCS12.encryption_builder()
+                  .kdf_rounds(50000)
+                  .key_cert_algorithm(PBES.PBESv1SHA1And3KeyTripleDESCBC)
+                  .hmac_hash(hashes.SHA1())
+                  .build(b"tempimport")
+              if hasattr(PrivateFormat.PKCS12, "encryption_builder")
+              else BestAvailableEncryption(b"tempimport")
+          )
+          data = pkcs12.serialize_key_and_certificates(b"import", key, cert, cas, enc)
+          open(os.environ["P12_OUT"], "wb").write(data)
+          REWRAP
+            then
+              security import "${out}.legacy.p12" -k "$KEYCHAIN" -P "tempimport" -T /usr/bin/codesign -T /usr/bin/productbuild
+              echo "Imported $label via legacy PKCS12 re-wrap."
+              return 0
+            fi
+            echo "::error::Failed to import $label (.p12 size=$(wc -c < "$out" | tr -d ' ') bytes, password length=${#pw})."
+            return 1
+          }
+
+          import_p12 "APPLE_DISTRIBUTION_P12" "$APPLE_DISTRIBUTION_P12" "$APPLE_DISTRIBUTION_P12_PASSWORD" "$RUNNER_TEMP/dist.p12"
+          import_p12 "MAC_INSTALLER_P12" "$MAC_INSTALLER_P12" "$MAC_INSTALLER_P12_PASSWORD" "$RUNNER_TEMP/installer.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
 
