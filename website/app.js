@@ -4,11 +4,11 @@
 
   const I18N = {
     en: {
-      nav_gallery: "Screenshots", nav_features: "Features", nav_shortcuts: "Shortcuts", nav_download: "Download", nav_faq: "FAQ", nav_get: "Get Arbor",
+      nav_gallery: "Screenshots", nav_features: "Features", nav_shortcuts: "Shortcuts", nav_download: "Download", nav_faq: "FAQ", nav_star: "Star", nav_get: "Get Arbor",
       hero_badge: "v0.4.0 · Pure Swift & AppKit · Free & Open Source",
       hero_t1: "File Explorer muscle memory.", hero_t2: "Built natively for macOS.",
       hero_sub: "Cut actually moves. Enter actually opens. F2 renames the base name. Double-click archives to browse inside — all in a 2.5 MB native Mac app with zero Electron.",
-      hero_dl: "Download for macOS", hero_tf: "Join TestFlight",
+      hero_dl: "Download for macOS", hero_tf: "Join TestFlight", hero_gh: "Star on GitHub",
       hero_meta: "Notarized by Apple · macOS 14+ · Apple Silicon & Intel · MIT License",
       sim_prompt: "Try it right here:", sim_cut: "⌘X Cut & Paste", sim_f2: "F2 Rename", sim_zip: "Browse .zip", sim_new: "+ New Folder",
       cmd_new: "+ New", cmd_cut: "Cut", cmd_paste: "Paste", cmd_rename: "Rename", cmd_details: "Details",
@@ -53,11 +53,11 @@
       a4: "Completely. Arbor is MIT-licensed on GitHub with zero accounts, zero subscriptions, and zero analytics.",
     },
     zh: {
-      nav_gallery: "截图", nav_features: "功能", nav_shortcuts: "快捷键", nav_download: "下载", nav_faq: "问答", nav_get: "下载 Arbor",
+      nav_gallery: "截图", nav_features: "功能", nav_shortcuts: "快捷键", nav_download: "下载", nav_faq: "问答", nav_star: "Star", nav_get: "下载 Arbor",
       hero_badge: "v0.4.0 · 纯 Swift & AppKit · 免费开源",
       hero_t1: "熟悉的资源管理器手感，", hero_t2: "为 macOS 原生重生。",
       hero_sub: "⌘X 真正剪切移动，回车直接打开，F2 只选主文件名重命名，双击压缩包直接浏览 —— 仅 2.5 MB 的纯原生 Mac 应用，零 Electron。",
-      hero_dl: "下载 macOS 版", hero_tf: "加入 TestFlight",
+      hero_dl: "下载 macOS 版", hero_tf: "加入 TestFlight", hero_gh: "GitHub 开源",
       hero_meta: "Apple 官方公证 · macOS 14+ · Apple Silicon & Intel 通用 · MIT 开源",
       sim_prompt: "直接在这里试试：", sim_cut: "⌘X 剪切粘贴", sim_f2: "F2 重命名", sim_zip: "浏览 .zip", sim_new: "+ 新建文件夹",
       cmd_new: "+ 新建", cmd_cut: "剪切", cmd_paste: "粘贴", cmd_rename: "重命名", cmd_details: "详细信息",
@@ -102,11 +102,11 @@
       a4: "是的，Arbor 以 MIT 协议开源于 GitHub，无账号、无订阅、无任何数据收集。",
     },
     ja: {
-      nav_gallery: "スクリーンショット", nav_features: "機能", nav_shortcuts: "ショートカット", nav_download: "ダウンロード", nav_faq: "FAQ", nav_get: "入手",
+      nav_gallery: "スクリーンショット", nav_features: "機能", nav_shortcuts: "ショートカット", nav_download: "ダウンロード", nav_faq: "FAQ", nav_star: "Star", nav_get: "入手",
       hero_badge: "v0.4.0 · 純粋な Swift & AppKit · 無料オープンソース",
       hero_t1: "エクスプローラーの操作感を、", hero_t2: "macOS ネイティブで。",
       hero_sub: "⌘X で本当に切り取り移動。Enter で開く。F2 でベース名リネーム。アーカイブをダブルクリックで閲覧 —— Electron ゼロ、わずか 2.5 MB のネイティブ Mac アプリ。",
-      hero_dl: "macOS 版をダウンロード", hero_tf: "TestFlight に参加",
+      hero_dl: "macOS 版をダウンロード", hero_tf: "TestFlight に参加", hero_gh: "GitHub でスター",
       hero_meta: "Apple 公証済み · macOS 14+ · Apple Silicon & Intel 対応 · MIT ライセンス",
       sim_prompt: "ここで試してみる：", sim_cut: "⌘X 切り取り＆貼り付け", sim_f2: "F2 名前変更", sim_zip: ".zip を閲覧", sim_new: "+ 新規フォルダー",
       cmd_new: "+ 新規", cmd_cut: "切り取り", cmd_paste: "貼り付け", cmd_rename: "名前の変更", cmd_details: "詳細",
@@ -610,6 +610,46 @@
   }, { threshold: 0.1 });
   document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
 
+  // Live GitHub Stars counter (cached in sessionStorage for 10 min)
+  function formatStars(n) {
+    if (n >= 10000) return `${(n / 1000).toFixed(0)}k`;
+    if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+    return String(n);
+  }
+  function applyStars(count) {
+    if (typeof count !== "number" || !Number.isFinite(count)) return;
+    const text = formatStars(count);
+    document.querySelectorAll("[data-gh-stars]").forEach((el) => {
+      const num = el.querySelector(".gh-num");
+      if (num) num.textContent = text;
+      el.classList.remove("is-loading");
+    });
+  }
+  async function loadGitHubStars() {
+    const cacheKey = "arbor_gh_stars_v1";
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(cacheKey) || "null");
+      if (cached && Date.now() - cached.ts < 10 * 60 * 1000) {
+        applyStars(cached.count);
+        return;
+      }
+    } catch {}
+    try {
+      const res = await fetch("https://api.github.com/repos/iebb/arbor", {
+        headers: { Accept: "application/vnd.github+json" },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data.stargazers_count === "number") {
+        applyStars(data.stargazers_count);
+        try {
+          sessionStorage.setItem(cacheKey, JSON.stringify({ count: data.stargazers_count, ts: Date.now() }));
+        } catch {}
+      }
+    } catch {}
+  }
+
   renderSim();
   applyLang();
+  loadGitHubStars();
 })();
