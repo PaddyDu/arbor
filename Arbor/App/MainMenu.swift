@@ -62,7 +62,18 @@ enum MainMenu {
         return menu
     }
 
-    private static func fileMenu() -> NSMenu {
+    static func inWindowMenus() -> [(title: String, build: () -> NSMenu)] {
+        [
+            (String(localized: "File"), fileMenu),
+            (String(localized: "Edit"), editMenu),
+            (String(localized: "View"), viewMenu),
+            (String(localized: "Go"), goMenu),
+            (String(localized: "Window"), windowMenu),
+            (String(localized: "Help"), helpMenu),
+        ]
+    }
+
+    static func fileMenu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(item(String(localized: "New Window"), #selector(AppDelegate.newWindow(_:)), "n"))
         menu.addItem(item(String(localized: "New Tab"), #selector(AppDelegate.newTab(_:)), "t"))
@@ -94,7 +105,7 @@ enum MainMenu {
         return menu
     }
 
-    private static func editMenu() -> NSMenu {
+    static func editMenu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(item(String(localized: "Undo"), Selector(("undo:")), "z"))
         menu.addItem(item(String(localized: "Redo"), Selector(("redo:")), "z", [.command, .shift]))
@@ -115,7 +126,7 @@ enum MainMenu {
         return menu
     }
 
-    private static func viewMenu() -> NSMenu {
+    static func viewMenu() -> NSMenu {
         let menu = NSMenu()
         for (index, mode) in ViewMode.allCases.enumerated() {
             menu.addItem(item(mode.title, #selector(B.setViewModeFromMenu(_:)), "\(mode.shortcutNumber)", [.control, .shift], tag: index))
@@ -149,6 +160,7 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Hidden Items"), #selector(B.toggleHiddenItems(_:)), ".", [.command, .shift]))
         menu.addItem(item(String(localized: "Item Check Boxes"), #selector(B.toggleOption(_:)), object: FolderOption.itemCheckBoxes.rawValue))
         menu.addItem(item(String(localized: "Compact View"), #selector(B.toggleOption(_:)), object: FolderOption.compactView.rawValue))
+        menu.addItem(item(String(localized: "Menu Bar"), #selector(B.toggleOption(_:)), object: FolderOption.showMenuBar.rawValue))
         menu.addItem(item(String(localized: "Status Bar"), #selector(B.toggleOption(_:)), "/", [.command], object: FolderOption.showStatusBar.rawValue))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Quick Look"), #selector(B.quickLook(_:)), "y"))
@@ -157,7 +169,7 @@ enum MainMenu {
         return menu
     }
 
-    private static func goMenu() -> NSMenu {
+    static func goMenu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(item(String(localized: "Back"), #selector(B.goBackAction(_:)), "["))
         menu.addItem(item(String(localized: "Forward"), #selector(B.goForwardAction(_:)), "]"))
@@ -194,7 +206,7 @@ enum MainMenu {
         return menu
     }
 
-    private static func windowMenu() -> NSMenu {
+    static func windowMenu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(item(String(localized: "Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m"))
         menu.addItem(item(String(localized: "Zoom"), #selector(NSWindow.performZoom(_:))))
@@ -203,7 +215,7 @@ enum MainMenu {
         return menu
     }
 
-    private static func helpMenu() -> NSMenu {
+    static func helpMenu() -> NSMenu {
         let menu = NSMenu()
         menu.addItem(item(String(localized: "Arbor Keyboard Shortcuts"), #selector(AppDelegate.showHelp(_:)), "?"))
         return menu

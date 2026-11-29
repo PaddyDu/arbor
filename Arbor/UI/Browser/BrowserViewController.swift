@@ -27,6 +27,7 @@ final class BrowserViewController: NSViewController {
     enum SidePaneMode { case none, preview, details }
 
     // MARK: Views
+    let menuBar = InWindowMenuBarView()
     let addressBar = AddressBarView()
     let commandBar = CommandBarView()
     let statusBar = StatusBarView()
@@ -56,6 +57,8 @@ final class BrowserViewController: NSViewController {
     }()
     private(set) var presenter: ItemPresenter?
     private let watcher = DirectoryWatcher()
+    private let menuBarSeparator = NSBox()
+    private var menuBarHeight: NSLayoutConstraint!
     private let statusSeparator = NSBox()
     private var statusBarHeight: NSLayoutConstraint!
     private var observers: [NSObjectProtocol] = []
@@ -120,15 +123,26 @@ final class BrowserViewController: NSViewController {
 
         let separator = NSBox()
         separator.boxType = .separator
+        menuBarSeparator.boxType = .separator
         let topSeparator = statusSeparator
         topSeparator.boxType = .separator
         let splitView = splitController.view
-        for subview in [addressBar, commandBar, separator, splitView, topSeparator, statusBar] {
+        for subview in [menuBar, menuBarSeparator, addressBar, commandBar, separator, splitView, topSeparator, statusBar] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(subview)
         }
+        menuBarHeight = menuBar.heightAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
-            addressBar.topAnchor.constraint(equalTo: root.topAnchor),
+            menuBar.topAnchor.constraint(equalTo: root.topAnchor),
+            menuBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            menuBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            menuBarHeight,
+
+            menuBarSeparator.topAnchor.constraint(equalTo: menuBar.bottomAnchor),
+            menuBarSeparator.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            menuBarSeparator.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+
+            addressBar.topAnchor.constraint(equalTo: menuBarSeparator.bottomAnchor),
             addressBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             addressBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             addressBar.heightAnchor.constraint(equalToConstant: 42),
@@ -166,6 +180,7 @@ final class BrowserViewController: NSViewController {
         commandBar.delegate = self
         navigationPane.delegate = self
         statusBar.onViewModeSelected = { [weak self] mode in self?.setViewMode(mode) }
+        applyMenuBarVisibility()
         applyStatusBarVisibility()
         watcher.onChange = { [weak self] in self?.reload() }
 
@@ -350,6 +365,14 @@ final class BrowserViewController: NSViewController {
         if Preferences.shared[.fullPathInTitleBar], case .folder(let url) = location { title = url.pathKey }
         view.window?.title = title
         view.window?.tab.title = location.title
+    }
+
+    /// "Always show menus": optional in-window menu bar directly under the title bar (off by default).
+    private func applyMenuBarVisibility() {
+        let visible = Preferences.shared[.showMenuBar]
+        menuBar.isHidden = !visible
+        menuBarSeparator.isHidden = !visible
+        menuBarHeight.constant = visible ? 28 : 0
     }
 
     /// "Show status bar".
@@ -643,6 +666,7 @@ final class BrowserViewController: NSViewController {
 
     private func preferencesChanged() {
         IconCache.invalidate()
+        applyMenuBarVisibility()
         applyStatusBarVisibility()
         updateChrome()
         let count = location.isThisMac ? thisMacController.itemCount : items.count

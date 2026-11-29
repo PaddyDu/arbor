@@ -1,5 +1,42 @@
 import AppKit
 
+/// Optional Windows Explorer–style menu bar displayed directly under the window title bar (off by default).
+final class InWindowMenuBarView: NSView {
+    private let stack = NSStackView()
+    private var entries: [(title: String, build: () -> NSMenu)] = []
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        entries = MainMenu.inWindowMenus()
+        stack.orientation = .horizontal
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        for (index, entry) in entries.enumerated() {
+            let button = HoverButton(symbol: "", title: entry.title, toolTip: entry.title, target: self, action: #selector(menuButtonClicked(_:)))
+            button.image = nil
+            button.imagePosition = .noImage
+            button.font = .systemFont(ofSize: 12.5)
+            button.tag = index
+            stack.addArrangedSubview(button)
+        }
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func menuButtonClicked(_ sender: HoverButton) {
+        guard entries.indices.contains(sender.tag) else { return }
+        let menu = entries[sender.tag].build()
+        menu.autoenablesItems = true
+        sender.popUp(menu)
+    }
+}
+
 /// The things the command bar needs to know to enable its buttons.
 struct CommandState {
     var canCreate = false

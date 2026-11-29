@@ -7,6 +7,7 @@ struct NewItemTemplate: Hashable {
         case emptyText
         case rtf
         case markdown
+        case shellScript
         case emptyZip
         case officeDocx
         case officeXlsx
@@ -137,47 +138,37 @@ enum NewItemTemplates {
             ))
         }
 
-        // Markdown — shown only when a dedicated Markdown editor is installed.
-        let markdownApps = [
-            "abnerworks.Typora",
-            "md.obsidian",
-            "pro.writer.mac",
-            "net.ia.iawriter",
-            "app.cyan.markedit",
-            "com.uranusjr.macdown",
-            "com.ulyssesapp.mac",
-        ]
-        if let mdApp = markdownApps.first(where: isAppInstalled) {
-            result.append(NewItemTemplate(
-                id: "md",
-                title: String(localized: "Markdown Document"),
-                defaultBaseName: String(localized: "New Markdown Document"),
-                fileExtension: "md",
-                source: .markdown,
-                appBundleID: mdApp
-            ))
-        }
-
-        // Rich Text Document — shown only when a dedicated rich-text processor is installed (not bare macOS).
-        let rtfApps = ["com.nisus.NisusWriter", "com.redlex.mellel"]
-        if let rtfApp = rtfApps.first(where: isAppInstalled) {
-            result.append(NewItemTemplate(
-                id: "rtf",
-                title: String(localized: "Rich Text Document"),
-                defaultBaseName: String(localized: "New Rich Text Document"),
-                fileExtension: "rtf",
-                source: .rtf,
-                appBundleID: rtfApp
-            ))
-        }
-
-        // Built-in Windows Explorer baseline: Text Document (.txt) and Compressed (zipped) Folder (.zip).
+        // Built-in plain-text, script, Markdown, RTF, and ZIP formats are always available.
         result.append(NewItemTemplate(
             id: "txt",
             title: String(localized: "Text Document"),
             defaultBaseName: String(localized: "New Text Document"),
             fileExtension: "txt",
             source: .emptyText,
+            appBundleID: nil
+        ))
+        result.append(NewItemTemplate(
+            id: "md",
+            title: String(localized: "Markdown Document"),
+            defaultBaseName: String(localized: "New Markdown Document"),
+            fileExtension: "md",
+            source: .markdown,
+            appBundleID: nil
+        ))
+        result.append(NewItemTemplate(
+            id: "rtf",
+            title: String(localized: "Rich Text Document"),
+            defaultBaseName: String(localized: "New Rich Text Document"),
+            fileExtension: "rtf",
+            source: .rtf,
+            appBundleID: nil
+        ))
+        result.append(NewItemTemplate(
+            id: "sh",
+            title: String(localized: "Shell Script (.sh)"),
+            defaultBaseName: String(localized: "New Script"),
+            fileExtension: "sh",
+            source: .shellScript,
             appBundleID: nil
         ))
         result.append(NewItemTemplate(
@@ -244,6 +235,9 @@ enum NewItemTemplates {
             try Data(rtf.utf8).write(to: destination)
         case .markdown:
             try Data("# \(template.defaultBaseName)\n\n".utf8).write(to: destination)
+        case .shellScript:
+            try Data("#!/bin/zsh\n\n".utf8).write(to: destination)
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: destination.path)
         case .emptyZip:
             // Valid empty ZIP archive (End of Central Directory record: PK\x05\x06 + 18 zero bytes).
             let emptyZip = Data([0x50, 0x4B, 0x05, 0x06] + Array(repeating: UInt8(0), count: 18))

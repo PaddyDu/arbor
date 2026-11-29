@@ -477,6 +477,7 @@ final class ArchiveAndTemplateTests: XCTestCase {
             NewItemTemplate(id: "txt", title: "Text", defaultBaseName: "Note", fileExtension: "txt", source: .emptyText, appBundleID: nil),
             NewItemTemplate(id: "rtf", title: "RTF", defaultBaseName: "Rich", fileExtension: "rtf", source: .rtf, appBundleID: nil),
             NewItemTemplate(id: "md", title: "MD", defaultBaseName: "Doc", fileExtension: "md", source: .markdown, appBundleID: nil),
+            NewItemTemplate(id: "sh", title: "SH", defaultBaseName: "Run", fileExtension: "sh", source: .shellScript, appBundleID: nil),
             NewItemTemplate(id: "zip", title: "ZIP", defaultBaseName: "Empty", fileExtension: "zip", source: .emptyZip, appBundleID: nil),
             NewItemTemplate(id: "docx", title: "DOCX", defaultBaseName: "Word", fileExtension: "docx", source: .officeDocx, appBundleID: nil),
             NewItemTemplate(id: "xlsx", title: "XLSX", defaultBaseName: "Excel", fileExtension: "xlsx", source: .officeXlsx, appBundleID: nil),
@@ -501,17 +502,17 @@ final class ArchiveAndTemplateTests: XCTestCase {
         let bare = NewItemTemplates.availableTemplates(isAppInstalled: { _ in false })
             .filter { if case .userFile = $0.source { return false }; return true }
             .map(\.id)
-        XCTAssertEqual(bare, ["txt", "zip"])
+        XCTAssertEqual(bare, ["txt", "md", "rtf", "sh", "zip"])
 
         let wordOnly = NewItemTemplates.availableTemplates(isAppInstalled: { $0 == "com.microsoft.Word" })
             .filter { if case .userFile = $0.source { return false }; return true }
             .map(\.id)
-        XCTAssertEqual(wordOnly, ["docx", "txt", "zip"])
+        XCTAssertEqual(wordOnly, ["docx", "txt", "md", "rtf", "sh", "zip"])
 
-        let libreAndMd = NewItemTemplates.availableTemplates(isAppInstalled: { $0 == "org.libreoffice.script" || $0 == "md.obsidian" })
+        let libre = NewItemTemplates.availableTemplates(isAppInstalled: { $0 == "org.libreoffice.script" })
             .filter { if case .userFile = $0.source { return false }; return true }
             .map(\.id)
-        XCTAssertEqual(libreAndMd, ["odt", "ods", "odp", "md", "txt", "zip"])
+        XCTAssertEqual(libre, ["odt", "ods", "odp", "txt", "md", "rtf", "sh", "zip"])
     }
 
     func testDetailsHitRowOutsideLastColumnIsEmptySpace() {

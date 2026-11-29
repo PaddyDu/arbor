@@ -94,6 +94,7 @@ enum FolderOption: String, CaseIterable {
     case showFrequentFolders = "ShowFrequentFolders"
     // View › Files and Folders
     case alwaysShowIcons = "AlwaysShowIcons"
+    case showMenuBar = "ShowInWindowMenuBar"
     case fileIconOnThumbnails = "FileIconOnThumbnails"
     case folderTipSize = "FolderTipSize"
     case fullPathInTitleBar = "FullPathInTitleBar"
@@ -137,7 +138,7 @@ enum FolderOption: String, CaseIterable {
 
     static let generalTab: [FolderOption] = [.enableTabs, .openFoldersInNewWindow, .singleClickToOpen, .underlineOnlyOnHover, .showRecentFiles, .showFrequentFolders]
     static let viewTab: [FolderOption] = [
-        .alwaysShowIcons, .fileIconOnThumbnails, .folderTipSize, .fullPathInTitleBar, .showHidden, .hideEmptyDrives,
+        .alwaysShowIcons, .showMenuBar, .fileIconOnThumbnails, .folderTipSize, .fullPathInTitleBar, .showHidden, .hideEmptyDrives,
         .showExtensions, .hideProtectedSystemFiles, .restoreWindowsAtLaunch, .popUpDescriptions, .previewHandlers,
         .showStatusBar, .itemCheckBoxes, .backspaceGoesBack, .typeIntoSearchBox, .expandToOpenFolder, .showThisMac,
     ]

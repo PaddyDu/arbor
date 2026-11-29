@@ -313,6 +313,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let list = AdvancedSettingsList()
         list.add(header: String(localized: "Files and Folders"), symbol: "folder.fill", level: 0)
         list.add(check(String(localized: "Always show icons, never thumbnails"), .alwaysShowIcons), level: 1)
+        list.add(check(String(localized: "Always show menus"), .showMenuBar), level: 1)
         list.add(check(String(localized: "Display file icon on thumbnails"), .fileIconOnThumbnails), level: 1)
         list.add(check(String(localized: "Display file size information in folder tips"), .folderTipSize), level: 1)
         list.add(check(String(localized: "Display the full path in the title bar"), .fullPathInTitleBar), level: 1)

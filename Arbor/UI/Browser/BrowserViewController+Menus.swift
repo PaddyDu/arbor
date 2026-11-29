@@ -263,6 +263,9 @@ extension BrowserViewController {
         let compact = menuItem(String(localized: "Compact view"), #selector(toggleOption(_:)))
         compact.representedObject = FolderOption.compactView.rawValue
         showMenu.addItem(compact)
+        let inWindowMenuBar = menuItem(String(localized: "Menu Bar"), #selector(toggleOption(_:)))
+        inWindowMenuBar.representedObject = FolderOption.showMenuBar.rawValue
+        showMenu.addItem(inWindowMenuBar)
         showMenu.addItem(menuItem(String(localized: "Navigation pane"), #selector(toggleNavigationPane(_:))))
         showMenu.addItem(menuItem(String(localized: "Preview pane"), #selector(togglePreviewPane(_:)), key: "p", modifiers: [.option]))
         showMenu.addItem(menuItem(String(localized: "Details pane"), #selector(toggleDetailsPane(_:)), key: "p", modifiers: [.option, .shift]))
