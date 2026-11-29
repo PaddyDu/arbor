@@ -55,7 +55,9 @@ jobs:
         if: env.HAS_ASC_SECRETS == 'true'
         run: |
           brew install xcodegen
-          python3 -m pip install --user --quiet PyJWT cryptography
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet PyJWT cryptography
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
 
       - name: Generate Xcode project
         if: env.HAS_ASC_SECRETS == 'true'
