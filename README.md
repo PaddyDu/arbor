@@ -11,7 +11,15 @@
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 [![Website](https://img.shields.io/badge/website-arbor.ieb.app-ec4899)](https://arbor.ieb.app)
 
-Real Cut & Paste (`⌘X` / `⌘V`) · `Enter` to open · `F2` to rename · Direct-input address bar · Built-in 7z/ZIP/TAR manager · Dual-Pane mode · 20 languages · Native AppKit speed
+Real Cut & Paste (`⌘X` / `⌘V`) · `Enter` to open · `F2` to rename · Direct-input address bar · Built-in 7z/ZIP/TAR manager · Dual-Pane mode · Trash & Finder Tags · 20 languages · Native AppKit speed
+
+<br/>
+
+**[Download Latest Release](https://github.com/iebb/arbor/releases/latest)** · **[Website](https://arbor.ieb.app)** · **[TestFlight Beta](https://testflight.apple.com/join/hhZMEqaN)**
+
+```bash
+brew install --cask iebb/tap/arbor
+```
 
 <br/>
 
@@ -68,26 +76,28 @@ Switching from Windows to macOS often means relearning decades of file-managemen
 ## Features
 
 ### Window & Navigation
-- **Native macOS tabs** — `⌘T`, tab bar `+`, *Open in new tab*, or **middle-click** any folder in the file view or navigation pane.
-- **Breadcrumb address bar** — Back, Forward, Up, and Refresh buttons; clickable path segments with subfolder dropdowns; automatic `«` overflow menu; right-click Back/Forward for history. Click empty space (or press `⌘L` / `⌥D` / `F4`) to type paths with inline folder autocomplete (`~`, relative paths, quoted paths, `This Mac`, `\\server\share`, `smb://…`).
-- **Spotlight-backed search** — Searches the current folder and subfolders as you type using Spotlight (`MDQuery`) for instant results, with automatic filesystem fallback for unindexed volumes, hidden items, and ZIP archives. Supports wildcards (`*.pdf`, `IMG_????.jpg`) and optional content search.
-- **Navigation pane** — Home, iCloud Drive, pinned Quick access folders, frequent folders, and This Mac › drives › folders. Auto-expands to the open folder and accepts drag-and-drop onto any folder.
+- **Native macOS tabs & Dual-Pane mode** — `⌘T`, tab bar `+`, `⇧⌘T` Reopen Closed Tab, `⇧⌘D` Duplicate Tab, Close Other Tabs, or **middle-click** any folder; toggle tabs off in Settings if you prefer single-folder windows. Split any window side-by-side with `⌥⌘2` (`F6` switches focus), or enable the optional classic **in-window menu bar** below the title bar.
+- **Direct-input breadcrumb address bar** — Back, Forward, Up, and Refresh buttons; clickable path segments with subfolder dropdowns; automatic `«` overflow menu; right-click Back/Forward for history. Click empty space (or press `⌘L` / `⌥D` / `F4`) to type paths with inline folder autocomplete (`~`, relative paths, quoted paths, `This Mac`, `Trash`, `\\server\share`, `smb://…`) or run `cmd` / `zsh` to open Terminal in the current folder.
+- **Spotlight-backed search & filters** — Searches the current folder and subfolders as you type using Spotlight (`MDQuery`) with automatic filesystem fallback for unindexed volumes, hidden items, and ZIP archives. Supports wildcards (`*.pdf`, `IMG_????.jpg`) and filter syntax (`kind:image`, `ext:pdf`, `tag:Red`, `size:>10MB`, `modified:week`).
+- **Navigation pane & Trash** — Home, iCloud Drive, pinned Quick access folders, frequent folders, This Mac › drives › folders, and **Trash** (browse deleted items, **Put Back** to original folder, drag-and-drop to trash, and **Empty Trash…**).
 - **Command bar & status bar** — `New ▾` · Cut · Copy · Paste · Rename · Share · Delete · `Sort ▾` · `View ▾` · `⋯` · Preview · Details, plus live item count, selection count/size, and quick Details / Large Icons toggles.
 
 ### Views & Panes
-- **All 8 Explorer layouts** (`⌃⇧1`…`8`) — Extra large, Large, Medium, and Small icons, List, **Details**, Tiles, and **Content**. Every folder remembers its own layout, sort order, and grouping.
-- **Details view** — Name, Date modified, Type, Size (in KB, like Explorer), Date created, and Folder (in search results). Natural sorting (`file2` before `file10`), folders grouped first, column show/hide, drag-to-reorder, and *Size All Columns to Fit*.
+- **All 8 Explorer layouts** (`⌃⇧1`…`8`, smooth zoom with `⌘+` / `⌘−`) — Extra large, Large, Medium, and Small icons, List, **Details**, Tiles, and **Content**. Every folder remembers its own layout, sort order, and grouping.
+- **Details view & empty-space UX** — Name (with native **Finder Tag color dots**), Date modified, Type, Size (in KB, like Explorer), Tags, Date created, and Folder (in search results). Natural sorting (`file2` before `file10`), folders grouped first, column show/hide, drag-to-reorder, and *Size All Columns to Fit*. Clicking, right-clicking, or marquee-dragging past the last column acts as empty folder space, just like Windows Explorer.
 - **Collapsible groups** — Group by Name, Date modified (*Today*, *Yesterday*, *Last week*…), Type, or Size (*Tiny*, *Small*, *Medium*…). Click any group header to collapse/expand, or right-click to collapse/expand all.
-- **Preview pane (`⌥P`) & Details pane (`⌥⇧P`)** — Quick Look preview pane, or Windows 11–style Details pane showing large thumbnails, file type, exact byte size, live folder size & item count, image/video dimensions, audio/video duration, PDF page count, dates, and location.
-- **This Mac** — Quick overview of user folders, mounted drives with rounded capacity bars, and mapped network locations.
+- **Preview pane (`⌥P`) & Details pane (`⌥⇧P`)** — Quick Look preview pane, or Windows 11–style Details pane showing large thumbnails, file type, exact byte size, live folder size & item count, Finder tags, image/video dimensions, audio/video duration, PDF page count, dates, and location.
+- **This Mac** — Quick overview of user folders, mounted drives with rounded capacity bars, mapped network locations, and Favorites.
 
-### File Operations
-- **True Cut, Copy & Paste** — Works with Finder through the system clipboard; cut items are dimmed until pasted (press `Esc` to cancel). Pasting into the same folder creates `name - Copy.ext`, `name - Copy (2).ext`.
+### File Operations & Archives
+- **True Cut, Copy & Paste** — Works with Finder through the system clipboard; cut items are dimmed until pasted (press `Esc` to cancel). Supports **Paste alias** and `name - Copy.ext` naming when pasting in place.
 - **Smart conflict handling & folder merge** — Replace, Skip, or Keep Both with *Do this for all*. Existing folders can be merged (asks once at the top level; nested folders merge silently and only prompt on clashing files).
-- **Drag and drop** — Same volume moves, different volume copies; hold `⌥` to copy or `⌘` to move. Works within Arbor, across tabs, and with Finder.
+- **Drag and drop** — Same volume moves, different volume copies; hold `⌥` to copy or `⌘` to move. Works within Arbor, across tabs/panes, onto Trash in the sidebar, and with Finder.
 - **Inline & batch rename** — `F2` or slow second click selects only the base name. Select multiple items and rename one to generate `Holiday (1).jpg`, `Holiday (2).jpg`… Warns before changing a visible extension.
-- **Safe delete & full Undo/Redo** — `Delete` / `⌘⌫` moves to Trash; `⇧Delete` / `⌥⌘⌫` deletes permanently after confirmation. App-wide `⌘Z` / `⇧⌘Z` undoes and redoes copy, move, rename, delete, new folder/file, and compress operations.
-- **Built-in utilities** — Compress to ZIP, Extract All, Copy as path (`⌥⌘C`), Open with ▸, Share ▸, Open in Terminal, Show in Finder, Pin to Quick access, Eject, and **Properties** (`⌥Return` / `⌘I`) with live size on disk, contents count, dates, Read-only, and Hidden attributes.
+- **Smart `New ▸` menu** — Always-available Text, Markdown, Rich Text, Shell Script, and ZIP Archive templates, plus auto-detected Word, Excel, PowerPoint, LibreOffice, and WPS templates shown only when installed, and custom user templates in `~/Library/Application Support/Arbor/Templates/`.
+- **Built-in 7z, ZIP & TAR archive manager** — Double-click `.zip`, `.7z`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, or `.tar` archives to browse inside as folders with Spacebar Quick Look and single-entry extraction. Compress with quick formats or a 7-Zip–style **Add to Archive…** dialog (compression level, LZMA2/PPMd, solid archives, split volumes, metadata exclusion, and AES-256 encryption).
+- **Finder Tags & Multi-Tab Properties** — Assign macOS color tags (`Red`…`Gray` or custom tags) from the right-click **Tags ▸** menu, view color dots across all layouts, and filter with `tag:` in search. **Properties** (`⌥Return` / `⌘I`) features a full-width editable filename field, **General**, **Details** (EXIF + on-demand SHA-256/MD5 checksums), and live POSIX **Permissions**.
+- **Safe delete, Trash & full Undo/Redo** — `Delete` / `⌘⌫` moves to Trash; `⇧Delete` / `⌥⌘⌫` deletes permanently after confirmation; `⇧⌘⌫` empties Trash. App-wide `⌘Z` / `⇧⌘Z` undoes and redoes copy, move, rename, delete, new folder/file, and compress operations.
 
 ### Network, Hotkey & Folder Options
 - **Network shares** — Connect to Server (`⌘K`) and Map network drive for SMB, AFP, NFS, WebDAV, and FTP (`\\server\share` or `smb://server/share`), with optional reconnect at launch.
@@ -113,6 +123,7 @@ Explorer shortcuts work alongside standard Mac shortcuts (on a Mac keyboard, Alt
 | Undo / Redo | | `⌘Z` / `⇧⌘Z` |
 | Delete to Trash | `Delete (⌦)` | `⌘⌫` |
 | Delete permanently | `⇧Delete` | `⌥⌘⌫` |
+| Empty Trash | | `⇧⌘⌫` |
 | New folder / New text file | `⌃⇧N` | `⇧⌘N` / `⌥⌘N` |
 | Edit address bar | `⌥D`, `F4` | `⌘L`, `⇧⌘G` |
 | Search | `F3` | `⌘F` |
@@ -120,11 +131,12 @@ Explorer shortcuts work alongside standard Mac shortcuts (on a Mac keyboard, Alt
 | Properties | `⌥Enter` | `⌘I` |
 | Preview pane | `⌥P` | `⌥⌘P` |
 | Details pane | `⌥⇧P` | `⇧⌥⌘P` |
+| Dual-Pane / switch pane focus | `F6` | `⌥⌘2` |
 | Quick Look | | `Space`, `⌘Y` |
-| Switch layout (1…8) | `⌃⇧1`…`8` | `⌃⇧1`…`8` |
+| Switch layout (1…8) / zoom | `⌃⇧1`…`8` | `⌘+` / `⌘−` |
 | Connect to Server | | `⌘K` |
 | First / Last item | `Home` / `End` | |
-| New window / tab / close tab | | `⌘N` / `⌘T` / `⌘W` |
+| New / reopen / duplicate / close tab | | `⌘T` / `⇧⌘T` / `⇧⌘D` / `⌘W` |
 | This Mac / Home / Hidden items | | `⇧⌘C` / `⇧⌘H` / `⇧⌘.` |
 
 ---
@@ -148,7 +160,7 @@ Arbor builds two editions from the same codebase:
 
 ```bash
 make run      # generate Arbor.xcodeproj, build Debug, and launch Arbor
-make test     # run all 46 unit tests
+make test     # run all 47 unit tests
 make app      # build Release Arbor.app into build/
 ```
 

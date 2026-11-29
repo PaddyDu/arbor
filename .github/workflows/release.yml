@@ -24,9 +24,10 @@ jobs:
       HAS_DEVELOPER_ID: ${{ secrets.DEVELOPER_ID_P12 != '' }}
       HAS_SPARKLE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ env.TAG }}
+          fetch-depth: 0
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -136,5 +137,36 @@ jobs:
           fi
           ASSETS=("build/Arbor-$VERSION.zip" "build/Arbor-$VERSION.zip.sha256")
           [ -f build/appcast.xml ] && ASSETS+=("build/appcast.xml")
+
+          PREV_TAG=$(git tag --sort=-v:refname | grep -Fxv "$TAG" | head -n 1 || true)
+          if [ -n "$PREV_TAG" ]; then
+            echo "" >> notes.md
+            echo "### Changes since $PREV_TAG" >> notes.md
+            git log --no-merges --pretty=format:"- %s" "$PREV_TAG..$TAG" >> notes.md
+            echo "" >> notes.md
+          fi
+          echo "" >> notes.md
+          echo "### Install" >> notes.md
+          echo "- **Homebrew:** \`brew install --cask iebb/tap/arbor\`" >> notes.md
+          echo "- **Website:** https://arbor.ieb.app" >> notes.md
+
           gh release create "$TAG" "${ASSETS[@]}" \
-            --title "Arbor $VERSION" --notes-file notes.md --generate-notes --verify-tag
+            --title "Arbor $VERSION" --notes-file notes.md --verify-tag
+
+      - name: Notify Homebrew tap (iebb/homebrew-tap)
+        if: env.HAS_DEVELOPER_ID == 'true'
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          VERSION="${TAG#v}"
+          SHA256=$(awk '{print $1}' "build/Arbor-$VERSION.zip.sha256")
+          if [ -n "$TAP_TOKEN" ]; then
+            curl -fsSL -X POST \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $TAP_TOKEN" \
+              "https://api.github.com/repos/iebb/homebrew-tap/dispatches" \
+              -d "{\"event_type\":\"arbor-release\",\"client_payload\":{\"version\":\"$VERSION\",\"sha256\":\"$SHA256\"}}"
+            echo "Dispatched arbor-release ($VERSION) to iebb/homebrew-tap."
+          else
+            echo "HOMEBREW_TAP_TOKEN not set; iebb/homebrew-tap's scheduled sync will pick up v$VERSION automatically."
+          fi

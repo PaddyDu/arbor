@@ -33,7 +33,7 @@ jobs:
           echo "Skipping TestFlight upload: set APPLE_DISTRIBUTION_P12, APPLE_DISTRIBUTION_P12_PASSWORD, MAC_INSTALLER_P12, MAC_INSTALLER_P12_PASSWORD, and ASC_KEY/ASC_KEY_ID/ASC_ISSUER (or NOTARY_KEY/NOTARY_KEY_ID/NOTARY_ISSUER)."
           exit 0
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: env.HAS_ASC_SECRETS == 'true'
 
       - name: Determine version

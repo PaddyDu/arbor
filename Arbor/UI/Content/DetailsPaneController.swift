@@ -108,7 +108,7 @@ final class DetailsPaneController: NSViewController {
 
     func show(_ items: [FileItem], location: Location, totalCount: Int) {
         guard isViewLoaded else { return }
-        let key = items.map(\.url.pathKey).joined(separator: "\n") + "|\(location.title)|\(totalCount)"
+        let key = items.map { "\($0.url.pathKey)#\($0.tags.map(\.xattrEntry).joined(separator: ","))" }.joined(separator: "\n") + "|\(location.title)|\(totalCount)"
         guard key != shownKey else { return }
         shownKey = key
 
@@ -175,6 +175,9 @@ final class DetailsPaneController: NSViewController {
         }
         if let created = item.created {
             addRow(String(localized: "Date created"), value: Format.longDate(created))
+        }
+        if !item.tags.isEmpty {
+            addRow(String(localized: "Tags"), value: item.tags.map(\.displayName).joined(separator: ", "))
         }
         let locationPath: String
         #if DEBUG

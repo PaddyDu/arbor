@@ -8,6 +8,7 @@ extension Notification.Name {
     static let arborClipboardChanged = Notification.Name("ArborClipboardChanged")
     static let arborVolumesChanged = Notification.Name("ArborVolumesChanged")
     static let arborRecentsChanged = Notification.Name("ArborRecentsChanged")
+    static let arborTrashChanged = Notification.Name("ArborTrashChanged")
 }
 
 enum StartLocation: String, CaseIterable {

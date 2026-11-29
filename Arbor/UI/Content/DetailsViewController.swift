@@ -50,7 +50,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
     private var nameColumnIndex: Int? { tableView.tableColumns.firstIndex { $0.identifier == Column.name.identifier } }
 
     enum Column: String, CaseIterable {
-        case name, folder, dateModified, type, size, dateCreated
+        case name, folder, dateModified, type, size, tags, dateCreated
 
         var title: String {
             switch self {
@@ -59,6 +59,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
             case .dateModified: return String(localized: "Date modified")
             case .type: return String(localized: "Type")
             case .size: return String(localized: "Size")
+            case .tags: return String(localized: "Tags")
             case .dateCreated: return String(localized: "Date created")
             }
         }
@@ -70,6 +71,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
             case .dateModified, .dateCreated: return 145
             case .type: return 140
             case .size: return 85
+            case .tags: return 120
             }
         }
 
@@ -104,7 +106,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
             tableView.addTableColumn(tableColumn)
         }
 
-        let hidden = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenColumnsKey) ?? [Column.dateCreated.rawValue])
+        let hidden = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenColumnsKey) ?? [Column.dateCreated.rawValue, Column.tags.rawValue])
         for column in tableView.tableColumns {
             column.isHidden = hidden.contains(column.identifier.rawValue) || column.identifier == Column.folder.identifier
         }
@@ -445,6 +447,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         case .dateCreated: return Format.date(item.created)
         case .type: return item.kind
         case .size: return Format.kilobytes(item.size)
+        case .tags: return item.tags.map(\.displayName).joined(separator: ", ")
         }
     }
 
@@ -483,6 +486,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
                     self.tableView.selectRowIndexes([row], byExtendingSelection: true)
                 }
             }
+            cell.setTags(item.tags)
             decorate(cell, row: row)
             return cell
         }
@@ -820,6 +824,8 @@ final class ExplorerTableView: NSTableView {
 final class NameCellView: NSTableCellView {
     let toolTipSource = LazyToolTip()
     let checkBox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
+    private let tagDotsView = NSImageView()
+    private var tagDotsWidth: NSLayoutConstraint!
     var representedURL: URL?
     var onToggle: (() -> Void)?
     private var iconAtLeading: NSLayoutConstraint!
@@ -841,12 +847,18 @@ final class NameCellView: NSTableCellView {
         field.lineBreakMode = .byTruncatingTail
         field.translatesAutoresizingMaskIntoConstraints = false
         field.cell?.isScrollable = true
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tagDotsView.imageScaling = .scaleNone
+        tagDotsView.translatesAutoresizingMaskIntoConstraints = false
+        tagDotsView.isHidden = true
         addSubview(icon)
         addSubview(field)
+        addSubview(tagDotsView)
         imageView = icon
         textField = field
         iconAtLeading = icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2)
         iconAfterCheckBox = icon.leadingAnchor.constraint(equalTo: checkBox.trailingAnchor, constant: 4)
+        tagDotsWidth = tagDotsView.widthAnchor.constraint(equalToConstant: 0)
         NSLayoutConstraint.activate([
             iconAtLeading,
             checkBox.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
@@ -856,12 +868,28 @@ final class NameCellView: NSTableCellView {
             icon.widthAnchor.constraint(equalToConstant: 18),
             icon.heightAnchor.constraint(equalToConstant: 18),
             field.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
-            field.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            field.trailingAnchor.constraint(lessThanOrEqualTo: tagDotsView.leadingAnchor, constant: -4),
             field.centerYAnchor.constraint(equalTo: centerYAnchor),
+            tagDotsView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            tagDotsView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            tagDotsWidth,
+            tagDotsView.heightAnchor.constraint(equalToConstant: 12),
         ])
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func setTags(_ tags: [FinderTag]) {
+        if let dots = FinderTags.dotsImage(for: tags, diameter: 8) {
+            tagDotsView.image = dots
+            tagDotsView.isHidden = false
+            tagDotsWidth.constant = dots.size.width + 2
+        } else {
+            tagDotsView.image = nil
+            tagDotsView.isHidden = true
+            tagDotsWidth.constant = 0
+        }
+    }
 
     /// `reserved` keeps room for the box on every row so icons don't jump; `visible` shows it.
     func setCheckBox(reserved: Bool, visible: Bool, checked: Bool) {
@@ -888,6 +916,7 @@ final class NameCellView: NSTableCellView {
         field.backgroundColor = editing ? .textBackgroundColor : .clear
         field.isBordered = editing
         field.lineBreakMode = editing ? .byClipping : .byTruncatingTail
+        if editing { tagDotsView.isHidden = true }
     }
 }
 

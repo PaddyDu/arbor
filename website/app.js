@@ -7,7 +7,7 @@
       nav_addr: "Address Bar", nav_gallery: "Screenshots", nav_features: "Features", nav_shortcuts: "Shortcuts", nav_download: "Download", nav_star: "Star", nav_get: "Get Arbor",
       hero_badge: "v0.5.0 · Pure Swift & AppKit · 20 Languages · Open Source",
       hero_t1: "File Explorer muscle memory.", hero_t2: "Built natively for macOS.",
-      hero_sub: "Click the address bar to type paths or launch <span class=\"inline-code\">zsh</span>. Cut actually moves. Enter opens. F2 renames. Double-click <span class=\"inline-code\">.7z</span> &amp; <span class=\"inline-code\">.zip</span> archives to browse inside — in a 2.5 MB native Mac app.",
+      hero_sub: "Click the address bar to type paths or launch <span class=\"inline-code\">zsh</span>. Cut actually moves. Enter opens. F2 renames. Double-click <span class=\"inline-code\">.7z</span> &amp; <span class=\"inline-code\">.zip</span> archives to browse inside — in a 2.1 MB native Mac app.",
       hero_dl: "Download for macOS", hero_tf: "Join TestFlight", hero_gh: "Star on GitHub",
       hero_meta: "Notarized by Apple · macOS 14+ · Apple Silicon & Intel · MIT License",
       sim_prompt: "Try it right here:", sim_addr: "⌘L / F4 Direct Path", sim_cut: "⌘X Cut & Paste", sim_f2: "F2 Rename", sim_zip: "Browse .zip", sim_new: "+ New Folder",
@@ -49,7 +49,7 @@
       dl_req: "Requires macOS 14.0 Sonoma or later · Universal binary (Apple Silicon & Intel) · Zero telemetry",
       ed1_n: "Direct Download", ed1_b: "Recommended", ed1_d: "Apple notarized, Sparkle EdDSA auto-updates, full 7z CLI integration, and default folder viewer support.",
       ed2_n: "Arbor Files (App Store)", ed2_d: "Fully App Sandboxed edition with one-time security-scoped disk access grant.",
-      dl_langs: "20 Languages:",
+      dl_langs: "20 Languages:", copy: "Copy", copied: "Copied",
       faq_h2: "Questions & Answers",
       q1: "How is Arbor different from Finder?",
       a1: "Arbor recreates Windows 11 File Explorer natively in Swift & AppKit: Enter opens items, F2 renames, ⌘X/⌘V performs real Cut & Paste, Backspace goes back, the breadcrumb bar accepts direct path and cmd/zsh input, clicking past the last column acts as empty folder space, and 7z/ZIP archive browsing, Dual-Pane, and multi-tab Properties are built in.",
@@ -64,7 +64,7 @@
       nav_addr: "地址栏", nav_gallery: "截图", nav_features: "功能", nav_shortcuts: "快捷键", nav_download: "下载", nav_star: "Star", nav_get: "下载 Arbor",
       hero_badge: "v0.5.0 · 纯 Swift & AppKit · 20 种语言 · 免费开源",
       hero_t1: "熟悉的资源管理器手感，", hero_t2: "为 macOS 原生重生。",
-      hero_sub: "点击地址栏直接输入路径或启动 <span class=\"inline-code\">zsh</span>；⌘X 真正剪切移动，回车打开，F2 重命名，双击直接浏览 <span class=\"inline-code\">.7z</span> / <span class=\"inline-code\">.zip</span> —— 仅 2.5 MB 的纯原生 Mac 应用。",
+      hero_sub: "点击地址栏直接输入路径或启动 <span class=\"inline-code\">zsh</span>；⌘X 真正剪切移动，回车打开，F2 重命名，双击直接浏览 <span class=\"inline-code\">.7z</span> / <span class=\"inline-code\">.zip</span> —— 仅 2.1 MB 的纯原生 Mac 应用。",
       hero_dl: "下载 macOS 版", hero_tf: "加入 TestFlight", hero_gh: "GitHub 开源",
       hero_meta: "Apple 官方公证 · macOS 14+ · Apple Silicon & Intel 通用 · MIT 开源",
       sim_prompt: "直接在这里试试：", sim_addr: "⌘L / F4 地址栏直输", sim_cut: "⌘X 剪切粘贴", sim_f2: "F2 重命名", sim_zip: "浏览 .zip", sim_new: "+ 新建文件夹",
@@ -106,7 +106,7 @@
       dl_req: "需要 macOS 14.0 Sonoma 或更高版本 · Apple Silicon & Intel 通用 · 零追踪",
       ed1_n: "GitHub 直装版", ed1_b: "推荐", ed1_d: "Apple 公证，Sparkle EdDSA 自动更新，支持完整 7z CLI 与设为默认文件夹查看器。",
       ed2_n: "Arbor Files (App Store)", ed2_d: "完整 App Sandbox 沙盒版，通过安全作用域书签一次授权磁盘访问。",
-      dl_langs: "支持 20 种语言：",
+      dl_langs: "支持 20 种语言：", copy: "复制", copied: "已复制",
       faq_h2: "常见问题",
       q1: "Arbor 和 macOS 访达有什么不同？",
       a1: "Arbor 使用纯 Swift & AppKit 原生还原 Windows 11 文件资源管理器工作流：回车打开、F2 重命名、⌘X/⌘V 真剪切粘贴、退格返回、地址栏支持直接输入路径与 cmd/zsh 命令、列外空白区交互，并内置 7z/ZIP 压缩包浏览、双栏与多标签属性。",
@@ -121,7 +121,7 @@
       nav_addr: "アドレスバー", nav_gallery: "スクリーンショット", nav_features: "機能", nav_shortcuts: "ショートカット", nav_download: "ダウンロード", nav_star: "Star", nav_get: "入手",
       hero_badge: "v0.5.0 · 純粋な Swift & AppKit · 20 言語対応 · オープンソース",
       hero_t1: "エクスプローラーの操作感を、", hero_t2: "macOS ネイティブで。",
-      hero_sub: "アドレスバーをクリックしてパス直接入力や <span class=\"inline-code\">zsh</span> 起動。⌘X で切り取り移動、Enter で開く、F2 でリネーム、<span class=\"inline-code\">.7z</span> / <span class=\"inline-code\">.zip</span> もそのまま閲覧 —— わずか 2.5 MB のネイティブ Mac アプリ。",
+      hero_sub: "アドレスバーをクリックしてパス直接入力や <span class=\"inline-code\">zsh</span> 起動。⌘X で切り取り移動、Enter で開く、F2 でリネーム、<span class=\"inline-code\">.7z</span> / <span class=\"inline-code\">.zip</span> もそのまま閲覧 —— わずか 2.1 MB のネイティブ Mac アプリ。",
       hero_dl: "macOS 版をダウンロード", hero_tf: "TestFlight に参加", hero_gh: "GitHub でスター",
       hero_meta: "Apple 公証済み · macOS 14+ · Apple Silicon & Intel 対応 · MIT ライセンス",
       sim_prompt: "ここで試してみる：", sim_addr: "⌘L / F4 パス直接入力", sim_cut: "⌘X 切り取り＆貼り付け", sim_f2: "F2 名前変更", sim_zip: ".zip を閲覧", sim_new: "+ 新規フォルダー",
@@ -163,7 +163,7 @@
       dl_req: "macOS 14.0 Sonoma 以降 · Universal (Apple Silicon & Intel) · テレメトリゼロ",
       ed1_n: "ダイレクト版 (GitHub)", ed1_b: "おすすめ", ed1_d: "Apple 公証済み、Sparkle 自動更新、7z CLI 連携、既定のフォルダービューアー設定に対応。",
       ed2_n: "Arbor Files (App Store)", ed2_d: "完全 App Sandbox 対応版。初回に一度だけディスクアクセスを許可します。",
-      dl_langs: "対応 20 言語：",
+      dl_langs: "対応 20 言語：", copy: "コピー", copied: "コピーしました",
       faq_h2: "よくある質問",
       q1: "Finder とどう違いますか？",
       a1: "Enter で開く、F2 でリネーム、⌘X/⌘V の切り取り移動、Backspace で戻る、パスや cmd/zsh を直接入力できるアドレスバー、最終列の右側余白クリック、7z/ZIP アーカイブ閲覧、デュアルペインを純粋な AppKit でネイティブ実装しています。",
@@ -791,6 +791,16 @@
   }
   document.getElementById("langBtn").addEventListener("click", cycleLang);
   document.getElementById("ftLangBtn").addEventListener("click", cycleLang);
+
+  // Copy Homebrew command
+  const copyBrew = document.getElementById("copyBrew");
+  copyBrew?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById("brewCmd").textContent.trim());
+      copyBrew.textContent = I18N[lang].copied;
+      setTimeout(() => { copyBrew.textContent = I18N[lang].copy; }, 1600);
+    } catch {}
+  });
 
   // Scroll Reveal
   const io = new IntersectionObserver((entries) => {

@@ -182,11 +182,24 @@ extension BrowserViewController: NavigationPaneDelegate {
     }
 
     func navigationPane(_ pane: NavigationPaneController, dropOperationFor info: NSDraggingInfo, into folder: URL) -> NSDragOperation {
-        DragDrop.operation(for: info, destination: folder)
+        if folder.isTrashFolder {
+            let urls = DragDrop.fileURLs(from: info)
+            guard !urls.isEmpty, urls.allSatisfy({ !$0.parentFolder.isTrashFolder && !$0.isTrashFolder && !$0.isVolumeRoot }) else { return [] }
+            return .move
+        }
+        return DragDrop.operation(for: info, destination: folder)
     }
 
     func navigationPane(_ pane: NavigationPaneController, acceptDrop info: NSDraggingInfo, into folder: URL) -> Bool {
-        acceptDrop(info, into: folder)
+        if folder.isTrashFolder {
+            let urls = DragDrop.fileURLs(from: info).filter { !$0.parentFolder.isTrashFolder && !$0.isTrashFolder && !$0.isVolumeRoot }
+            guard !urls.isEmpty else { return false }
+            DispatchQueue.main.async { [weak self] in
+                FileOperationService.shared.trash(urls, window: self?.view.window)
+            }
+            return true
+        }
+        return acceptDrop(info, into: folder)
     }
 }
 

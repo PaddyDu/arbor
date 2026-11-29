@@ -111,7 +111,7 @@ final class CancellationFlag: @unchecked Sendable {
     func cancel() { lock.withLock { cancelled = true } }
 }
 
-/// Parsed Explorer-style search filters: `kind:image`, `ext:pdf`, `size:>10MB`, `size:<100KB`, `modified:today|week|month`.
+/// Parsed Explorer-style search filters: `kind:image`, `ext:pdf`, `tag:Red`, `size:>10MB`, `size:<100KB`, `modified:today|week|month`.
 struct ParsedSearchQuery {
     enum KindFilter: String {
         case image, video, audio, pdf, document, archive, folder
@@ -124,12 +124,13 @@ struct ParsedSearchQuery {
     let textQuery: String
     let kind: KindFilter?
     let extensions: [String]
+    let tags: [String]
     let minSize: Int64?
     let maxSize: Int64?
     let modified: ModifiedFilter?
 
     var hasFilters: Bool {
-        kind != nil || !extensions.isEmpty || minSize != nil || maxSize != nil || modified != nil
+        kind != nil || !extensions.isEmpty || !tags.isEmpty || minSize != nil || maxSize != nil || modified != nil
     }
 
     var isEmpty: Bool {
@@ -140,6 +141,7 @@ struct ParsedSearchQuery {
         var textParts: [String] = []
         var kind: KindFilter?
         var extensions: [String] = []
+        var tags: [String] = []
         var minSize: Int64?
         var maxSize: Int64?
         var modified: ModifiedFilter?
@@ -156,6 +158,12 @@ struct ParsedSearchQuery {
                 let value = String(lower.dropFirst(4)).trimmingCharacters(in: CharacterSet(charactersIn: "."))
                 if !value.isEmpty {
                     extensions.append(value)
+                    continue
+                }
+            } else if lower.hasPrefix("tag:") {
+                let value = String(token.dropFirst(4)).trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+                if !value.isEmpty {
+                    tags.append(value)
                     continue
                 }
             } else if lower.hasPrefix("size:>") || lower.hasPrefix("size:>=") {
@@ -184,6 +192,7 @@ struct ParsedSearchQuery {
             textQuery: textParts.joined(separator: " "),
             kind: kind,
             extensions: extensions,
+            tags: tags,
             minSize: minSize,
             maxSize: maxSize,
             modified: modified
@@ -213,6 +222,15 @@ struct ParsedSearchQuery {
         }
         if !extensions.isEmpty {
             guard extensions.contains(item.fileExtension.lowercased()) else { return false }
+        }
+        if !tags.isEmpty {
+            for wanted in tags {
+                let w = wanted.lowercased()
+                let has = item.tags.contains {
+                    $0.name.lowercased() == w || $0.displayName.lowercased() == w || $0.color.canonicalName.lowercased() == w
+                }
+                guard has else { return false }
+            }
         }
         if let minSize {
             guard !item.isFolder, let size = item.size, size >= minSize else { return false }

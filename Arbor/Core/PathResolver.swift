@@ -26,6 +26,7 @@ enum PathResolver {
 
         let lowered = text.lowercased()
         if ["this mac", "this pc", "computer", String(localized: "This Mac").lowercased()].contains(lowered) { return .location(.thisMac) }
+        if ["trash", "recycle bin", "bin", String(localized: "Trash").lowercased()].contains(lowered) { return .location(.trash) }
 
         if let url = URL(string: text), let scheme = url.scheme?.lowercased(), scheme.count > 1 {
             if scheme == "file" {

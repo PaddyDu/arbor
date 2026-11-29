@@ -33,6 +33,7 @@ enum Location: Hashable {
     }
 
     var isThisMac: Bool { self == .thisMac }
+    var isTrash: Bool { folderURL?.isTrashFolder ?? false }
 
     /// Folder URLs in one canonical form, so `==` and history work reliably.
     var normalized: Location {
@@ -66,6 +67,7 @@ enum Location: Hashable {
     }
 
     static func displayName(of url: URL) -> String {
+        if url.isTrashFolder { return String(localized: "Trash") }
         #if DEBUG
         if let redacted = DemoRedactor.displayName(of: url) { return redacted }
         #endif
@@ -73,6 +75,7 @@ enum Location: Hashable {
     }
 
     static var home: Location { .folder(FileManager.default.realHomeDirectory.normalizedFolder) }
+    static var trash: Location { .folder(FileManager.default.userTrashURL) }
 }
 
 #if DEBUG
@@ -129,6 +132,8 @@ extension URL {
 
     func isSameItem(as other: URL) -> Bool { pathKey == other.pathKey }
 
+    var isTrashFolder: Bool { pathKey == FileManager.default.userTrashURL.pathKey }
+
     var isVolumeRoot: Bool {
         if pathKey == "/" { return true }
         return (try? resourceValues(forKeys: [.isVolumeKey]))?.isVolume ?? false
@@ -157,6 +162,11 @@ extension FileManager {
             return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
         }
         return homeDirectoryForCurrentUser
+    }
+
+    /// The user's real Trash folder (`~/.Trash`), avoiding the App Sandbox container.
+    var userTrashURL: URL {
+        realHomeDirectory.appendingPathComponent(".Trash", isDirectory: true).normalizedFolder
     }
 
     /// ~/Desktop, ~/Documents… in the real home folder (not the sandbox container).

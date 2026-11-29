@@ -40,6 +40,7 @@ extension BrowserViewController: NSMenuItemValidation {
     private func isRemovable(_ url: URL) -> Bool {
         url.scheme != ArchiveService.entryScheme
             && !url.isVolumeRoot
+            && !url.isTrashFolder
             && url.pathKey != FileManager.default.realHomeDirectory.pathKey
     }
 
@@ -62,14 +63,22 @@ extension BrowserViewController: NSMenuItemValidation {
         case #selector(duplicate(_:)):
             return location.folderURL != nil && !targets.isEmpty && targets.allSatisfy(isRemovable)
         case #selector(paste(_:)):
-            return pasteDestination(sender) != nil && FileClipboard.shared.hasFiles
+            guard let dest = pasteDestination(sender), !dest.isTrashFolder else { return false }
+            return FileClipboard.shared.hasFiles
         case #selector(pasteAlias(_:)):
-            return pasteDestination(sender) != nil && FileClipboard.shared.hasFiles && !FileClipboard.shared.isCut
+            guard let dest = pasteDestination(sender), !dest.isTrashFolder else { return false }
+            return FileClipboard.shared.hasFiles && !FileClipboard.shared.isCut
         case #selector(renameSelection(_:)):
-            return !navigationPane.hasFocus && presenter != nil && !(presenter?.selectedItems.isEmpty ?? true)
+            return !navigationPane.hasFocus && !location.isTrash && presenter != nil && !(presenter?.selectedItems.isEmpty ?? true)
                 && (presenter?.selectedItems.allSatisfy { isRemovable($0.url) } ?? false)
         case #selector(newFolder(_:)), #selector(newTextDocument(_:)), #selector(newFromTemplate(_:)):
-            return location.folderURL != nil
+            return location.folderURL != nil && !location.isTrash
+        case #selector(emptyTrash(_:)):
+            return !TrashService.shared.isEmpty
+        case #selector(putBackSelection(_:)):
+            return hasRealFiles(targets) && targets.allSatisfy { $0.parentFolder.isTrashFolder }
+        case #selector(toggleFinderTag(_:)), #selector(editFinderTags(_:)), #selector(clearFinderTags(_:)):
+            return true
         case #selector(openTemplatesFolder(_:)):
             return true
         case #selector(compressToZip(_:)), #selector(compressWithFormat(_:)), #selector(addToArchive(_:)):
@@ -349,6 +358,10 @@ extension BrowserViewController: NSMenuItemValidation {
     @objc func moveToTrash(_ sender: Any?) {
         let urls = targetURLs(sender).filter { isRemovable($0) }
         guard !urls.isEmpty else { return }
+        if location.isTrash || urls.allSatisfy({ $0.parentFolder.isTrashFolder }) {
+            deletePermanently(sender)
+            return
+        }
         selectNeighbor(afterRemoving: urls)
         FileOperationService.shared.trash(urls, window: view.window)
     }
@@ -741,6 +754,62 @@ extension BrowserViewController: NSMenuItemValidation {
         } else {
             panel.makeKeyAndOrderFront(nil)
         }
+    }
+
+    // MARK: Trash & Finder Tags
+
+    @objc func goToTrash(_ sender: Any?) {
+        navigate(to: .trash)
+    }
+
+    @objc func emptyTrash(_ sender: Any?) {
+        TrashService.shared.emptyTrash(window: view.window)
+    }
+
+    @objc func putBackSelection(_ sender: Any?) {
+        let urls = targetURLs(sender).filter { $0.parentFolder.isTrashFolder }
+        guard !urls.isEmpty else { return }
+        selectNeighbor(afterRemoving: urls)
+        TrashService.shared.putBack(urls, window: view.window)
+    }
+
+    @objc func toggleFinderTag(_ sender: NSMenuItem) {
+        guard let payload = sender.representedObject as? ([URL], FinderTag) else { return }
+        FinderTags.toggle(payload.1, on: payload.0, window: view.window)
+    }
+
+    @objc func editFinderTags(_ sender: NSMenuItem) {
+        let urls = targetURLs(sender)
+        guard hasRealFiles(urls) else { return }
+        let existing = urls.count == 1 ? FinderTags.tags(for: urls[0]) : []
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Edit Tags")
+        alert.informativeText = String(localized: "Enter tag names separated by commas (e.g. Work, Red, Finance):")
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        field.stringValue = existing.map(\.name).joined(separator: ", ")
+        field.placeholderString = String(localized: "Work, Important, Red")
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "Save"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let parsed = field.stringValue
+            .split(separator: ",")
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .map { name -> FinderTag in
+                if let match = existing.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                    return match
+                }
+                return FinderTag(name: name)
+            }
+        FinderTags.applyTags(parsed, to: urls, window: view.window)
+    }
+
+    @objc func clearFinderTags(_ sender: NSMenuItem) {
+        let urls = targetURLs(sender)
+        guard hasRealFiles(urls) else { return }
+        FinderTags.clearTags(on: urls, window: view.window)
     }
 
     // MARK: Share

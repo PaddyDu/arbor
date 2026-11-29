@@ -254,7 +254,20 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         let attributes = NSStackView(views: [locked, hidden])
         attributes.orientation = .horizontal
         attributes.spacing = 16
-        let attrPairs: [(String, NSView)] = [(String(localized: "Attributes"), attributes)]
+        var attrPairs: [(String, NSView)] = [(String(localized: "Attributes"), attributes)]
+        if single != nil, let item = items.first, !item.tags.isEmpty {
+            let tagRow = NSStackView()
+            tagRow.orientation = .horizontal
+            tagRow.alignment = .centerY
+            tagRow.spacing = 6
+            if let dots = FinderTags.dotsImage(for: item.tags, diameter: 8, maxCount: 5) {
+                let dotsView = NSImageView(image: dots)
+                dotsView.imageScaling = .scaleNone
+                tagRow.addArrangedSubview(dotsView)
+            }
+            tagRow.addArrangedSubview(textValue(item.tags.map(\.displayName).joined(separator: ", ")))
+            attrPairs.append((String(localized: "Tags"), tagRow))
+        }
 
         var sections: [NSView] = [header, makeDivider(), makeGrid(typePairs), makeDivider(), makeGrid(storagePairs)]
         if !datePairs.isEmpty {

@@ -103,6 +103,7 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Delete"), #selector(B.moveToTrash(_:)), "\u{8}"))
         menu.addItem(item(String(localized: "Delete Permanently…"), #selector(B.deletePermanently(_:)), "\u{8}", [.command, .option]))
+        menu.addItem(item(String(localized: "Empty Trash…"), #selector(B.emptyTrash(_:)), "\u{8}", [.command, .shift]))
         return menu
     }
 
@@ -195,6 +196,7 @@ enum MainMenu {
         if fm.fileExists(atPath: iCloud.path) {
             menu.addItem(item(String(localized: "iCloud Drive"), #selector(B.goToFolder(_:)), "i", [.command, .shift], object: iCloud.normalizedFolder))
         }
+        menu.addItem(item(String(localized: "Trash"), #selector(B.goToTrash(_:))))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Go to Folder…"), #selector(B.focusAddressBar(_:)), "g", [.command, .shift]))
         menu.addItem(item(String(localized: "Connect to Server…"), #selector(B.connectToServer(_:)), "k"))

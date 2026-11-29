@@ -79,8 +79,25 @@ final class FileOperationService {
 
     private func didApply(_ changes: [FileChange], actionName: String) {
         guard !changes.isEmpty else { return }
+        var touchedTrash = false
+        for change in changes {
+            switch change {
+            case let .trashed(original, trashURL):
+                touchedTrash = true
+                if let trashURL { TrashService.shared.record(original: original, trashURL: trashURL) }
+            case let .moved(from, _):
+                if from.parentFolder.isTrashFolder { touchedTrash = true }
+            default:
+                break
+            }
+        }
         registerUndo(for: changes, actionName: actionName)
-        let folders = Array(Set(changes.flatMap(\.affectedFolders).map(\.pathKey))).map { URL(fileURLWithPath: $0, isDirectory: true) }
+        var folderKeys = Set(changes.flatMap(\.affectedFolders).map(\.pathKey))
+        if touchedTrash {
+            folderKeys.insert(FileManager.default.userTrashURL.pathKey)
+            NotificationCenter.default.post(name: .arborTrashChanged, object: self)
+        }
+        let folders = Array(folderKeys).map { URL(fileURLWithPath: $0, isDirectory: true) }
         NotificationCenter.default.post(name: .arborFoldersChanged, object: self, userInfo: ["folders": folders])
     }
 
@@ -238,6 +255,10 @@ final class FileOperationService {
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         run(urls.map { .remove($0) }, actionName: "Delete", progressTitle: "Deleting \(Format.items(urls.count))", window: window) { _, _ in
+            if urls.contains(where: { $0.parentFolder.isTrashFolder }) {
+                TrashService.shared.forget(urls)
+                NotificationCenter.default.post(name: .arborTrashChanged, object: self)
+            }
             let folders = Array(Set(urls.map { $0.parentFolder.pathKey })).map { URL(fileURLWithPath: $0, isDirectory: true) }
             NotificationCenter.default.post(name: .arborFoldersChanged, object: self, userInfo: ["folders": folders])
         }

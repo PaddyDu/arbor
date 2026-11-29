@@ -19,7 +19,7 @@ adding or removing a source file**, or the new file won't compile.
 
 ```bash
 make run        # xcodegen + Debug build + open
-make test       # unit tests (ArborTests, ~40 tests, all in ArborTests/ArborTests.swift)
+make test       # unit tests (ArborTests, ~47 tests, all in ArborTests/ArborTests.swift)
 xcodebuild -project Arbor.xcodeproj -scheme "Arbor App Store" -configuration Release build
 build/DerivedData/Build/Products/Debug/Arbor.app/Contents/MacOS/Arbor /some/folder   # open at a folder
 ```
@@ -109,11 +109,6 @@ store build as the unit-test host and CI failed with "Could not launch ArborTest
 
 ## Open work
 
-1. **App Store:** the App Store Connect app record does not exist yet (the maintainer creates it).
-   `scripts/appstore-upload.sh` has never been run. Before submitting, test in the sandboxed build:
-   ZIP compress/extract (spawns `/usr/bin/ditto`/`zip`), Eject, and NetFS mounting.
-2. **Homebrew:** fill `version`/`sha256` in `packaging/homebrew/arbor.rb` from a notarized release and
-   publish it to a tap repo (e.g. `iebb/homebrew-tap`), which doesn't exist yet.
-3. **Never tested by hand:** drag and drop (within Arbor and with Finder), right-click menus,
-   Properties window, mounting a real SMB/AFP share, Sparkle updating from one signed release to the next.
-4. Roadmap ideas (README): more languages, dual-pane mode.
+1. **Homebrew tap (`iebb/homebrew-tap`):** Live at `iebb/homebrew-tap` (`brew install --cask iebb/tap/arbor`), synced automatically via `.github/workflows/update-arbor.yml` (scheduled every 30 min + immediate dispatch if `HOMEBREW_TAP_TOKEN` is set in `iebb/arbor`).
+2. **Never tested by hand:** drag and drop (within Arbor and with Finder), right-click menus, Properties window, mounting a real SMB/AFP share, Sparkle updating from one signed release to the next.
+3. Future ideas: PowerRename regex batch dialog, async subfolder sizes column, Git status badges.

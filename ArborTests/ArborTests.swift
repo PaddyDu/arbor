@@ -592,10 +592,11 @@ final class ArchiveAndTemplateTests: XCTestCase {
     }
 
     func testSearchQueryParser() {
-        let q = ParsedSearchQuery.parse("report kind:pdf ext:pdf size:>2MB size:<50MB modified:week")
+        let q = ParsedSearchQuery.parse("report kind:pdf ext:pdf tag:Red tag:Work size:>2MB size:<50MB modified:week")
         XCTAssertEqual(q.textQuery, "report")
         XCTAssertEqual(q.kind, .pdf)
         XCTAssertEqual(q.extensions, ["pdf"])
+        XCTAssertEqual(q.tags, ["Red", "Work"])
         XCTAssertEqual(q.minSize, 2_000_000)
         XCTAssertEqual(q.maxSize, 50_000_000)
         XCTAssertEqual(q.modified, .week)
@@ -603,6 +604,31 @@ final class ArchiveAndTemplateTests: XCTestCase {
         XCTAssertEqual(ParsedSearchQuery.parseByteSize("500KB"), 500_000)
         XCTAssertEqual(ParsedSearchQuery.parseByteSize("1.5GB"), 1_500_000_000)
         XCTAssertNil(ParsedSearchQuery.parseByteSize("invalid"))
+    }
+
+    func testFinderTagsRoundTripAndTrashResolver() throws {
+        let file = sandbox.appendingPathComponent("tagged.txt")
+        try Data("hi".utf8).write(to: file)
+
+        XCTAssertTrue(FinderTags.tags(for: file).isEmpty)
+        let tags = [
+            FinderTag(name: "Red", color: .red),
+            FinderTag(name: "Work", color: .blue),
+        ]
+        try FinderTags.setTags(tags, for: file)
+        let readBack = FinderTags.tags(for: file)
+        XCTAssertEqual(readBack, tags)
+
+        let item = try XCTUnwrap(FileItem(url: file))
+        XCTAssertEqual(item.tags, tags)
+        XCTAssertTrue(ParsedSearchQuery.parse("tag:red tag:work").matchesFilters(item))
+        XCTAssertFalse(ParsedSearchQuery.parse("tag:green").matchesFilters(item))
+
+        try FinderTags.setTags([], for: file)
+        XCTAssertTrue(FinderTags.tags(for: file).isEmpty)
+
+        XCTAssertEqual(PathResolver.resolve("Trash", relativeTo: nil), .location(.trash))
+        XCTAssertEqual(PathResolver.resolve("Recycle Bin", relativeTo: nil), .location(.trash))
     }
 
     func testAll20LanguagesBundled() {

@@ -30,6 +30,20 @@ extension BrowserViewController {
             return menu
         }
 
+        // Items inside the Trash / Recycle Bin
+        if location.isTrash || urls.allSatisfy({ $0.parentFolder.isTrashFolder }) {
+            let putBack = menuItem(String(localized: "Put Back"), #selector(putBackSelection(_:)), symbol: "arrow.uturn.backward.circle", urls: urls)
+            putBack.attributedTitle = NSAttributedString(string: putBack.title, attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)])
+            menu.addItem(putBack)
+            menu.addItem(menuItem(String(localized: "Delete Immediately…"), #selector(deletePermanently(_:)), symbol: "trash.slash", urls: urls))
+            menu.addItem(.separator())
+            menu.addItem(menuItem(String(localized: "Copy"), #selector(copy(_:)), symbol: "doc.on.doc", key: "c", urls: urls))
+            menu.addItem(menuItem(String(localized: "Copy as path"), #selector(copyAsPath(_:)), symbol: "link", key: "c", modifiers: [.command, .option], urls: urls))
+            menu.addItem(.separator())
+            menu.addItem(menuItem(String(localized: "Properties"), #selector(showProperties(_:)), symbol: "info.circle", key: "i", urls: urls))
+            return menu
+        }
+
         let allFolders = items.allSatisfy(\.isFolder)
         let allFiles = items.allSatisfy { !$0.isFolder }
         let allImages = items.allSatisfy(\.isImageFile)
@@ -79,6 +93,7 @@ extension BrowserViewController {
             menu.addItem(menuItem(String(localized: "Pin to Quick access"), #selector(togglePin(_:)), symbol: "pin", urls: urls))
         }
         menu.addItem(menuItem(String(localized: "Add to Favorites"), #selector(toggleFavorite(_:)), symbol: "star", urls: urls))
+        menu.addItem(tagsMenuItem(for: items))
         if let single, single.isFolder {
             menu.addItem(menuItem(String(localized: "Open in Terminal"), #selector(openInTerminal(_:)), symbol: "terminal", urls: urls))
         }
@@ -96,6 +111,62 @@ extension BrowserViewController {
         menu.addItem(.separator())
         menu.addItem(menuItem(String(localized: "Properties"), #selector(showProperties(_:)), symbol: "info.circle", key: "i", urls: urls))
         return menu
+    }
+
+    private func tagsMenuItem(for items: [FileItem]) -> NSMenuItem {
+        let urls = items.map(\.url)
+        let menuItem = NSMenuItem(title: String(localized: "Tags"), action: nil, keyEquivalent: "")
+        menuItem.image = NSImage.symbol("tag")
+        let submenu = NSMenu()
+        let perItemTags = items.map(\.tags)
+
+        func state(for tagName: String) -> NSControl.StateValue {
+            let matches = perItemTags.map { list in list.contains { $0.name.caseInsensitiveCompare(tagName) == .orderedSame } }
+            if matches.allSatisfy({ $0 }) { return .on }
+            if matches.contains(true) { return .mixed }
+            return .off
+        }
+
+        for color in FinderTagColor.palette {
+            let tag = FinderTag(name: color.canonicalName, color: color)
+            let entry = NSMenuItem(title: color.localizedName, action: #selector(toggleFinderTag(_:)), keyEquivalent: "")
+            entry.target = self
+            entry.representedObject = (urls, tag)
+            entry.image = FinderTags.dotImage(for: color, diameter: 10)
+            entry.state = state(for: color.canonicalName)
+            submenu.addItem(entry)
+        }
+
+        // Show any custom non-standard tags already assigned to the selected item(s).
+        let standardNames = Set(FinderTagColor.palette.map { $0.canonicalName.lowercased() })
+        var seenCustom = Set<String>()
+        var customTags: [FinderTag] = []
+        for list in perItemTags {
+            for tag in list where !standardNames.contains(tag.name.lowercased()) {
+                if seenCustom.insert(tag.name.lowercased()).inserted {
+                    customTags.append(tag)
+                }
+            }
+        }
+        if !customTags.isEmpty {
+            submenu.addItem(.separator())
+            for tag in customTags {
+                let entry = NSMenuItem(title: tag.displayName, action: #selector(toggleFinderTag(_:)), keyEquivalent: "")
+                entry.target = self
+                entry.representedObject = (urls, tag)
+                entry.image = FinderTags.dotImage(for: tag.color, diameter: 10)
+                entry.state = state(for: tag.name)
+                submenu.addItem(entry)
+            }
+        }
+
+        submenu.addItem(.separator())
+        submenu.addItem(self.menuItem(String(localized: "Edit Tags…"), #selector(editFinderTags(_:)), symbol: "pencil", urls: urls))
+        if perItemTags.contains(where: { !$0.isEmpty }) {
+            submenu.addItem(self.menuItem(String(localized: "Remove All Tags"), #selector(clearFinderTags(_:)), symbol: "tag.slash", urls: urls))
+        }
+        menuItem.submenu = submenu
+        return menuItem
     }
 
     private func compressMenuItem(for urls: [URL]) -> NSMenuItem {
@@ -197,6 +268,15 @@ extension BrowserViewController {
             menu.addItem(menuItem(String(localized: "Show in Finder"), #selector(showInFinder(_:)), symbol: "macwindow", urls: urls))
             menu.addItem(.separator())
             menu.addItem(menuItem(String(localized: "Properties"), #selector(showProperties(_:)), symbol: "info.circle", key: "i", urls: urls))
+            return menu
+        }
+
+        if location.isTrash {
+            menu.addItem(menuItem(String(localized: "Empty Trash…"), #selector(emptyTrash(_:)), symbol: "trash.slash"))
+            menu.addItem(.separator())
+            if let folder = location.folderURL {
+                menu.addItem(menuItem(String(localized: "Properties"), #selector(showProperties(_:)), symbol: "info.circle", key: "i", urls: [folder]))
+            }
             return menu
         }
 
@@ -365,6 +445,18 @@ extension BrowserViewController {
                 menu.addItem(.separator())
             }
             menu.addItem(menuItem(String(localized: "Map network drive…"), #selector(mapNetworkDrive(_:)), symbol: "externaldrive.badge.plus"))
+            return menu
+        }
+        if node.kind == .trash, let url = node.url {
+            let urls = [url]
+            if Preferences.shared.enableTabs {
+                menu.addItem(menuItem(String(localized: "Open in new tab"), #selector(openInNewTab(_:)), symbol: "plus.square.on.square", urls: urls))
+            }
+            menu.addItem(menuItem(String(localized: "Open in new window"), #selector(openInNewWindow(_:)), symbol: "macwindow.badge.plus", urls: urls))
+            menu.addItem(.separator())
+            menu.addItem(menuItem(String(localized: "Empty Trash…"), #selector(emptyTrash(_:)), symbol: "trash.slash"))
+            menu.addItem(.separator())
+            menu.addItem(menuItem(String(localized: "Properties"), #selector(showProperties(_:)), symbol: "info.circle", urls: urls))
             return menu
         }
         guard let url = node.url else { return nil }

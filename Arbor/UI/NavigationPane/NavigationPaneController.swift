@@ -10,7 +10,7 @@ protocol NavigationPaneDelegate: AnyObject {
 
 /// One row of the navigation tree. Children load lazily the first time a row is expanded.
 final class TreeNode {
-    enum Kind { case home, iCloud, pinned, frequent, thisMac, volume, folder, separator }
+    enum Kind { case home, iCloud, pinned, frequent, thisMac, volume, folder, trash, separator }
 
     let kind: Kind
     let url: URL?
@@ -28,7 +28,7 @@ final class TreeNode {
     }
 
     var isExpandable: Bool {
-        guard kind != .separator else { return false }
+        guard kind != .separator && kind != .trash else { return false }
         return children.map { !$0.isEmpty } ?? true
     }
 
@@ -36,6 +36,7 @@ final class TreeNode {
         switch kind {
         case .separator: return nil
         case .thisMac: return .thisMac
+        case .trash: return .trash
         default: return url.map { .folder($0) }
         }
     }
@@ -43,6 +44,7 @@ final class TreeNode {
     var icon: NSImage? {
         switch kind {
         case .thisMac: return NSImage(named: NSImage.computerName)
+        case .trash: return NSImage(named: TrashService.shared.isEmpty ? NSImage.trashEmptyName : NSImage.trashFullName)
         case .separator: return nil
         default: return url.map { IconCache.icon(for: $0) }
         }
@@ -135,6 +137,10 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
             guard let self, let thisMac = self.roots.first(where: { $0.kind == .thisMac }) else { return }
             self.reloadChildren(of: thisMac)
         })
+        observers.append(center.addObserver(forName: .arborTrashChanged, object: nil, queue: .main) { [weak self] _ in
+            guard let self, let trashNode = self.roots.first(where: { $0.kind == .trash }) else { return }
+            self.outlineView.reloadItem(trashNode)
+        })
     }
 
     deinit {
@@ -177,6 +183,8 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
             nodes.append(node)
             thisMac = node
         }
+        nodes.append(TreeNode(kind: .separator, url: nil, title: ""))
+        nodes.append(TreeNode(kind: .trash, url: fm.userTrashURL, title: String(localized: "Trash")))
         roots = nodes
         rootsSignature = currentRootsSignature
         outlineView.reloadData()
@@ -204,7 +212,7 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
 
     private func loadChildren(of node: TreeNode, completion: @escaping ([TreeNode]) -> Void) {
         switch node.kind {
-        case .separator:
+        case .separator, .trash:
             completion([])
         case .thisMac:
             let volumes = VolumeService.visibleVolumes().map { TreeNode(kind: .volume, url: $0.url, title: $0.name, parent: node) }

@@ -20,6 +20,40 @@ struct FileItem: Hashable {
     let contentType: UTType?
     /// For symlinks and Finder aliases that point at a folder: where to navigate.
     let linkedFolderURL: URL?
+    /// Native macOS Finder tags (with color index) attached to this item.
+    let tags: [FinderTag]
+
+    init(
+        url: URL,
+        name: String,
+        isDirectory: Bool,
+        isPackage: Bool,
+        isSymbolicLink: Bool,
+        isAlias: Bool,
+        isHidden: Bool,
+        size: Int64?,
+        modified: Date?,
+        created: Date?,
+        kind: String,
+        contentType: UTType?,
+        linkedFolderURL: URL?,
+        tags: [FinderTag] = []
+    ) {
+        self.url = url
+        self.name = name
+        self.isDirectory = isDirectory
+        self.isPackage = isPackage
+        self.isSymbolicLink = isSymbolicLink
+        self.isAlias = isAlias
+        self.isHidden = isHidden
+        self.size = size
+        self.modified = modified
+        self.created = created
+        self.kind = kind
+        self.contentType = contentType
+        self.linkedFolderURL = linkedFolderURL
+        self.tags = tags
+    }
 
     static func == (lhs: FileItem, rhs: FileItem) -> Bool { lhs.url.pathKey == rhs.url.pathKey }
     func hash(into hasher: inout Hasher) { hasher.combine(url.pathKey) }
@@ -82,7 +116,8 @@ extension FileItem {
             created: values.creationDate,
             kind: showsAsFolder ? String(localized: "File folder") : (values.localizedTypeDescription ?? String(localized: "File")),
             contentType: values.contentType,
-            linkedFolderURL: linked
+            linkedFolderURL: linked,
+            tags: FinderTags.tags(for: url)
         )
     }
 

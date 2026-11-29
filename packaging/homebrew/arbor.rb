@@ -1,15 +1,13 @@
-# Homebrew cask for Arbor. It needs a notarized release (Homebrew rejects quarantined, unsigned apps
-# for most users), so publish it to a tap such as iebb/homebrew-tap once releases are notarized:
+# Homebrew cask for Arbor (synced automatically to iebb/homebrew-tap on each release).
 #   brew install --cask iebb/tap/arbor
-# Update `version` and `sha256` (from the release's .sha256 file) for each release.
 cask "arbor" do
-  version "0.3.0"
-  sha256 "REPLACE_WITH_RELEASE_SHA256"
+  version "0.5.0"
+  sha256 "d4bbbf8e6b33c76beca7ac3acc39c00ec463648d27d580f13825d570fc5875a5"
 
   url "https://github.com/iebb/arbor/releases/download/v#{version}/Arbor-#{version}.zip"
   name "Arbor"
-  desc "File manager that works like Windows File Explorer"
-  homepage "https://github.com/iebb/arbor"
+  desc "Native Windows 11 File Explorer for macOS"
+  homepage "https://arbor.ieb.app"
 
   livecheck do
     url :url
@@ -22,6 +20,7 @@ cask "arbor" do
   app "Arbor.app"
 
   zap trash: [
+    "~/Library/Application Support/Arbor",
     "~/Library/Caches/io.github.iebb.arbor",
     "~/Library/Containers/io.github.iebb.arbor",
     "~/Library/Preferences/io.github.iebb.arbor.plist",

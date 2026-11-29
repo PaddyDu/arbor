@@ -448,6 +448,7 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         let display = context.display
         view.display = display
         view.title = file.displayName(showExtensions: context.showExtensions)
+        view.setTags(file.tags)
         view.detailField.stringValue = file.kind
         if metrics.style == .content {
             view.secondDetailField.stringValue = file.isFolder ? "" : String(localized: "Size: \(Format.bytes(file.size ?? 0))")
@@ -673,6 +674,8 @@ final class IconItemView: NSView {
     let checkBox = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     /// The app icon drawn on a thumbnail's corner ("Display file icon on thumbnails").
     let badgeView = NSImageView()
+    private let tagDotsView = NSImageView()
+    private var tagDotsSize: NSSize = .zero
 
     let imageView = NSImageView()
     let titleField = NSTextField(wrappingLabelWithString: "")
@@ -688,15 +691,30 @@ final class IconItemView: NSView {
         titleField.isSelectable = false
         titleField.cell?.truncatesLastVisibleLine = true
         separator.boxType = .separator
-        for view in [imageView, badgeView, titleField, detailField, secondDetailField, dateField, separator, checkBox] {
+        for view in [imageView, badgeView, tagDotsView, titleField, detailField, secondDetailField, dateField, separator, checkBox] {
             view.translatesAutoresizingMaskIntoConstraints = true
             addSubview(view)
         }
         badgeView.imageScaling = .scaleProportionallyUpOrDown
+        tagDotsView.imageScaling = .scaleNone
+        tagDotsView.isHidden = true
         checkBox.target = self
         checkBox.action = #selector(toggled)
         checkBox.isHidden = true
         applyStyle()
+    }
+
+    func setTags(_ tags: [FinderTag]) {
+        if let dots = FinderTags.dotsImage(for: tags, diameter: 7.5) {
+            tagDotsView.image = dots
+            tagDotsView.isHidden = false
+            tagDotsSize = dots.size
+        } else {
+            tagDotsView.image = nil
+            tagDotsView.isHidden = true
+            tagDotsSize = .zero
+        }
+        needsLayout = true
     }
 
     @objc private func toggled() { onToggle?() }
@@ -753,6 +771,23 @@ final class IconItemView: NSView {
                 : NSRect(x: 2, y: (bounds.height - 18) / 2, width: 18, height: 18)
             let badge = min(32, imageView.frame.width * 0.38)
             badgeView.frame = NSRect(x: imageView.frame.maxX - badge, y: imageView.frame.minY, width: badge, height: badge)
+            if !tagDotsView.isHidden {
+                if style == .grid {
+                    tagDotsView.frame = NSRect(
+                        x: min(bounds.width - tagDotsSize.width - 3, imageView.frame.maxX - tagDotsSize.width + 4),
+                        y: imageView.frame.maxY - tagDotsSize.height,
+                        width: tagDotsSize.width,
+                        height: tagDotsSize.height
+                    )
+                } else {
+                    tagDotsView.frame = NSRect(
+                        x: titleField.frame.maxX - tagDotsSize.width,
+                        y: titleField.frame.midY - tagDotsSize.height / 2,
+                        width: tagDotsSize.width,
+                        height: tagDotsSize.height
+                    )
+                }
+            }
             toolTipSource.install(on: self)
         }
         let b = bounds
