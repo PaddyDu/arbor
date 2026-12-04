@@ -107,6 +107,8 @@ extension BrowserViewController: NSMenuItemValidation {
             return Preferences.shared.enableTabs && hasRealFiles(targets) && targets.allSatisfy { FileItem(url: $0)?.isFolder == true }
         case #selector(openInNewWindow(_:)), #selector(togglePin(_:)):
             return hasRealFiles(targets) && targets.allSatisfy { FileItem(url: $0)?.isFolder == true }
+        case #selector(removeFromQuickAccess(_:)):
+            return hasRealFiles(targets)
         case #selector(openInTerminal(_:)):
             return terminalFolder(sender) != nil
         case #selector(showProperties(_:)):
@@ -649,6 +651,10 @@ extension BrowserViewController: NSMenuItemValidation {
         } else {
             folders.forEach(Preferences.shared.pin)
         }
+    }
+
+    @objc func removeFromQuickAccess(_ sender: Any?) {
+        targetURLs(sender).forEach(RecentItems.shared.forgetFolder)
     }
 
     @objc func ejectVolume(_ sender: Any?) {

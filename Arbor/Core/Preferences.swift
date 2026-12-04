@@ -143,7 +143,7 @@ enum FolderOption: String, CaseIterable {
 
     var defaultValue: Bool {
         switch self {
-        case .enableTabs, .underlineOnlyOnHover, .showRecentFiles, .showFrequentFolders, .fileIconOnThumbnails, .folderTipSize,
+        case .enableTabs, .underlineOnlyOnHover, .showRecentFiles, .fileIconOnThumbnails, .folderTipSize,
              .hideEmptyDrives, .hideProtectedSystemFiles, .popUpDescriptions, .previewHandlers, .showStatusBar,
              .backspaceGoesBack, .expandToOpenFolder, .showThisMac, .searchSystemDirectories, .showNavigationPane:
             return true
@@ -286,12 +286,14 @@ final class Preferences {
     func isPinned(_ url: URL) -> Bool { pinnedFolders.contains { $0.isSameItem(as: url) } }
 
     func pin(_ url: URL) {
+        RecentItems.shared.unforgetFolder(url)
         guard !isPinned(url) else { return }
         pinnedFolders.append(url.normalizedFolder)
     }
 
     func unpin(_ url: URL) {
         pinnedFolders.removeAll { $0.isSameItem(as: url) }
+        RecentItems.shared.forgetFolder(url)
     }
 
     // MARK: Favorite files
@@ -387,17 +389,21 @@ final class FolderViewStore {
 final class RecentItems {
     static let shared = RecentItems()
     private let foldersKey = "FrequentFolderCounts"
+    private let dismissedKey = "DismissedFrequentFolders"
     private let filesKey = "RecentFiles"
     private var folderCounts: [String: Int]
+    private var dismissedFolders: Set<String>
     private var files: [String]
 
     private init() {
         folderCounts = UserDefaults.standard.dictionary(forKey: foldersKey) as? [String: Int] ?? [:]
+        dismissedFolders = Set(UserDefaults.standard.stringArray(forKey: dismissedKey) ?? [])
         files = UserDefaults.standard.stringArray(forKey: filesKey) ?? []
     }
 
     func recordFolderVisit(_ url: URL) {
         let key = url.pathKey
+        guard !dismissedFolders.contains(key) else { return }
         let prevCount = folderCounts[key] ?? 0
         let newCount = prevCount + 1
         folderCounts[key] = newCount
@@ -411,6 +417,21 @@ final class RecentItems {
         if newCount >= 3 { NotificationCenter.default.post(name: .arborRecentsChanged, object: self) }
     }
 
+    func forgetFolder(_ url: URL) {
+        let key = url.normalizedFolder.pathKey
+        folderCounts.removeValue(forKey: key)
+        dismissedFolders.insert(key)
+        UserDefaults.standard.set(folderCounts, forKey: foldersKey)
+        UserDefaults.standard.set(Array(dismissedFolders).sorted(), forKey: dismissedKey)
+        NotificationCenter.default.post(name: .arborRecentsChanged, object: self)
+    }
+
+    func unforgetFolder(_ url: URL) {
+        let key = url.normalizedFolder.pathKey
+        guard dismissedFolders.remove(key) != nil else { return }
+        UserDefaults.standard.set(Array(dismissedFolders).sorted(), forKey: dismissedKey)
+    }
+
     func recordFileOpen(_ url: URL) {
         files.removeAll { $0 == url.pathKey }
         files.insert(url.pathKey, at: 0)
@@ -419,7 +440,7 @@ final class RecentItems {
         NotificationCenter.default.post(name: .arborRecentsChanged, object: self)
     }
 
-    /// Folders visited at least three times, most used first — excluding Home, iCloud Drive, Trash, volumes, and pinned folders.
+    /// Folders visited at least three times, most used first — excluding Home, iCloud Drive, Trash, volumes, dismissed, and pinned folders.
     func frequentFolders(limit: Int = 6) -> [URL] {
         #if DEBUG
         if DemoRedactor.enabled { return [] }
@@ -429,7 +450,7 @@ final class RecentItems {
         let iCloud = fm.realHomeDirectory.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true).pathKey
         let trash = fm.userTrashURL.pathKey
         return folderCounts
-            .filter { $0.value >= 3 && $0.key != home && $0.key != iCloud && $0.key != trash }
+            .filter { $0.value >= 3 && $0.key != home && $0.key != iCloud && $0.key != trash && !dismissedFolders.contains($0.key) }
             .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
             .map { URL(fileURLWithPath: $0.key, isDirectory: true) }
             .filter { !$0.isVolumeRoot && !Preferences.shared.isPinned($0) && fm.fileExists(atPath: $0.path) }
@@ -444,8 +465,10 @@ final class RecentItems {
     /// "Clear File Explorer history".
     func clear() {
         folderCounts = [:]
+        dismissedFolders = []
         files = []
         UserDefaults.standard.removeObject(forKey: foldersKey)
+        UserDefaults.standard.removeObject(forKey: dismissedKey)
         UserDefaults.standard.removeObject(forKey: filesKey)
         NotificationCenter.default.post(name: .arborRecentsChanged, object: self)
     }

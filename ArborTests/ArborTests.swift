@@ -1098,4 +1098,34 @@ final class Wave2RegressionTests: XCTestCase {
         XCTAssertFalse(frequent.contains(iCloud.pathKey))
         XCTAssertFalse(frequent.contains("/"))
     }
+
+    func testUnpinningDismissesFrequentFolderAndDefaultIsOff() throws {
+        XCTAssertFalse(FolderOption.showFrequentFolders.defaultValue)
+
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-freq-test-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        let savedCounts = UserDefaults.standard.dictionary(forKey: "FrequentFolderCounts")
+        let savedDismissed = UserDefaults.standard.stringArray(forKey: "DismissedFrequentFolders")
+        let savedPins = Preferences.shared.pinnedFolders
+        defer {
+            RecentItems.shared.unforgetFolder(temp)
+            Preferences.shared.pinnedFolders = savedPins
+            if let savedCounts { UserDefaults.standard.set(savedCounts, forKey: "FrequentFolderCounts") } else { UserDefaults.standard.removeObject(forKey: "FrequentFolderCounts") }
+            if let savedDismissed { UserDefaults.standard.set(savedDismissed, forKey: "DismissedFrequentFolders") } else { UserDefaults.standard.removeObject(forKey: "DismissedFrequentFolders") }
+            try? fm.removeItem(at: temp)
+        }
+
+        for _ in 0..<4 { RecentItems.shared.recordFolderVisit(temp) }
+        XCTAssertTrue(RecentItems.shared.frequentFolders(limit: 50).contains { $0.isSameItem(as: temp) })
+
+        Preferences.shared.pin(temp)
+        Preferences.shared.unpin(temp)
+        XCTAssertFalse(Preferences.shared.isPinned(temp))
+        XCTAssertFalse(RecentItems.shared.frequentFolders(limit: 50).contains { $0.isSameItem(as: temp) })
+
+        RecentItems.shared.unforgetFolder(temp)
+        for _ in 0..<4 { RecentItems.shared.recordFolderVisit(temp) }
+        XCTAssertTrue(RecentItems.shared.frequentFolders(limit: 50).contains { $0.isSameItem(as: temp) })
+    }
 }

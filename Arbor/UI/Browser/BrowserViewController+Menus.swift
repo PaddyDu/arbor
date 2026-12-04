@@ -473,8 +473,11 @@ extension BrowserViewController {
         menu.addItem(menuItem(String(localized: "Paste"), #selector(paste(_:)), symbol: "doc.on.clipboard", urls: urls))
         menu.addItem(menuItem(String(localized: "Copy as path"), #selector(copyAsPath(_:)), symbol: "link", urls: urls))
         menu.addItem(.separator())
-        if node.kind != .volume {
+        if [.pinned, .frequent, .folder].contains(node.kind) {
             menu.addItem(menuItem(Preferences.shared.isPinned(url) ? String(localized: "Unpin from Quick access") : String(localized: "Pin to Quick access"), #selector(togglePin(_:)), symbol: "pin", urls: urls))
+        }
+        if node.kind == .frequent {
+            menu.addItem(menuItem(String(localized: "Remove from Quick access"), #selector(removeFromQuickAccess(_:)), symbol: "minus.circle", urls: urls))
         }
         menu.addItem(menuItem(String(localized: "Open in Terminal"), #selector(openInTerminal(_:)), symbol: "terminal", urls: urls))
         menu.addItem(menuItem(String(localized: "Show in Finder"), #selector(showInFinder(_:)), symbol: "macwindow", urls: urls))

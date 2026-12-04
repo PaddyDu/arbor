@@ -260,12 +260,17 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
             guard seenPaths.insert(normalized.pathKey).inserted else { continue }
             nodes.append(TreeNode(kind: .pinned, url: normalized, title: Location.displayName(of: normalized)))
         }
-        // "Show frequently used folders": unpinned folders you visit often, under the pins.
+        // "Show frequently used folders": kept in a separate Recent section when opted in.
         if Preferences.shared[.showFrequentFolders] {
+            var frequentNodes: [TreeNode] = []
             for folder in RecentItems.shared.frequentFolders() {
                 let normalized = folder.normalizedFolder
                 guard seenPaths.insert(normalized.pathKey).inserted else { continue }
-                nodes.append(TreeNode(kind: .frequent, url: normalized, title: Location.displayName(of: normalized)))
+                frequentNodes.append(TreeNode(kind: .frequent, url: normalized, title: Location.displayName(of: normalized)))
+            }
+            if !frequentNodes.isEmpty {
+                nodes.append(TreeNode(kind: .sectionHeader, url: nil, title: String(localized: "Recent")))
+                nodes.append(contentsOf: frequentNodes)
             }
         }
         nodes.append(TreeNode(kind: .sectionHeader, url: nil, title: String(localized: "Locations")))
