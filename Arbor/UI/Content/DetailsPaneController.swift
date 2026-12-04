@@ -11,7 +11,7 @@ final class DetailsPaneController: NSViewController {
     private let stack = NSStackView()
     private let imageView = NSImageView()
     private let titleLabel = NSTextField(wrappingLabelWithString: "")
-    private let subtitleLabel = NSTextField.label("", size: 12, color: .secondaryLabelColor)
+    private let subtitleLabel = NSTextField(wrappingLabelWithString: "")
     private let propertiesStack = NSStackView()
     private let propertiesButton = NSButton(title: String(localized: "Properties…"), target: nil, action: nil)
 
@@ -36,9 +36,14 @@ final class DetailsPaneController: NSViewController {
         titleLabel.maximumNumberOfLines = 2
         titleLabel.lineBreakMode = .byTruncatingMiddle
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
+        subtitleLabel.font = .systemFont(ofSize: 12)
+        subtitleLabel.textColor = .secondaryLabelColor
         subtitleLabel.alignment = .center
         subtitleLabel.maximumNumberOfLines = 2
+        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
+        subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let separator = NSBox()
         separator.boxType = .separator
@@ -246,6 +251,7 @@ final class DetailsPaneController: NSViewController {
     @discardableResult
     private func addRow(_ caption: String, value: String) -> NSTextField {
         let heading = NSTextField.label(caption, size: 11, weight: .medium, color: .secondaryLabelColor)
+        heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let body = NSTextField(wrappingLabelWithString: value)
         body.font = .systemFont(ofSize: 12.5)
         body.textColor = .labelColor
@@ -253,6 +259,7 @@ final class DetailsPaneController: NSViewController {
         body.lineBreakMode = .byTruncatingMiddle
         body.maximumNumberOfLines = 3
         body.translatesAutoresizingMaskIntoConstraints = false
+        body.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let container = NSStackView(views: [heading, body])
         container.orientation = .vertical

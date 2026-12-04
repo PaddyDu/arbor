@@ -4,9 +4,9 @@ import Quartz
 /// Explorer's preview pane (⌥P), powered by Quick Look.
 final class PreviewPaneController: NSViewController {
     private var previewView: QLPreviewView?
-    private let messageLabel = NSTextField.label(String(localized: "Select a file to preview."), size: 13, color: .secondaryLabelColor)
+    private let messageLabel = NSTextField(wrappingLabelWithString: String(localized: "Select a file to preview."))
     private let nameLabel = NSTextField.label("", size: 13, weight: .semibold)
-    private let infoLabel = NSTextField.label("", size: 11, color: .secondaryLabelColor)
+    private let infoLabel = NSTextField(wrappingLabelWithString: "")
     private var shownURL: URL?
     /// Used instead of Quick Look when "Show preview handlers in preview pane" is off.
     private let iconView = NSImageView()
@@ -17,10 +17,19 @@ final class PreviewPaneController: NSViewController {
         preview?.translatesAutoresizingMaskIntoConstraints = false
         preview?.autostarts = true
         previewView = preview
+        messageLabel.font = .systemFont(ofSize: 13)
+        messageLabel.textColor = .secondaryLabelColor
         messageLabel.alignment = .center
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+        messageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         nameLabel.alignment = .center
+        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        infoLabel.font = .systemFont(ofSize: 11)
+        infoLabel.textColor = .secondaryLabelColor
         infoLabel.alignment = .center
         infoLabel.maximumNumberOfLines = 3
+        infoLabel.translatesAutoresizingMaskIntoConstraints = false
+        infoLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         if let preview { root.addSubview(preview) }
         iconView.imageScaling = .scaleProportionallyUpOrDown
         iconView.translatesAutoresizingMaskIntoConstraints = false

@@ -189,7 +189,7 @@ func selectBaseName(in field: NSTextField, item: FileItem, displayed: String) {
 /// Hosts whichever content view is active and shows "This folder is empty." style messages.
 final class ContentHostViewController: NSViewController {
     private(set) var current: NSViewController?
-    private let messageLabel = PassthroughLabel(labelWithString: "")
+    private let messageLabel = PassthroughLabel(wrappingLabelWithString: "")
 
     var message: String? { messageLabel.isHidden ? nil : messageLabel.stringValue }
 
@@ -201,12 +201,18 @@ final class ContentHostViewController: NSViewController {
         messageLabel.alignment = .center
         messageLabel.lineBreakMode = .byWordWrapping
         messageLabel.maximumNumberOfLines = 4
+        messageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        messageLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
         messageLabel.isHidden = true
         root.addSubview(messageLabel)
+        let maxWidth = messageLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 520)
+        maxWidth.priority = NSLayoutConstraint.Priority(490)
         NSLayoutConstraint.activate([
             messageLabel.centerXAnchor.constraint(equalTo: root.centerXAnchor),
             messageLabel.topAnchor.constraint(equalTo: root.topAnchor, constant: 64),
-            messageLabel.widthAnchor.constraint(lessThanOrEqualTo: root.widthAnchor, constant: -60),
+            messageLabel.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: 30),
+            messageLabel.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -30),
+            maxWidth,
         ])
         view = root
     }

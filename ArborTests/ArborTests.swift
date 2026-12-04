@@ -686,4 +686,36 @@ final class WindowLayoutTests: XCTestCase {
 
         window.close()
     }
+
+    @MainActor
+    func testLongContentHostMessageDoesNotExpandWindow() throws {
+        let controller = BrowserWindowController(location: .home)
+        let window = try XCTUnwrap(controller.window)
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        window.setFrame(NSRect(x: 100, y: 100, width: 900, height: 500), display: true)
+        window.layoutIfNeeded()
+
+        let messages = [
+            "You don't currently have permission to access this folder.\n\nTo open it, give Arbor access in System Settings › Privacy & Security › Files and Folders (or Full Disk Access).",
+            "你当前没有权限访问此文件夹。\n\n要打开它，请在“系统设置 › 隐私与安全性 › 文件与文件夹”（或“完全磁盘访问权限”）中授予 Arbor 权限。",
+        ]
+        for message in messages {
+            controller.browser.contentHost.setMessage(message)
+            window.layoutIfNeeded()
+            XCTAssertEqual(window.frame.width, 900, accuracy: 2, "Content message expanded window to \(window.frame.width)")
+        }
+
+        controller.browser.setSidePane(.preview)
+        window.layoutIfNeeded()
+        XCTAssertEqual(window.frame.width, 900, accuracy: 2, "Preview pane expanded window to \(window.frame.width)")
+
+        controller.browser.setSidePane(.details)
+        window.layoutIfNeeded()
+        XCTAssertEqual(window.frame.width, 900, accuracy: 2, "Details pane expanded window to \(window.frame.width)")
+
+        controller.browser.setSidePane(.none)
+        window.close()
+    }
 }
