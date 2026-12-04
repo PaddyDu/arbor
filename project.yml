@@ -46,28 +46,29 @@ targets:
       - package: Sparkle
     info:
       path: Arbor/Resources/Info.plist
-      properties: &infoProperties
-        CFBundleName: Arbor
-        CFBundleDisplayName: Arbor
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        LSApplicationCategoryType: public.app-category.utilities
-        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
-        NSPrincipalClass: NSApplication
-        NSHumanReadableCopyright: "Copyright © 2026 ieb. MIT License."
-        ITSAppUsesNonExemptEncryption: false
-        NSDesktopFolderUsageDescription: Arbor shows the files in your Desktop folder.
-        NSDocumentsFolderUsageDescription: Arbor shows the files in your Documents folder.
-        NSDownloadsFolderUsageDescription: Arbor shows the files in your Downloads folder.
-        NSRemovableVolumesUsageDescription: Arbor shows the files on removable drives.
-        NSNetworkVolumesUsageDescription: Arbor shows the files on network drives.
-        CFBundleDocumentTypes:
-          - CFBundleTypeName: Folder
-            CFBundleTypeRole: Viewer
-            LSHandlerRank: Alternate
-            LSItemContentTypes:
-              - public.folder
-              - public.volume
+      properties:
+        <<: &infoProperties
+          CFBundleName: Arbor
+          CFBundleDisplayName: Arbor
+          CFBundleShortVersionString: $(MARKETING_VERSION)
+          CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+          LSApplicationCategoryType: public.app-category.utilities
+          LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+          NSPrincipalClass: NSApplication
+          NSHumanReadableCopyright: "Copyright © 2026 ieb. MIT License."
+          ITSAppUsesNonExemptEncryption: false
+          NSDesktopFolderUsageDescription: Arbor shows the files in your Desktop folder.
+          NSDocumentsFolderUsageDescription: Arbor shows the files in your Documents folder.
+          NSDownloadsFolderUsageDescription: Arbor shows the files in your Downloads folder.
+          NSRemovableVolumesUsageDescription: Arbor shows the files on removable drives.
+          NSNetworkVolumesUsageDescription: Arbor shows the files on network drives.
+          CFBundleDocumentTypes:
+            - CFBundleTypeName: Folder
+              CFBundleTypeRole: Viewer
+              LSHandlerRank: Alternate
+              LSItemContentTypes:
+                - public.folder
+                - public.volume
         # Sparkle: updates are only checked when a public key is supplied at build time.
         SUFeedURL: https://github.com/iebb/arbor/releases/latest/download/appcast.xml
         SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
@@ -79,7 +80,7 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
       configs:
         Release:
-          # Notarization requires the hardened runtime.
+          # Notarization requires the hardened runtime when signed with Developer ID.
           ENABLE_HARDENED_RUNTIME: YES
 
   Arbor App Store:
@@ -88,9 +89,6 @@ targets:
       path: Arbor/Resources/Info-AppStore.plist
       properties:
         <<: *infoProperties
-        SUFeedURL: ""
-        SUPublicEDKey: ""
-        SUEnableAutomaticChecks: false
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: Arbor/Resources/ArborAppStore.entitlements
@@ -128,6 +126,7 @@ schemes:
       config: Debug
     test:
       config: Debug
+      language: en
       targets:
         - ArborTests
   Arbor App Store:

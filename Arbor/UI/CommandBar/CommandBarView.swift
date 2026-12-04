@@ -173,9 +173,9 @@ final class CommandBarView: NSView {
 /// Bottom status bar: "24 items | 3 items selected 1.20 MB" and the Details / Large icons toggles.
 final class StatusBarView: NSView {
     var onViewModeSelected: ((ViewMode) -> Void)?
-    private let label = NSTextField.label("", size: 11.5, color: .secondaryLabelColor)
-    private let spinner = NSProgressIndicator()
-    private lazy var detailsButton = HoverButton(symbol: "list.bullet.rectangle", toolTip: String(localized: "Details (⌃⇧6)"), target: self, action: #selector(detailsPressed))
+    private(set) var label = NSTextField.label("", size: 11.5, color: .secondaryLabelColor)
+    private(set) var spinner = NSProgressIndicator()
+    private(set) lazy var detailsButton = HoverButton(symbol: "list.bullet.rectangle", toolTip: String(localized: "Details (⌃⇧6)"), target: self, action: #selector(detailsPressed))
     private lazy var iconsButton = HoverButton(symbol: "square.grid.2x2", toolTip: String(localized: "Large icons (⌃⇧2)"), target: self, action: #selector(iconsPressed))
 
     var viewMode: ViewMode = .details {
@@ -197,8 +197,8 @@ final class StatusBarView: NSView {
         }
         label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         [label, spinner, detailsButton, iconsButton].forEach(addSubview)
-        let labelTrailing = label.trailingAnchor.constraint(lessThanOrEqualTo: detailsButton.leadingAnchor, constant: -16)
-        labelTrailing.priority = NSLayoutConstraint.Priority(490)
+        let spinnerTrailing = spinner.trailingAnchor.constraint(lessThanOrEqualTo: detailsButton.leadingAnchor, constant: -8)
+        spinnerTrailing.priority = NSLayoutConstraint.Priority(490)
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -208,7 +208,7 @@ final class StatusBarView: NSView {
             iconsButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             detailsButton.trailingAnchor.constraint(equalTo: iconsButton.leadingAnchor, constant: -2),
             detailsButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            labelTrailing,
+            spinnerTrailing,
         ])
     }
 

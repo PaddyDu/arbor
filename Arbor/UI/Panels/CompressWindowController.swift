@@ -2,7 +2,7 @@ import AppKit
 
 /// 7-Zip–styled "Add to Archive" dialog: format, compression level, method, dictionary size,
 /// split volumes, solid archive, metadata filtering, delete-after-compression, and password encryption.
-final class CompressWindowController: NSWindowController {
+final class CompressWindowController: NSWindowController, NSWindowDelegate {
     private let sources: [URL]
     private var destinationFolder: URL
     private let has7zCLI = ArchiveService.sevenZipExecutablePath() != nil
@@ -68,8 +68,15 @@ final class CompressWindowController: NSWindowController {
         panel.title = String(localized: "Add to Archive")
         panel.isReleasedWhenClosed = false
         super.init(window: panel)
+        panel.delegate = self
         build(defaultFormat: defaultFormat)
         panel.center()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if NSApp.modalWindow === window {
+            NSApp.stopModal()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -352,25 +359,63 @@ final class CompressWindowController: NSWindowController {
 
     @objc private func okPressed() {
         let name = archiveField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { NSSound.beep(); return }
-
-        let pw = showPasswordCheck.state == .on ? passwordPlain.stringValue : passwordSecure.stringValue
-        let cf = showPasswordCheck.state == .on ? confirmPlain.stringValue : confirmSecure.stringValue
-        if !pw.isEmpty && pw != cf {
+        if let invalidMessage = NameGenerator.validate(name) ?? (name == "." || name == ".." ? String(localized: "A file name can't be “.” or “..”.") : nil) {
             let alert = NSAlert()
-            alert.messageText = String(localized: "Passwords do not match.")
-            alert.informativeText = String(localized: "Please enter the same password in both fields.")
+            alert.messageText = String(localized: "Invalid archive name.")
+            alert.informativeText = invalidMessage
             alert.runModal()
             return
         }
 
-        let dictArg = Self.dictChoices.indices.contains(dictPopup.indexOfSelectedItem) ? Self.dictChoices[dictPopup.indexOfSelectedItem].arg : ""
-        let rawSplit = splitCombo.stringValue.trimmingCharacters(in: .whitespaces)
-        let splitArg: String
-        if let preset = Self.splitChoices.first(where: { $0.title == rawSplit }) {
-            splitArg = preset.arg
+        let destinationURL = destinationFolder.appendingPathComponent(name)
+        var st = stat()
+        if lstat(destinationURL.path, &st) == 0 {
+            let alert = NSAlert()
+            alert.messageText = String(localized: "“\(name)” already exists.")
+            alert.informativeText = String(localized: "Do you want to replace it?")
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: String(localized: "Replace"))
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+
+        let pw: String
+        if passwordSecure.isEnabled {
+            let rawPw = showPasswordCheck.state == .on ? passwordPlain.stringValue : passwordSecure.stringValue
+            let cf = showPasswordCheck.state == .on ? confirmPlain.stringValue : confirmSecure.stringValue
+            if !rawPw.isEmpty && rawPw != cf {
+                let alert = NSAlert()
+                alert.messageText = String(localized: "Passwords do not match.")
+                alert.informativeText = String(localized: "Please enter the same password in both fields.")
+                alert.runModal()
+                return
+            }
+            pw = rawPw
         } else {
-            splitArg = rawSplit.lowercased()
+            pw = ""
+        }
+
+        let dictArg = (dictPopup.isEnabled && Self.dictChoices.indices.contains(dictPopup.indexOfSelectedItem))
+            ? Self.dictChoices[dictPopup.indexOfSelectedItem].arg
+            : ""
+
+        let splitArg: String
+        if splitCombo.isEnabled {
+            let rawSplit = splitCombo.stringValue.trimmingCharacters(in: .whitespaces)
+            if let preset = Self.splitChoices.first(where: { $0.title == rawSplit }) {
+                splitArg = preset.arg
+            } else {
+                splitArg = rawSplit.lowercased()
+            }
+            if !splitArg.isEmpty && !ArchiveService.isValidVolumeSize(splitArg) {
+                let alert = NSAlert()
+                alert.messageText = String(localized: "Invalid split volume size.")
+                alert.informativeText = String(localized: "Use a number followed by b, k, m, g, or t (for example 100m).")
+                alert.runModal()
+                return
+            }
+        } else {
+            splitArg = ""
         }
 
         result = ArchiveCompressionOptions(
@@ -380,10 +425,10 @@ final class CompressWindowController: NSWindowController {
             level: selectedLevel,
             method: selectedMethod,
             dictionarySize: dictArg,
-            solidArchive: solidCheck.state == .on,
+            solidArchive: solidCheck.isEnabled && solidCheck.state == .on,
             splitVolumeSize: splitArg,
             password: pw,
-            encryptFileNames: encryptNamesCheck.state == .on && !pw.isEmpty,
+            encryptFileNames: encryptNamesCheck.isEnabled && encryptNamesCheck.state == .on && !pw.isEmpty,
             deleteAfterCompression: deleteCheck.state == .on,
             excludeMacMetadata: metadataCheck.state == .on
         )

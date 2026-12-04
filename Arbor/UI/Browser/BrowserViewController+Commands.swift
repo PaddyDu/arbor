@@ -37,7 +37,7 @@ extension BrowserViewController: NSMenuItemValidation {
         return location.folderURL
     }
 
-    private func isRemovable(_ url: URL) -> Bool {
+    func isRemovable(_ url: URL) -> Bool {
         url.scheme != ArchiveService.entryScheme
             && !url.isVolumeRoot
             && !url.isTrashFolder
@@ -131,6 +131,22 @@ extension BrowserViewController: NSMenuItemValidation {
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.representedObject == nil, view.window?.firstResponder is NSText, let action = menuItem.action {
+            let textConflictingActions: Set<Selector> = [
+                #selector(moveToTrash(_:)),
+                #selector(deletePermanently(_:)),
+                #selector(openSelection(_:)),
+                #selector(goUpAction(_:)),
+                #selector(goBackAction(_:)),
+                #selector(goForwardAction(_:)),
+                #selector(duplicate(_:)),
+                #selector(renameSelection(_:)),
+                #selector(quickLook(_:)),
+                #selector(selectNone(_:)),
+                #selector(invertSelection(_:)),
+            ]
+            if textConflictingActions.contains(action) { return false }
+        }
         switch menuItem.action {
         case #selector(setViewModeFromMenu(_:)):
             menuItem.state = ViewMode.allCases.indices.contains(menuItem.tag) && ViewMode.allCases[menuItem.tag] == viewSettings.viewMode ? .on : .off
@@ -187,15 +203,31 @@ extension BrowserViewController: NSMenuItemValidation {
 
     func open(_ items: [FileItem], inNewTab: Bool = false) {
         // Browsing inside a virtual archive folder
-        if items.count == 1, items[0].isArchiveEntry, let parsed = ArchiveService.parseEntryURL(items[0].url) {
-            if parsed.isDirectory {
-                let target = Location.archive(url: parsed.archive, innerPath: parsed.innerPath)
-                if inNewTab { AppDelegate.shared.openTab(target, from: view.window) } else { navigate(to: target) }
-            } else {
+        if !items.isEmpty, items.allSatisfy(\.isArchiveEntry) {
+            let parsed = items.compactMap { ArchiveService.parseEntryURL($0.url) }
+            let folders = parsed.filter(\.isDirectory)
+            let files = parsed.filter { !$0.isDirectory }
+            if !files.isEmpty {
                 Task.detached(priority: .userInitiated) {
-                    if let extracted = try? ArchiveService.extractSingleEntry(archive: parsed.archive, innerPath: parsed.innerPath) {
-                        await MainActor.run { _ = NSWorkspace.shared.open(extracted) }
+                    var extracted: [URL] = []
+                    for entry in files {
+                        if let url = try? ArchiveService.extractSingleEntry(archive: entry.archive, innerPath: entry.innerPath) {
+                            extracted.append(url)
+                        }
                     }
+                    let extractedURLs = extracted
+                    await MainActor.run {
+                        for url in extractedURLs { _ = NSWorkspace.shared.open(url) }
+                    }
+                }
+            }
+            if folders.count == 1 && files.isEmpty && !inNewTab {
+                let target = Location.archive(url: folders[0].archive, innerPath: folders[0].innerPath)
+                navigate(to: target)
+            } else {
+                for entry in folders {
+                    let target = Location.archive(url: entry.archive, innerPath: entry.innerPath)
+                    AppDelegate.shared.openTab(target, from: view.window)
                 }
             }
             return
@@ -307,7 +339,10 @@ extension BrowserViewController: NSMenuItemValidation {
     // MARK: Rename
 
     @objc func renameSelection(_ sender: Any?) {
-        guard let presenter, let first = presenter.selectedItems.first else { return }
+        guard canPerform(#selector(renameSelection(_:))),
+              let presenter, let first = presenter.selectedItems.first else { return }
+        isStartingBatchRename = true
+        defer { isStartingBatchRename = false }
         renameBatch = presenter.selectedItems.count > 1 ? presenter.selectedItems : []
         presenter.beginRename(first.url)
     }
@@ -385,21 +420,21 @@ extension BrowserViewController: NSMenuItemValidation {
     // MARK: New
 
     @objc func newFolder(_ sender: Any?) {
-        guard let folder = location.folderURL,
+        guard let folder = location.folderURL, !location.isTrash,
               let created = FileOperationService.shared.newFolder(in: folder, window: view.window) else { return }
         presenter?.focusContent()
         selectAfterOperation([created], in: folder, rename: created)
     }
 
     @objc func newTextDocument(_ sender: Any?) {
-        guard let folder = location.folderURL,
+        guard let folder = location.folderURL, !location.isTrash,
               let created = FileOperationService.shared.newTextDocument(in: folder, window: view.window) else { return }
         presenter?.focusContent()
         selectAfterOperation([created], in: folder, rename: created)
     }
 
     @objc func newFromTemplate(_ sender: NSMenuItem) {
-        guard let folder = location.folderURL,
+        guard let folder = location.folderURL, !location.isTrash,
               let template = sender.representedObject as? NewItemTemplate,
               let created = FileOperationService.shared.newFile(from: template, in: folder, window: view.window) else { return }
         presenter?.focusContent()
@@ -483,7 +518,7 @@ extension BrowserViewController: NSMenuItemValidation {
         panel.directoryURL = parsed.archive.parentFolder
         panel.prompt = String(localized: "Extract")
         guard panel.runModal() == .OK, let dest = panel.url else { return }
-        FileOperationService.shared.extractArchiveEntry(archive: parsed.archive, innerPath: parsed.innerPath, to: dest, window: view.window) { _ in }
+        FileOperationService.shared.extractArchiveEntry(archive: parsed.archive, innerPath: parsed.innerPath, isDirectory: parsed.isDirectory, to: dest, window: view.window) { _ in }
     }
 
     // MARK: Aliases, Send to, Image Actions, Favorites, Zoom
@@ -511,20 +546,41 @@ extension BrowserViewController: NSMenuItemValidation {
 
     private func rotateImages(_ urls: [URL], degrees: Int) {
         guard !urls.isEmpty else { return }
-        Task.detached(priority: .userInitiated) {
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var failures: [String] = []
             for url in urls {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/usr/bin/sips")
                 process.arguments = ["-r", "\(degrees)", url.path]
+                process.standardInput = FileHandle.nullDevice
                 process.standardOutput = FileHandle.nullDevice
-                process.standardError = FileHandle.nullDevice
-                try? process.run()
-                process.waitUntilExit()
+                let errPipe = Pipe()
+                process.standardError = errPipe
+                do {
+                    try process.run()
+                    process.waitUntilExit()
+                    if process.terminationStatus != 0 {
+                        let data = errPipe.fileHandleForReading.readDataToEndOfFile()
+                        let detail = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        failures.append(detail.flatMap { $0.isEmpty ? nil : "\(url.lastPathComponent): \($0)" } ?? url.lastPathComponent)
+                    }
+                } catch {
+                    failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                }
             }
             let folders = Array(Set(urls.map { $0.parentFolder.pathKey })).map { URL(fileURLWithPath: $0, isDirectory: true) }
-            await MainActor.run {
+            let failedMessages = failures
+            await MainActor.run { [weak self] in
                 IconCache.invalidate()
+                ThumbnailProvider.shared.invalidate(urls: urls)
                 NotificationCenter.default.post(name: .arborFoldersChanged, object: nil, userInfo: ["folders": folders])
+                if !failedMessages.isEmpty {
+                    FileOperationService.shared.showAlert(
+                        message: String(localized: "Couldn't rotate image."),
+                        info: failedMessages.joined(separator: "\n"),
+                        window: self?.view.window
+                    )
+                }
             }
         }
     }
@@ -579,7 +635,7 @@ extension BrowserViewController: NSMenuItemValidation {
     }
 
     @objc func showProperties(_ sender: Any?) {
-        var urls = targetURLs(sender)
+        var urls = targetURLs(sender).filter { $0.scheme != ArchiveService.entryScheme }
         if urls.isEmpty, let folder = location.scopeURL { urls = [folder] }
         guard !urls.isEmpty else { return }
         PropertiesWindowController.show(for: urls)
@@ -677,6 +733,7 @@ extension BrowserViewController: NSMenuItemValidation {
 
     @objc func refresh(_ sender: Any?) {
         IconCache.invalidate()
+        ThumbnailProvider.shared.invalidateAll()
         reload()
         navigationPane.refreshAllLoaded()
     }

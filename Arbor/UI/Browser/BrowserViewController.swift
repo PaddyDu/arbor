@@ -20,8 +20,10 @@ final class BrowserViewController: NSViewController {
     private var pendingSelectionDeadline = Date.distantPast
     var pendingRename: URL?
     var renameBatch: [FileItem] = []
+    var isStartingBatchRename = false
     var lastTypeSelect = Date.distantPast
     var quickLookURLs: [URL] = []
+    var quickLookGeneration = 0
     var sharePicker: NSSharingServicePicker?
 
     enum SidePaneMode { case none, preview, details }
@@ -63,9 +65,11 @@ final class BrowserViewController: NSViewController {
     private var statusBarHeight: NSLayoutConstraint!
     private var observers: [NSObjectProtocol] = []
     private var didApplyInitialSplit = false
+    private let isSecondary: Bool
 
-    init(location: Location, select: [URL] = []) {
+    init(location: Location, select: [URL] = [], isSecondary: Bool = false) {
         let start = location.normalized
+        self.isSecondary = isSecondary
         history = NavigationHistory(start: start)
         viewSettings = FolderViewStore.shared.settings(for: start)
         super.init(nibName: nil, bundle: nil)
@@ -90,7 +94,7 @@ final class BrowserViewController: NSViewController {
         let split = splitController.splitView
         split.isVertical = true
         split.dividerStyle = .thin
-        split.autosaveName = "ArborMainSplit"
+        if !isSecondary { split.autosaveName = "ArborMainSplit" }
         splitController.view.wantsLayer = true
         splitController.view.layerContentsRedrawPolicy = .onSetNeedsDisplay
 
@@ -192,9 +196,32 @@ final class BrowserViewController: NSViewController {
             self?.preferencesChanged()
         })
         observers.append(center.addObserver(forName: .arborFoldersChanged, object: nil, queue: .main) { [weak self] note in
-            guard let self, let current = self.location.folderURL else { return }
+            guard let self else { return }
             let folders = note.userInfo?["folders"] as? [URL] ?? []
-            if folders.contains(where: { $0.isSameItem(as: current) }) { self.reload() }
+            switch self.location {
+            case .folder(let current):
+                if folders.contains(where: { $0.isSameItem(as: current) }) { self.reload() }
+            case .search(let root, _):
+                let folderKeys = Set(folders.map(\.pathKey))
+                let relevant = folders.contains(where: { $0.isSameItem(as: root) || $0.isDescendant(of: root) })
+                    || self.rawItems.contains(where: { folderKeys.contains($0.url.parentFolder.pathKey) })
+                guard relevant else { return }
+                self.rawItems = self.rawItems.compactMap { item in
+                    if item.isArchiveEntry {
+                        var st = stat()
+                        return ArchiveService.parseEntryURL(item.url).flatMap { lstat($0.archive.path, &st) == 0 ? item : nil }
+                    }
+                    var st = stat()
+                    guard lstat(item.url.path, &st) == 0 else { return nil }
+                    if folderKeys.contains(item.url.parentFolder.pathKey) {
+                        return FileItem(url: item.url) ?? item
+                    }
+                    return item
+                }
+                self.applyItems()
+            default:
+                break
+            }
         })
         observers.append(center.addObserver(forName: .arborClipboardChanged, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
@@ -226,7 +253,7 @@ final class BrowserViewController: NSViewController {
         super.viewDidAppear()
         guard !didApplyInitialSplit else { return }
         didApplyInitialSplit = true
-        if UserDefaults.standard.object(forKey: "NSSplitView Subview Frames ArborMainSplit") == nil {
+        if !isSecondary && UserDefaults.standard.object(forKey: "NSSplitView Subview Frames ArborMainSplit") == nil {
             splitController.splitView.setPosition(230, ofDividerAt: 0)
         }
         presenter?.focusContent()
@@ -234,7 +261,7 @@ final class BrowserViewController: NSViewController {
 
     // MARK: Navigation
 
-    /// Go somewhere new (adds to Back history). Opening a file path opens the file instead.
+    /// Go somewhere new (adds to Back history). Opening a file or package opens it via NSWorkspace.
     func navigate(to target: Location, select: Set<URL> = []) {
         let destination = target.normalized
         if case .folder(let url) = destination {
@@ -247,7 +274,8 @@ final class BrowserViewController: NSViewController {
                 )
                 return
             }
-            if !isDirectory.boolValue {
+            let isPackage = (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage ?? false
+            if !isDirectory.boolValue || isPackage {
                 NSWorkspace.shared.open(url)
                 return
             }
@@ -314,6 +342,7 @@ final class BrowserViewController: NSViewController {
         loadTask?.cancel()
         searchTask?.cancel()
         loadGeneration += 1
+        renameBatch = []
         isBusy = false
         rawItems = []
         items = []
@@ -363,6 +392,10 @@ final class BrowserViewController: NSViewController {
     }
 
     private func updateWindowTitle() {
+        if let controller = view.window?.windowController as? BrowserWindowController,
+           controller.activeBrowser !== self {
+            return
+        }
         // "Display the full path in the title bar" (the tab keeps the short name, as in Explorer).
         var title = location.title
         if Preferences.shared[.fullPathInTitleBar], case .folder(let url) = location { title = url.pathKey }
@@ -605,6 +638,9 @@ final class BrowserViewController: NSViewController {
     }
 
     func selectionDidChange() {
+        if !isStartingBatchRename && presenter?.isRenaming != true {
+            renameBatch = []
+        }
         let selection = selectedContentItems
         let files = selection.filter { !$0.isFolder }
         let size: Int64? = files.isEmpty ? nil : files.reduce(0) { $0 + ($1.size ?? 0) }
@@ -632,12 +668,13 @@ final class BrowserViewController: NSViewController {
 
     func updateCommandStates() {
         var state = CommandState()
-        state.canCreate = location.folderURL != nil
+        state.canCreate = location.folderURL != nil && !location.isTrash
         state.canCut = canPerform(#selector(cut(_:)))
         state.canCopy = canPerform(#selector(copy(_:)))
         state.canPaste = canPerform(#selector(paste(_:)))
         state.canRename = canPerform(#selector(renameSelection(_:)))
-        state.canShare = !selectedContentItems.isEmpty
+        let selection = selectedContentItems
+        state.canShare = !selection.isEmpty && !selection.contains(where: \.isArchiveEntry)
         state.canDelete = canPerform(#selector(moveToTrash(_:)))
         state.previewVisible = !previewSplitItem.isCollapsed && sidePaneMode == .preview
         state.detailsVisible = !previewSplitItem.isCollapsed && sidePaneMode == .details
@@ -679,9 +716,25 @@ final class BrowserViewController: NSViewController {
 
     // MARK: Panes
 
-    func setNavigationPaneVisible(_ visible: Bool) {
+    func focusContent() {
+        if location.isThisMac {
+            view.window?.makeFirstResponder(thisMacController.view)
+        } else {
+            presenter?.focusContent()
+        }
+    }
+
+    func setWatchingPaused(_ paused: Bool) {
+        if paused {
+            watcher.watch(nil)
+        } else if case .folder(let url) = location {
+            watcher.watch(url)
+        }
+    }
+
+    func setNavigationPaneVisible(_ visible: Bool, persist: Bool = true) {
         navigationSplitItem.animator().isCollapsed = !visible
-        Preferences.shared.showNavigationPane = visible
+        if persist { Preferences.shared.showNavigationPane = visible }
     }
 
     func setSidePane(_ mode: SidePaneMode) {

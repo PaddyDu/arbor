@@ -46,6 +46,7 @@ extension BrowserViewController {
             guard FileClipboard.shared.isCut else { return false }
             FileClipboard.shared.cancelCut()
         case (KeyCode.f2, []):
+            guard canPerform(#selector(renameSelection(_:))) else { return false }
             renameSelection(nil)
         case (KeyCode.d, [.option]), (KeyCode.f4, [.option]):
             focusAddressBar(nil)
@@ -78,6 +79,7 @@ extension BrowserViewController {
         case (KeyCode.p, [.option, .shift]):
             toggleDetailsPane(nil)
         case (KeyCode.n, [.control, .shift]):
+            guard canPerform(#selector(newFolder(_:))) else { return false }
             newFolder(nil)
         case (KeyCode.space, []):
             if Date().timeIntervalSince(lastTypeSelect) < 1 { return false }  // part of type-to-select
@@ -134,8 +136,18 @@ extension BrowserViewController: ItemPresenterDelegate {
         itemMenu(for: items)
     }
 
+    func presenter(_ presenter: ItemPresenter, requestRename item: FileItem) {
+        guard !location.isTrash, isRemovable(item.url) else { return }
+        renameBatch = []
+        presenter.beginRename(item.url)
+    }
+
     func presenter(_ presenter: ItemPresenter, rename item: FileItem, to newName: String) -> Bool {
         commitRename(of: item, to: newName)
+    }
+
+    func presenterDidCancelRename(_ presenter: ItemPresenter) {
+        renameBatch = []
     }
 
     func presenter(_ presenter: ItemPresenter, didChangeSort sort: SortOrder) {
@@ -143,12 +155,27 @@ extension BrowserViewController: ItemPresenterDelegate {
     }
 
     func presenter(_ presenter: ItemPresenter, dropOperationFor info: NSDraggingInfo, onto folder: FileItem?) -> NSDragOperation {
-        guard let destination = folder?.folderURL ?? location.folderURL else { return [] }
+        guard let destination = folder?.folderURL ?? location.folderURL, destination.isFileURL else { return [] }
+        if destination.isTrashFolder {
+            let urls = DragDrop.fileURLs(from: info)
+            guard !urls.isEmpty, urls.allSatisfy({ isRemovable($0) && !$0.parentFolder.isTrashFolder }) else { return [] }
+            return .move
+        }
+        if destination.isDescendant(of: TrashService.shared.trashURL) { return [] }
         return DragDrop.operation(for: info, destination: destination)
     }
 
     func presenter(_ presenter: ItemPresenter, acceptDrop info: NSDraggingInfo, onto folder: FileItem?) -> Bool {
-        guard let destination = folder?.folderURL ?? location.folderURL else { return false }
+        guard let destination = folder?.folderURL ?? location.folderURL, destination.isFileURL else { return false }
+        if destination.isTrashFolder {
+            let urls = DragDrop.fileURLs(from: info).filter { isRemovable($0) && !$0.parentFolder.isTrashFolder }
+            guard !urls.isEmpty else { return false }
+            DispatchQueue.main.async { [weak self] in
+                FileOperationService.shared.trash(urls, window: self?.view.window)
+            }
+            return true
+        }
+        if destination.isDescendant(of: TrashService.shared.trashURL) { return false }
         return acceptDrop(info, into: destination)
     }
 
@@ -184,7 +211,7 @@ extension BrowserViewController: NavigationPaneDelegate {
     func navigationPane(_ pane: NavigationPaneController, dropOperationFor info: NSDraggingInfo, into folder: URL) -> NSDragOperation {
         if folder.isTrashFolder {
             let urls = DragDrop.fileURLs(from: info)
-            guard !urls.isEmpty, urls.allSatisfy({ !$0.parentFolder.isTrashFolder && !$0.isTrashFolder && !$0.isVolumeRoot }) else { return [] }
+            guard !urls.isEmpty, urls.allSatisfy({ isRemovable($0) && !$0.parentFolder.isTrashFolder }) else { return [] }
             return .move
         }
         return DragDrop.operation(for: info, destination: folder)
@@ -192,7 +219,7 @@ extension BrowserViewController: NavigationPaneDelegate {
 
     func navigationPane(_ pane: NavigationPaneController, acceptDrop info: NSDraggingInfo, into folder: URL) -> Bool {
         if folder.isTrashFolder {
-            let urls = DragDrop.fileURLs(from: info).filter { !$0.parentFolder.isTrashFolder && !$0.isTrashFolder && !$0.isVolumeRoot }
+            let urls = DragDrop.fileURLs(from: info).filter { isRemovable($0) && !$0.parentFolder.isTrashFolder }
             guard !urls.isEmpty else { return false }
             DispatchQueue.main.async { [weak self] in
                 FileOperationService.shared.trash(urls, window: self?.view.window)
@@ -283,7 +310,8 @@ extension BrowserViewController: AddressBarDelegate {
             return
         }
         switch location {
-        case .search(let root, _):
+        case .search(let root, let existing):
+            if existing == trimmed { return }
             history.replaceCurrent(with: .search(root: root, query: trimmed))
             displayLocation()
         case .folder(let root):
@@ -333,6 +361,8 @@ extension BrowserViewController: QLPreviewPanelDataSource, QLPreviewPanelDelegat
     }
 
     func prepareQuickLookURLs(for selection: [FileItem], panel: QLPreviewPanel) {
+        quickLookGeneration += 1
+        let generation = quickLookGeneration
         let regular = selection.filter { !$0.isArchiveEntry }.map(\.url)
         let archiveEntries = selection.filter { $0.isArchiveEntry && !$0.isFolder }
         quickLookURLs = regular
@@ -347,7 +377,9 @@ extension BrowserViewController: QLPreviewPanelDataSource, QLPreviewPanelDelegat
             }
             guard !extracted.isEmpty else { return }
             DispatchQueue.main.async {
-                guard let self, let panel, panel.isVisible, panel.dataSource === self else { return }
+                guard let self,
+                      self.quickLookGeneration == generation,
+                      let panel, panel.isVisible, panel.dataSource === self else { return }
                 self.quickLookURLs = regular + extracted
                 panel.reloadData()
             }
@@ -364,7 +396,8 @@ extension BrowserViewController: QLPreviewPanelDataSource, QLPreviewPanelDelegat
     }
 
     func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
-        quickLookURLs[index] as NSURL
+        guard quickLookURLs.indices.contains(index) else { return nil }
+        return quickLookURLs[index] as NSURL
     }
 
     /// Arrow keys in the Quick Look panel move the selection in the folder view.

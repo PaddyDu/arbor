@@ -77,20 +77,32 @@ final class FileOperationService {
         return changes
     }
 
+    private static func pathExists(_ url: URL) -> Bool {
+        var st = stat()
+        return lstat(url.path, &st) == 0
+    }
+
     private func didApply(_ changes: [FileChange], actionName: String) {
         guard !changes.isEmpty else { return }
         var touchedTrash = false
+        var trashedPairs: [(original: URL, trashURL: URL)] = []
+        var restoredFromTrash: [URL] = []
         for change in changes {
             switch change {
             case let .trashed(original, trashURL):
                 touchedTrash = true
-                if let trashURL { TrashService.shared.record(original: original, trashURL: trashURL) }
+                if let trashURL { trashedPairs.append((original: original, trashURL: trashURL)) }
             case let .moved(from, _):
-                if from.parentFolder.isTrashFolder { touchedTrash = true }
+                if from.parentFolder.isTrashFolder {
+                    touchedTrash = true
+                    restoredFromTrash.append(from)
+                }
             default:
                 break
             }
         }
+        TrashService.shared.record(trashedPairs)
+        TrashService.shared.forget(restoredFromTrash)
         registerUndo(for: changes, actionName: actionName)
         var folderKeys = Set(changes.flatMap(\.affectedFolders).map(\.pathKey))
         if touchedTrash {
@@ -105,6 +117,21 @@ final class FileOperationService {
         let inverse = changes.reversed().compactMap(\.inverse)
         guard !inverse.isEmpty else { return }
         undoManager.registerUndo(withTarget: self) { service in
+            // If a trashed original needed by Undo was permanently deleted, don't trash the replacement before failing.
+            let missingMoveSource = inverse.first { op in
+                if case .move(let from, _) = op, from.parentFolder.isTrashFolder {
+                    return !Self.pathExists(from)
+                }
+                return false
+            }
+            if let missingMoveSource {
+                service.showAlert(
+                    message: String(localized: "Couldn't undo “\(actionName)”."),
+                    info: String(localized: "“\(missingMoveSource.itemName)” is no longer in the Trash."),
+                    window: NSApp.keyWindow
+                )
+                return
+            }
             // Runs synchronously so NSUndoManager files the reverse action under Redo.
             service.runNow(inverse, actionName: actionName, window: NSApp.keyWindow)
         }
@@ -255,8 +282,9 @@ final class FileOperationService {
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
         run(urls.map { .remove($0) }, actionName: "Delete", progressTitle: "Deleting \(Format.items(urls.count))", window: window) { _, _ in
-            if urls.contains(where: { $0.parentFolder.isTrashFolder }) {
-                TrashService.shared.forget(urls)
+            let removed = urls.filter { !Self.pathExists($0) }
+            if removed.contains(where: { $0.parentFolder.isTrashFolder }) {
+                TrashService.shared.forget(removed)
                 NotificationCenter.default.post(name: .arborTrashChanged, object: self)
             }
             let folders = Array(Set(urls.map { $0.parentFolder.pathKey })).map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -265,6 +293,26 @@ final class FileOperationService {
     }
 
     // MARK: - Rename and create
+
+    /// Executes a multi-step rename atomically by rolling back completed steps on failure so
+    /// temporary `.arbor-rename-*` dotfiles are never left behind.
+    private func runAtomicRenames(_ ops: [FileOp], actionName: String, window: NSWindow?) -> [FileChange] {
+        let engine = FileOpEngine(fileManager: FileManager.default)
+        var changes: [FileChange] = []
+        for op in ops {
+            do {
+                if let change = try engine.apply(op) { changes.append(change) }
+            } catch {
+                for change in changes.reversed() {
+                    if let inverse = change.inverse { _ = try? engine.apply(inverse) }
+                }
+                present(error, window: window)
+                return []
+            }
+        }
+        didApply(changes, actionName: actionName)
+        return changes
+    }
 
     /// Renames one item. Returns the new URL, or nil if nothing changed.
     @discardableResult
@@ -277,7 +325,7 @@ final class FileOperationService {
         }
         let destination = url.deletingLastPathComponent().appendingPathComponent(trimmed)
         let caseOnly = destination.pathKey.lowercased() == url.pathKey.lowercased()
-        if !caseOnly && FileManager.default.fileExists(atPath: destination.path) {
+        if !caseOnly && Self.pathExists(destination) {
             showAlert(message: String(localized: "There is already a file with the same name in this location."), info: String(localized: "“\(trimmed)”"), window: window)
             return nil
         }
@@ -289,7 +337,7 @@ final class FileOperationService {
         } else {
             ops = [.move(url, destination)]
         }
-        let changes = runNow(ops, actionName: "Rename", window: window)
+        let changes = runAtomicRenames(ops, actionName: "Rename", window: window)
         return changes.count == ops.count ? destination : nil
     }
 
@@ -300,24 +348,34 @@ final class FileOperationService {
             return []
         }
         let originals = urls.map { url -> (name: String, isFolder: Bool) in
-            let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            let isFolder = (values?.isDirectory == true) && (values?.isPackage != true)
             return (url.lastPathComponent, isFolder)
         }
-        let names = NameGenerator.batchNames(base: base.trimmingCharacters(in: .whitespaces), originals: originals)
-        let batchPaths = Set(urls.map { $0.pathKey.lowercased() })
+        let names = NameGenerator.batchNames(base: base.trimmingCharacters(in: .whitespacesAndNewlines), originals: originals)
+        var candidates: [(from: URL, to: URL)] = zip(urls, names)
+            .filter { $0.0.lastPathComponent != $0.1 }
+            .map { ($0.0, $0.0.deletingLastPathComponent().appendingPathComponent($0.1)) }
+        while true {
+            let movablePaths = Set(candidates.map { $0.from.pathKey.lowercased() })
+            let filtered = candidates.filter { item in
+                let destKey = item.to.pathKey.lowercased()
+                return !Self.pathExists(item.to) || movablePaths.contains(destKey)
+            }
+            if filtered.count == candidates.count { break }
+            candidates = filtered
+        }
         // Two passes through temporary names so items can swap names safely.
         var firstPass: [FileOp] = []
         var secondPass: [FileOp] = []
         var results: [(from: URL, to: URL)] = []
-        for (url, name) in zip(urls, names) where url.lastPathComponent != name {
-            let destination = url.deletingLastPathComponent().appendingPathComponent(name)
-            if FileManager.default.fileExists(atPath: destination.path) && !batchPaths.contains(destination.pathKey.lowercased()) { continue }
-            let temp = url.deletingLastPathComponent().appendingPathComponent(".arbor-rename-\(UUID().uuidString)")
-            firstPass.append(.move(url, temp))
-            secondPass.append(.move(temp, destination))
-            results.append((from: url, to: destination))
+        for candidate in candidates {
+            let temp = candidate.from.deletingLastPathComponent().appendingPathComponent(".arbor-rename-\(UUID().uuidString)")
+            firstPass.append(.move(candidate.from, temp))
+            secondPass.append(.move(temp, candidate.to))
+            results.append(candidate)
         }
-        let changes = runNow(firstPass + secondPass, actionName: "Rename", window: window)
+        let changes = runAtomicRenames(firstPass + secondPass, actionName: "Rename", window: window)
         return changes.count == firstPass.count * 2 ? results : []
     }
 
@@ -492,7 +550,7 @@ final class FileOperationService {
     }
 
     /// Extracts a single entry from an archive into `destinationFolder`.
-    func extractArchiveEntry(archive: URL, innerPath: String, to destinationFolder: URL, window: NSWindow?, completion: @escaping (URL?) -> Void) {
+    func extractArchiveEntry(archive: URL, innerPath: String, isDirectory: Bool = false, to destinationFolder: URL, window: NSWindow?, completion: @escaping (URL?) -> Void) {
         let entryName = (innerPath as NSString).lastPathComponent
         let title = String(localized: "Extracting “\(entryName)”")
         let progressWindow = ProgressWindowController(title: title, progress: nil)
@@ -500,7 +558,7 @@ final class FileOperationService {
         Task.detached(priority: .userInitiated) {
             let result: Result<URL, Error>
             do {
-                result = .success(try ArchiveService.extractSingleEntry(archive: archive, innerPath: innerPath, to: destinationFolder))
+                result = .success(try ArchiveService.extractSingleEntry(archive: archive, innerPath: innerPath, to: destinationFolder, isDirectory: isDirectory))
             } catch {
                 result = .failure(error)
             }

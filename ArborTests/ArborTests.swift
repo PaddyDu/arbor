@@ -283,6 +283,7 @@ final class SearchServiceTests: XCTestCase {
 
 final class FolderMergeTests: XCTestCase {
     private var root: URL!
+    private var trashedURLs: [URL] = []
     private let fm = FileManager.default
 
     override func setUpWithError() throws {
@@ -297,7 +298,13 @@ final class FolderMergeTests: XCTestCase {
         }
     }
 
-    override func tearDownWithError() throws { try? fm.removeItem(at: root) }
+    override func tearDownWithError() throws {
+        try? fm.removeItem(at: root)
+        for trashed in trashedURLs {
+            try? fm.removeItem(at: trashed)
+        }
+        trashedURLs = []
+    }
 
     private func url(_ path: String) -> URL { root.appendingPathComponent(path) }
     private func read(_ path: String) -> String? { try? String(contentsOf: url(path), encoding: .utf8) }
@@ -312,7 +319,13 @@ final class FolderMergeTests: XCTestCase {
     /// Applies the ops like FileOperationService does and returns the changes (for undo).
     private func apply(_ ops: [FileOp]) throws -> [FileChange] {
         let engine = FileOpEngine(fileManager: fm)
-        return try ops.compactMap { try engine.apply($0) }
+        let changes = try ops.compactMap { try engine.apply($0) }
+        for change in changes {
+            if case let .trashed(_, trashURL) = change, let trashURL {
+                trashedURLs.append(trashURL)
+            }
+        }
+        return changes
     }
 
     private func undo(_ changes: [FileChange]) throws {
@@ -440,7 +453,7 @@ final class NetworkLocationTests: XCTestCase {
 
 final class FileClipboardTests: XCTestCase {
     func testCutCopyCancelAndClear() {
-        let clipboard = FileClipboard.shared
+        let clipboard = FileClipboard(pasteboard: .withUniqueName())
         let sample = URL(fileURLWithPath: "/tmp/arbor-clipboard-test.txt")
         clipboard.write([sample], cut: true)
         XCTAssertTrue(clipboard.isCut)
@@ -647,6 +660,7 @@ final class WindowLayoutTests: XCTestCase {
     func testWindowShrinksAndIgnoresLongAddressOrSearchText() throws {
         let controller = BrowserWindowController(location: .home)
         let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         window.orderBack(nil)
@@ -691,6 +705,7 @@ final class WindowLayoutTests: XCTestCase {
     func testLongContentHostMessageDoesNotExpandWindow() throws {
         let controller = BrowserWindowController(location: .home)
         let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         window.orderBack(nil)
@@ -717,5 +732,348 @@ final class WindowLayoutTests: XCTestCase {
 
         controller.browser.setSidePane(.none)
         window.close()
+    }
+}
+
+final class SecurityAndCoreRegressionTests: XCTestCase {
+    func testArchiveURLPathKeysAreDistinct() {
+        let archive = URL(fileURLWithPath: "/tmp/demo.zip")
+        let a = ArchiveService.entryURL(archive: archive, innerPath: "a.txt", isDirectory: false)
+        let b = ArchiveService.entryURL(archive: archive, innerPath: "b.txt", isDirectory: false)
+        XCTAssertNotEqual(a.pathKey, "")
+        XCTAssertNotEqual(a.pathKey, b.pathKey)
+        XCTAssertFalse(a.isSameItem(as: b))
+    }
+
+    func testParseByteSizeRejectsInfinityAndOverflow() {
+        XCTAssertNil(ParsedSearchQuery.parseByteSize("inf"))
+        XCTAssertNil(ParsedSearchQuery.parseByteSize("1e20"))
+        XCTAssertNil(ParsedSearchQuery.parseByteSize("99999999999GB"))
+        XCTAssertEqual(ParsedSearchQuery.parseByteSize("1.5GB"), 1_500_000_000)
+    }
+
+    func testArchiveServiceRejectsZipSlipAndInvalidArchiveName() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-sec-test-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let sample = temp.appendingPathComponent("hello.txt")
+        try Data("ok".utf8).write(to: sample)
+
+        XCTAssertFalse(ArchiveService.isSafeArchiveEntryPath("../evil.txt"))
+        XCTAssertFalse(ArchiveService.isSafeArchiveEntryPath("a/../../evil.txt"))
+        XCTAssertFalse(ArchiveService.isSafeArchiveEntryPath("/etc/passwd"))
+        XCTAssertFalse(ArchiveService.isSafeArchiveEntryPath("-flag"))
+
+        let badOptions = ArchiveCompressionOptions(archiveName: "../escape.zip", destinationFolder: temp, format: .zip)
+        XCTAssertThrowsError(try ArchiveService.compress([sample], options: badOptions))
+
+        let dashFile = temp.appendingPathComponent("-T")
+        try Data("dash".utf8).write(to: dashFile)
+        let zipOut = try ArchiveService.compress([dashFile, sample], format: .zip, into: temp)
+        XCTAssertTrue(fm.fileExists(atPath: zipOut.path))
+    }
+
+    func testRemoveEmptyFolderRefusesNonEmptyDirectory() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-rmdir-test-\(UUID().uuidString)", isDirectory: true)
+        let child = temp.appendingPathComponent("keep.txt")
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: child)
+        defer { try? fm.removeItem(at: temp) }
+
+        let engine = FileOpEngine(fileManager: fm)
+        XCTAssertNil(try engine.apply(.removeEmptyFolder(temp)))
+        XCTAssertTrue(fm.fileExists(atPath: child.path))
+    }
+
+    func testPathResolverLocalBinAndPackagesAndTilde() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-path-test-\(UUID().uuidString)", isDirectory: true)
+        let localBin = temp.appendingPathComponent("bin", isDirectory: true)
+        try fm.createDirectory(at: localBin, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        XCTAssertEqual(PathResolver.resolve("bin", relativeTo: temp), .location(.folder(localBin.normalizedFolder)))
+        XCTAssertEqual(PathResolver.resolve("~", relativeTo: nil), .location(.folder(fm.realHomeDirectory.normalizedFolder)))
+
+        let appCheck: PathResolver.ExistsCheck = { path in
+            if path == "/Applications/Test.app" { return (true, false) }
+            return (false, false)
+        }
+        XCTAssertEqual(PathResolver.resolve("/Applications/Test.app", relativeTo: nil, check: appCheck),
+                       .file(URL(fileURLWithPath: "/Applications/Test.app", isDirectory: false)))
+    }
+
+    func testFinderTagsDoNotFollowSymlinks() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-tag-test-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let target = temp.appendingPathComponent("target.txt")
+        let link = temp.appendingPathComponent("link.txt")
+        try Data("hello".utf8).write(to: target)
+        try fm.createSymbolicLink(at: link, withDestinationURL: target)
+
+        try FinderTags.setTags([FinderTag(name: "Red", color: .red)], for: link)
+        XCTAssertTrue(FinderTags.tags(for: target).isEmpty)
+        XCTAssertEqual(FinderTags.tags(for: link).map(\.name), ["Red"])
+    }
+
+    func testPreferencesGroupByAndUnmountedFavorites() {
+        let store = FolderViewStore.shared
+        let prefs = Preferences.shared
+        let savedDefault = prefs.defaultViewSettings
+        let savedFavs = prefs.storedFavoriteFiles
+        defer {
+            prefs.defaultViewSettings = savedDefault
+            prefs.storedFavoriteFiles = savedFavs
+        }
+
+        let custom = FolderViewSettings(viewMode: .largeIcons, sort: SortOrder(key: .size, ascending: false), groupBy: .type)
+        store.applyToAllFolders(custom)
+        XCTAssertEqual(prefs.defaultViewSettings.groupBy, .type)
+
+        let missing = URL(fileURLWithPath: "/Volumes/UnmountedDrive/secret.txt")
+        prefs.storedFavoriteFiles = [missing]
+        XCTAssertTrue(prefs.isFavorite(missing))
+        let other = URL(fileURLWithPath: "/tmp")
+        prefs.toggleFavorite(other)
+        XCTAssertTrue(prefs.storedFavoriteFiles.contains(where: { $0.isSameItem(as: missing) }))
+    }
+}
+
+final class Batch1CRegressionTests: XCTestCase {
+    func testThumbnailProviderKeysAndInvalidation() {
+        let provider = ThumbnailProvider()
+        let url = URL(fileURLWithPath: "/tmp/photo.png")
+        let t1 = Date(timeIntervalSinceReferenceDate: 100)
+        let t2 = Date(timeIntervalSinceReferenceDate: 200)
+        let img1 = NSImage(size: NSSize(width: 10, height: 10))
+        let img2 = NSImage(size: NSSize(width: 12, height: 12))
+
+        provider.store(img1, for: url, size: 96, scale: 2, modified: t1)
+        provider.store(img2, for: url, size: 96, scale: 2, modified: t2)
+
+        XCTAssertTrue(provider.cachedThumbnail(for: url, size: 96, scale: 2, modified: t1) === img1)
+        XCTAssertTrue(provider.cachedThumbnail(for: url, size: 96, scale: 2, modified: t2) === img2)
+        XCTAssertNil(provider.cachedThumbnail(for: url, size: 96, scale: 1, modified: t1))
+
+        let archiveEntry = FileItem(
+            url: ArchiveService.entryURL(archive: URL(fileURLWithPath: "/tmp/demo.zip"), innerPath: "pic.png", isDirectory: false),
+            name: "pic.png",
+            isDirectory: false,
+            isPackage: false,
+            isSymbolicLink: false,
+            isAlias: false,
+            isHidden: false,
+            size: 100,
+            modified: nil,
+            created: nil,
+            kind: "PNG image",
+            contentType: .png,
+            linkedFolderURL: nil
+        )
+        XCTAssertFalse(ThumbnailProvider.wantsThumbnail(archiveEntry))
+
+        provider.invalidate(urls: [url])
+        XCTAssertNil(provider.cachedThumbnail(for: url, size: 96, scale: 2, modified: t1))
+        XCTAssertNil(provider.cachedThumbnail(for: url, size: 96, scale: 2, modified: t2))
+
+        provider.store(img1, for: url, size: 96, scale: 2, modified: t1)
+        provider.invalidateAll()
+        XCTAssertNil(provider.cachedThumbnail(for: url, size: 96, scale: 2, modified: t1))
+    }
+
+    @MainActor
+    func testDetailsControllersHaveIndependentHeaderMenuUpdaters() throws {
+        let first = DetailsViewController()
+        let second = DetailsViewController()
+        _ = first.view
+        _ = second.view
+
+        let firstMenu = try XCTUnwrap(first.tableView.headerView?.menu)
+        let secondMenu = try XCTUnwrap(second.tableView.headerView?.menu)
+
+        let typeID = DetailsViewController.Column.type.rawValue
+        let firstCol = try XCTUnwrap(first.tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(typeID)))
+        let secondCol = try XCTUnwrap(second.tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(typeID)))
+        let prevFirstHidden = firstCol.isHidden
+        let prevSecondHidden = secondCol.isHidden
+        defer {
+            firstCol.isHidden = prevFirstHidden
+            secondCol.isHidden = prevSecondHidden
+        }
+
+        firstCol.isHidden = true
+        secondCol.isHidden = false
+
+        firstMenu.delegate?.menuNeedsUpdate?(firstMenu)
+        secondMenu.delegate?.menuNeedsUpdate?(secondMenu)
+
+        let firstItem = try XCTUnwrap(firstMenu.items.first { ($0.representedObject as? String) == typeID })
+        let secondItem = try XCTUnwrap(secondMenu.items.first { ($0.representedObject as? String) == typeID })
+        XCTAssertEqual(firstItem.state, .off)
+        XCTAssertEqual(secondItem.state, .on)
+    }
+
+    @MainActor
+    func testBrowserWindowControllerDualPaneAndSupplementalTarget() throws {
+        let prefs = Preferences.shared
+        let savedNav = prefs.showNavigationPane
+        defer { prefs.showNavigationPane = savedNav }
+
+        prefs.showNavigationPane = true
+        let controller = BrowserWindowController(location: .thisMac)
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        controller.toggleDualPane()
+        XCTAssertTrue(prefs.showNavigationPane)
+        XCTAssertTrue(controller.isDualPaneVisible)
+
+        let target = controller.supplementalTarget(forAction: #selector(BrowserViewController.goUpAction(_:)), sender: nil)
+        XCTAssertTrue((target as AnyObject?) === controller.activeBrowser)
+    }
+
+    func testFileClipboardClearAfterMovePreservesCopy() {
+        let pb = NSPasteboard.withUniqueName()
+        let clipboard = FileClipboard(pasteboard: pb)
+        let urlA = URL(fileURLWithPath: "/tmp/a.txt")
+        let urlB = URL(fileURLWithPath: "/tmp/b.txt")
+
+        clipboard.write([urlA], cut: true)
+        XCTAssertTrue(clipboard.isCut)
+        clipboard.clearAfterMove()
+        XCTAssertFalse(clipboard.isCut)
+        XCTAssertFalse(clipboard.hasFiles)
+
+        clipboard.write([urlB], cut: false)
+        XCTAssertFalse(clipboard.isCut)
+        clipboard.clearAfterMove()
+        XCTAssertTrue(clipboard.hasFiles)
+        XCTAssertEqual(clipboard.fileURLs.map(\.pathKey), [urlB.pathKey])
+    }
+
+    @MainActor
+    func testStatusBarSpinnerDoesNotOverlapDetailsButton() {
+        let status = StatusBarView(frame: NSRect(x: 0, y: 0, width: 320, height: 26))
+        status.update(itemCount: 12345, selectedCount: 6789, selectedSize: 987_654_321)
+        status.setBusy(true)
+        status.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(status.spinner.frame.maxX, status.detailsButton.frame.minX + 0.5)
+    }
+}
+
+final class Wave2RegressionTests: XCTestCase {
+    func testTransferPlannerPreservesPackageExtensionOnCopyAndKeepBoth() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-pkg-test-\(UUID().uuidString)", isDirectory: true)
+        let srcDir = temp.appendingPathComponent("src", isDirectory: true)
+        let dstDir = temp.appendingPathComponent("dst", isDirectory: true)
+        let appSrc = srcDir.appendingPathComponent("MyApp.app", isDirectory: true)
+        let appExisting = dstDir.appendingPathComponent("MyApp.app", isDirectory: true)
+        try fm.createDirectory(at: appSrc.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: appExisting.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let planner = TransferPlanner(
+            askAboutFile: { _ in (.keepBoth, false) },
+            askAboutFolder: { _ in XCTFail("Package should not prompt for folder merge"); return (.keepBoth, false) }
+        )
+
+        // Same-folder duplicate preserves .app extension
+        let dupOps = try planner.plan(sources: [appSrc], into: srcDir, move: false).get()
+        XCTAssertEqual(dupOps, [.copy(appSrc, srcDir.appendingPathComponent("MyApp - Copy.app"))])
+
+        // Keep Both into destination with existing MyApp.app preserves .app extension
+        let keepOps = try planner.plan(sources: [appSrc], into: dstDir, move: false).get()
+        XCTAssertEqual(keepOps, [.copy(appSrc, dstDir.appendingPathComponent("MyApp (2).app"))])
+    }
+
+    func testTransferPlannerIntraBatchReplaceEmitsTrash() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-replace-test-\(UUID().uuidString)", isDirectory: true)
+        let dirA = temp.appendingPathComponent("A", isDirectory: true)
+        let dirB = temp.appendingPathComponent("B", isDirectory: true)
+        let dest = temp.appendingPathComponent("Dest", isDirectory: true)
+        try fm.createDirectory(at: dirA, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dirB, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let fileA = dirA.appendingPathComponent("note.txt")
+        let fileB = dirB.appendingPathComponent("note.txt")
+        try Data("A".utf8).write(to: fileA)
+        try Data("B".utf8).write(to: fileB)
+
+        let planner = TransferPlanner(
+            askAboutFile: { _ in (.replace, false) },
+            askAboutFolder: { _ in (.skip, false) }
+        )
+        let ops = try planner.plan(sources: [fileA, fileB], into: dest, move: false).get()
+        let destFile = dest.appendingPathComponent("note.txt")
+        XCTAssertEqual(ops, [.copy(fileA, destFile), .trash(destFile), .copy(fileB, destFile)])
+    }
+
+    func testEmptyZipArchiveListsEmptyWithoutThrowing() async throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-emptyzip-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let template = NewItemTemplate(
+            id: "zip",
+            title: "ZIP",
+            defaultBaseName: "Empty",
+            fileExtension: "zip",
+            source: .emptyZip,
+            appBundleID: nil
+        )
+        let zipURL = try NewItemTemplates.create(template, in: temp)
+        let listed = try await ArchiveService.listItems(in: zipURL, at: "")
+        XCTAssertTrue(listed.isEmpty)
+    }
+
+    func testPathResolverPreservesSymlinks() {
+        XCTAssertEqual(
+            PathResolver.resolve("/tmp", relativeTo: nil),
+            .location(.folder(URL(fileURLWithPath: "/tmp", isDirectory: true).normalizedFolder))
+        )
+    }
+
+    @MainActor
+    func testValidateMenuItemDisablesFileShortcutsWhenEditingText() throws {
+        let controller = BrowserWindowController(location: .home)
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        let browser = controller.browser
+        let tempFile = URL(fileURLWithPath: "/tmp/arbor-dummy-\(UUID().uuidString).txt")
+        FileManager.default.createFile(atPath: tempFile.path, contents: Data())
+        defer { try? FileManager.default.removeItem(at: tempFile) }
+
+        browser.addressBar.beginEditing()
+        window.layoutIfNeeded()
+        XCTAssertTrue(window.firstResponder is NSText)
+
+        let trashItem = NSMenuItem(title: "Delete", action: #selector(BrowserViewController.moveToTrash(_:)), keyEquivalent: "\u{8}")
+        trashItem.representedObject = nil
+        XCTAssertFalse(browser.validateMenuItem(trashItem))
+
+        // Explicit context menu items with representedObject remain enabled as intended
+        let contextItem = NSMenuItem(title: "Delete", action: #selector(BrowserViewController.moveToTrash(_:)), keyEquivalent: "")
+        contextItem.representedObject = [tempFile]
+        XCTAssertTrue(browser.validateMenuItem(contextItem))
     }
 }

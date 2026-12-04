@@ -8,6 +8,7 @@ final class PreviewPaneController: NSViewController {
     private let nameLabel = NSTextField.label("", size: 13, weight: .semibold)
     private let infoLabel = NSTextField(wrappingLabelWithString: "")
     private var shownURL: URL?
+    private var previewGeneration = 0
     /// Used instead of Quick Look when "Show preview handlers in preview pane" is off.
     private let iconView = NSImageView()
 
@@ -65,22 +66,49 @@ final class PreviewPaneController: NSViewController {
 
     func show(_ items: [FileItem]) {
         guard isViewLoaded else { return }
+        previewGeneration += 1
+        let generation = previewGeneration
         if items.count == 1, let item = items.first {
             let handlers = Preferences.shared[.previewHandlers]
             messageLabel.isHidden = true
-            previewView?.isHidden = !handlers
-            iconView.isHidden = handlers
             nameLabel.isHidden = false
             infoLabel.isHidden = false
-            if handlers {
-                if shownURL?.isSameItem(as: item.url) != true {
-                    previewView?.previewItem = item.url as NSURL
-                    shownURL = item.url
-                }
-            } else {
+            if item.isArchiveEntry {
                 previewView?.previewItem = nil
                 shownURL = nil
-                iconView.image = IconCache.icon(for: item.url)
+                previewView?.isHidden = true
+                iconView.isHidden = false
+                iconView.image = item.isFolder
+                    ? NSWorkspace.shared.icon(for: .folder)
+                    : NSWorkspace.shared.icon(for: item.contentType ?? .data)
+                if handlers, !item.isFolder, let parsed = ArchiveService.parseEntryURL(item.url) {
+                    let archive = parsed.archive
+                    let innerPath = parsed.innerPath
+                    let entryURL = item.url
+                    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                        guard let extracted = try? ArchiveService.extractSingleEntry(archive: archive, innerPath: innerPath) else { return }
+                        DispatchQueue.main.async {
+                            guard let self, self.previewGeneration == generation else { return }
+                            self.previewView?.previewItem = extracted as NSURL
+                            self.shownURL = entryURL
+                            self.previewView?.isHidden = false
+                            self.iconView.isHidden = true
+                        }
+                    }
+                }
+            } else {
+                previewView?.isHidden = !handlers
+                iconView.isHidden = handlers
+                if handlers {
+                    if shownURL?.isSameItem(as: item.url) != true {
+                        previewView?.previewItem = item.url as NSURL
+                        shownURL = item.url
+                    }
+                } else {
+                    previewView?.previewItem = nil
+                    shownURL = nil
+                    iconView.image = IconCache.icon(for: item.url)
+                }
             }
             nameLabel.stringValue = item.name
             var info = [item.kind]

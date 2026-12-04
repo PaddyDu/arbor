@@ -43,7 +43,7 @@ enum NameGenerator {
     }
 
     /// Characters macOS will not accept in a file name.
-    static let invalidCharacters = CharacterSet(charactersIn: "/:")
+    static let invalidCharacters = CharacterSet(charactersIn: "/:\0")
 
     static func validate(_ name: String) -> String? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

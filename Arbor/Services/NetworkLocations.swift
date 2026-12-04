@@ -23,6 +23,14 @@ enum NetworkLocations {
     private static let storageKey = "NetworkLocations"
     private static let recentKey = "RecentServers"
 
+    /// Strips embedded passwords so credentials are never persisted in UserDefaults or shown in alerts.
+    static func sanitized(_ url: URL) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.password != nil else { return url }
+        components.password = nil
+        return components.url ?? url
+    }
+
     /// Accepts `smb://nas/share`, `\\nas\share` (Windows style) and bare `nas/share` (assumed SMB).
     static func normalizedURL(_ text: String) -> URL? {
         var address = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -32,8 +40,17 @@ enum NetworkLocations {
         } else if !address.contains("://") {
             address = "smb://" + address
         }
-        guard let url = URL(string: address.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? address),
-              let scheme = url.scheme?.lowercased(), schemes.contains(scheme), url.host != nil else { return nil }
+        let parsed: URL?
+        if let direct = URL(string: address), direct.scheme != nil {
+            parsed = direct
+        } else {
+            var allowed = CharacterSet.urlFragmentAllowed
+            allowed.insert(charactersIn: "%[]")
+            parsed = address.addingPercentEncoding(withAllowedCharacters: allowed).flatMap { URL(string: $0) }
+        }
+        guard let url = parsed,
+              let scheme = url.scheme?.lowercased(), schemes.contains(scheme),
+              let host = url.host, !host.isEmpty else { return nil }
         return url
     }
 
@@ -58,8 +75,10 @@ enum NetworkLocations {
     }
 
     static func save(_ location: NetworkLocation) {
-        var list = saved.filter { $0.address.lowercased() != location.address.lowercased() }
-        list.append(location)
+        let safeAddress = sanitized(location.url ?? URL(fileURLWithPath: "/")).absoluteString
+        let clean = location.url != nil ? NetworkLocation(address: safeAddress, reconnectAtLaunch: location.reconnectAtLaunch) : location
+        var list = saved.filter { $0.address.lowercased() != clean.address.lowercased() }
+        list.append(clean)
         saved = list
     }
 
@@ -77,11 +96,14 @@ enum NetworkLocations {
     /// The mount point of an already-connected share, if any.
     static func mountedURL(for url: URL) -> URL? {
         guard let host = url.host?.lowercased() else { return nil }
+        let scheme = url.scheme?.lowercased()
         let share = url.path.split(separator: "/").first.map { String($0).lowercased() }
         let keys: [URLResourceKey] = [.volumeURLForRemountingKey]
         for volume in FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: []) ?? [] {
             guard let remote = (try? volume.resourceValues(forKeys: Set(keys)))?.volumeURLForRemounting,
                   remote.host?.lowercased() == host else { continue }
+            if let scheme, let remoteScheme = remote.scheme?.lowercased(), scheme != remoteScheme { continue }
+            if let port = url.port, let remotePort = remote.port, port != remotePort { continue }
             let remoteShare = remote.path.split(separator: "/").first.map { String($0).lowercased() }
             if share == nil || remoteShare == share { return volume.normalizedFolder }
         }
@@ -92,6 +114,7 @@ enum NetworkLocations {
     static func connect(_ url: URL, completion: @escaping (Result<URL, Error>) -> Void) {
         if let mounted = mountedURL(for: url) { return completion(.success(mounted)) }
         var request: AsyncRequestID?
+        let safeString = sanitized(url).absoluteString
         let status = NetFSMountURLAsync(url as CFURL, nil, nil, nil, nil, nil, &request, DispatchQueue.main) { status, _, mountpoints in
             let points = (mountpoints as? [String]) ?? []
             if status == 0, let first = points.first {
@@ -100,7 +123,7 @@ enum NetworkLocations {
             } else if status == Int32(ECANCELED) || status == Int32(userCanceledErr) {
                 completion(.failure(CocoaError(.userCancelled)))
             } else {
-                let message = String(localized: "Arbor couldn't connect to “\(url.absoluteString)”.")
+                let message = String(localized: "Arbor couldn't connect to “\(safeString)”.")
                 completion(.failure(NSError(domain: NSPOSIXErrorDomain, code: Int(status), userInfo: [NSLocalizedDescriptionKey: message])))
             }
         }
@@ -157,8 +180,9 @@ enum ConnectToServerDialog {
                 problem.runModal()
                 continue
             }
-            var recent = NetworkLocations.recentServers.filter { $0 != field.stringValue }
-            recent.insert(field.stringValue, at: 0)
+            let safeAddress = NetworkLocations.sanitized(url).absoluteString
+            var recent = NetworkLocations.recentServers.filter { $0 != safeAddress }
+            recent.insert(safeAddress, at: 0)
             NetworkLocations.recentServers = recent
             return Answer(url: url, remember: remember.state == .on, reconnect: reconnect.state == .on && remember.state == .on)
         }

@@ -173,6 +173,7 @@ final class Preferences {
     private static let defaultViewModeKey = "DefaultViewMode"
     private static let defaultSortKeyKey = "DefaultSortKey"
     private static let defaultSortAscendingKey = "DefaultSortAscending"
+    private static let defaultGroupByKey = "DefaultGroupBy"
 
     private init() {
         var registered: [String: Any] = [
@@ -180,6 +181,7 @@ final class Preferences {
             Self.defaultViewModeKey: ViewMode.details.rawValue,
             Self.defaultSortKeyKey: SortKey.name.rawValue,
             Self.defaultSortAscendingKey: true,
+            Self.defaultGroupByKey: GroupKey.none.rawValue,
         ]
         for option in FolderOption.allCases { registered[option.rawValue] = option.defaultValue }
         defaults.register(defaults: registered)
@@ -252,12 +254,14 @@ final class Preferences {
         get {
             let mode = ViewMode(rawValue: defaults.string(forKey: Self.defaultViewModeKey) ?? "") ?? .details
             let key = SortKey(rawValue: defaults.string(forKey: Self.defaultSortKeyKey) ?? "") ?? .name
-            return FolderViewSettings(viewMode: mode, sort: SortOrder(key: key, ascending: defaults.bool(forKey: Self.defaultSortAscendingKey)))
+            let groupBy = GroupKey(rawValue: defaults.string(forKey: Self.defaultGroupByKey) ?? "") ?? .none
+            return FolderViewSettings(viewMode: mode, sort: SortOrder(key: key, ascending: defaults.bool(forKey: Self.defaultSortAscendingKey)), groupBy: groupBy)
         }
         set {
             defaults.set(newValue.viewMode.rawValue, forKey: Self.defaultViewModeKey)
             defaults.set(newValue.sort.key.rawValue, forKey: Self.defaultSortKeyKey)
             defaults.set(newValue.sort.ascending, forKey: Self.defaultSortAscendingKey)
+            defaults.set(newValue.groupBy.rawValue, forKey: Self.defaultGroupByKey)
         }
     }
 
@@ -294,10 +298,9 @@ final class Preferences {
 
     private static let favoritesKey = "FavoriteFiles"
 
-    var favoriteFiles: [URL] {
+    var storedFavoriteFiles: [URL] {
         get {
-            let paths = defaults.stringArray(forKey: Self.favoritesKey) ?? []
-            return paths.map { URL(fileURLWithPath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
+            (defaults.stringArray(forKey: Self.favoritesKey) ?? []).map { URL(fileURLWithPath: $0) }
         }
         set {
             defaults.set(newValue.map(\.pathKey), forKey: Self.favoritesKey)
@@ -305,18 +308,27 @@ final class Preferences {
         }
     }
 
+    var favoriteFiles: [URL] {
+        get {
+            storedFavoriteFiles.filter { FileManager.default.fileExists(atPath: $0.path) }
+        }
+        set {
+            storedFavoriteFiles = newValue
+        }
+    }
+
     func isFavorite(_ url: URL) -> Bool {
-        favoriteFiles.contains { $0.isSameItem(as: url) }
+        storedFavoriteFiles.contains { $0.isSameItem(as: url) }
     }
 
     func toggleFavorite(_ url: URL) {
-        var current = favoriteFiles
+        var current = storedFavoriteFiles
         if let idx = current.firstIndex(where: { $0.isSameItem(as: url) }) {
             current.remove(at: idx)
         } else {
             current.insert(url, at: 0)
         }
-        favoriteFiles = current
+        storedFavoriteFiles = current
     }
 }
 
@@ -385,14 +397,18 @@ final class RecentItems {
     }
 
     func recordFolderVisit(_ url: URL) {
-        let before = frequentFolders()
-        folderCounts[url.pathKey, default: 0] += 1
+        let key = url.pathKey
+        let prevCount = folderCounts[key] ?? 0
+        let newCount = prevCount + 1
+        folderCounts[key] = newCount
         if folderCounts.count > 500 {
-            // Forget the least-used folders.
-            for (key, _) in folderCounts.sorted(by: { $0.value < $1.value }).prefix(100) { folderCounts.removeValue(forKey: key) }
+            // Forget the least-used folders, never evicting the just-visited folder.
+            for (victim, _) in folderCounts.filter({ $0.key != key }).sorted(by: { $0.value < $1.value }).prefix(100) {
+                folderCounts.removeValue(forKey: victim)
+            }
         }
         UserDefaults.standard.set(folderCounts, forKey: foldersKey)
-        if frequentFolders() != before { NotificationCenter.default.post(name: .arborRecentsChanged, object: self) }
+        if newCount >= 3 { NotificationCenter.default.post(name: .arborRecentsChanged, object: self) }
     }
 
     func recordFileOpen(_ url: URL) {
@@ -403,14 +419,15 @@ final class RecentItems {
         NotificationCenter.default.post(name: .arborRecentsChanged, object: self)
     }
 
-    /// Folders visited at least three times, most used first — excluding Home and pinned folders.
+    /// Folders visited at least three times, most used first — excluding Home, Trash, and pinned folders.
     func frequentFolders(limit: Int = 6) -> [URL] {
         #if DEBUG
         if DemoRedactor.enabled { return [] }
         #endif
         let home = FileManager.default.realHomeDirectory.pathKey
+        let trash = FileManager.default.userTrashURL.pathKey
         return folderCounts
-            .filter { $0.value >= 3 && $0.key != home }
+            .filter { $0.value >= 3 && $0.key != home && $0.key != trash }
             .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
             .map { URL(fileURLWithPath: $0.key, isDirectory: true) }
             .filter { !Preferences.shared.isPinned($0) && FileManager.default.fileExists(atPath: $0.path) }

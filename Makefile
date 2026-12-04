@@ -13,7 +13,7 @@ run: build
 	open $(APP_DEBUG)
 
 test: project
-	xcodebuild -project Arbor.xcodeproj -scheme Arbor -derivedDataPath $(DERIVED) test
+	xcodebuild -project Arbor.xcodeproj -scheme Arbor -destination 'platform=macOS' -derivedDataPath $(DERIVED) test
 
 app: project
 	xcodebuild -project Arbor.xcodeproj -scheme Arbor -configuration Release -derivedDataPath $(DERIVED) build

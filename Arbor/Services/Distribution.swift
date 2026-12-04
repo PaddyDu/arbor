@@ -31,12 +31,25 @@ enum SandboxAccess {
         guard Edition.isAppStore else { return }
         let stored = UserDefaults.standard.array(forKey: bookmarksKey) as? [Data] ?? []
         var refreshed: [Data] = []
+        var seenPaths = Set(active.map(\.pathKey))
         for data in stored {
             var stale = false
-            guard let url = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale),
-                  url.startAccessingSecurityScopedResource() else { continue }
-            active.append(url)
-            refreshed.append(stale ? ((try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)) ?? data) : data)
+            do {
+                let url = try URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale)
+                if url.startAccessingSecurityScopedResource() {
+                    guard seenPaths.insert(url.pathKey).inserted else {
+                        url.stopAccessingSecurityScopedResource()
+                        continue
+                    }
+                    active.append(url)
+                    refreshed.append(stale ? ((try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)) ?? data) : data)
+                } else {
+                    refreshed.append(data)
+                }
+            } catch {
+                // Keep bookmarks for unmounted external/network volumes so they aren't lost across launches.
+                refreshed.append(data)
+            }
         }
         UserDefaults.standard.set(refreshed, forKey: bookmarksKey)
     }
@@ -56,6 +69,10 @@ enum SandboxAccess {
         guard panel.runModal() == .OK, let url = panel.url,
               let data = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil),
               url.startAccessingSecurityScopedResource() else { return false }
+        if active.contains(where: { $0.isSameItem(as: url) }) {
+            url.stopAccessingSecurityScopedResource()
+            return true
+        }
         active.append(url)
         var stored = UserDefaults.standard.array(forKey: bookmarksKey) as? [Data] ?? []
         stored.append(data)

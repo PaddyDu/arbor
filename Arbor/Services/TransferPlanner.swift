@@ -35,17 +35,22 @@ struct TransferPlanner {
     }
 
     func plan(sources: [URL], into folder: URL, move: Bool) -> Result<[FileOp], Failure> {
-        for source in sources where source.isSameItem(as: folder) || folder.isDescendant(of: source) {
+        for source in sources where isSameFileSystemItem(source, folder) || isDescendantItem(folder, of: source) {
             return .failure(.intoItself(name: source.lastPathComponent))
         }
         var state = State()
-        for source in sources where !source.parentFolder.isSameItem(as: folder) {
+        let caseSensitive = isCaseSensitiveVolume(folder)
+        var seenNames = Set<String>()
+        for source in sources where !isSameFileSystemItem(source.parentFolder, folder) {
+            let key = caseSensitive ? source.lastPathComponent : source.lastPathComponent.lowercased()
             let destination = folder.appendingPathComponent(source.lastPathComponent)
-            guard exists(destination) else { continue }
-            if isMergeableFolder(source) && isMergeableFolder(destination) {
-                state.folderConflictsLeft += 1
-            } else {
-                state.fileConflictsLeft += 1
+            let onDisk = exists(destination)
+            if onDisk || !seenNames.insert(key).inserted {
+                if isMergeableFolder(source) && (!onDisk || isMergeableFolder(destination)) {
+                    state.folderConflictsLeft += 1
+                } else {
+                    state.fileConflictsLeft += 1
+                }
             }
         }
         var ops: [FileOp] = []
@@ -61,27 +66,32 @@ struct TransferPlanner {
 
     /// `insideMerge`: folders inside a folder being merged merge too, without asking again (as in Explorer).
     private func planLevel(sources: [URL], into folder: URL, move: Bool, insideMerge: Bool, state: inout State, ops: inout [FileOp]) throws {
-        var plannedNames = Set<String>()
+        let caseSensitive = isCaseSensitiveVolume(folder)
+        func nameKey(_ name: String) -> String { caseSensitive ? name : name.lowercased() }
+        var plannedFolders: [String: Bool] = [:]
         func taken(_ name: String) -> Bool {
-            plannedNames.contains(name.lowercased()) || exists(folder.appendingPathComponent(name))
+            plannedFolders[nameKey(name)] != nil || exists(folder.appendingPathComponent(name))
         }
 
         for source in sources {
             let isFolder = isFolderLike(source)
 
-            if source.parentFolder.isSameItem(as: folder) {
+            if isSameFileSystemItem(source.parentFolder, folder) {
                 guard !move else { continue }  // Moving onto itself does nothing.
                 let name = NameGenerator.copyName(for: source.lastPathComponent, isFolder: isFolder, exists: taken)
-                plannedNames.insert(name.lowercased())
+                plannedFolders[nameKey(name)] = isMergeableFolder(source)
                 ops.append(.copy(source, folder.appendingPathComponent(name)))
                 continue
             }
 
             let destination = folder.appendingPathComponent(source.lastPathComponent)
             let transfer: (URL) -> FileOp = { move ? .move(source, $0) : .copy(source, $0) }
+            let key = nameKey(source.lastPathComponent)
+            let onDisk = exists(destination)
+            let plannedIsFolder = plannedFolders[key]
 
-            guard exists(destination) || plannedNames.contains(source.lastPathComponent.lowercased()) else {
-                plannedNames.insert(source.lastPathComponent.lowercased())
+            guard onDisk || plannedIsFolder != nil else {
+                plannedFolders[key] = isMergeableFolder(source)
                 ops.append(transfer(destination))
                 continue
             }
@@ -89,11 +99,11 @@ struct TransferPlanner {
             func keepBoth() {
                 let (base, ext) = NameGenerator.split(source.lastPathComponent, isFolder: isFolder)
                 let name = NameGenerator.uniqueName(base: base, ext: ext, exists: taken)
-                plannedNames.insert(name.lowercased())
+                plannedFolders[nameKey(name)] = isMergeableFolder(source)
                 ops.append(transfer(folder.appendingPathComponent(name)))
             }
 
-            if isMergeableFolder(source) && isMergeableFolder(destination) {
+            if isMergeableFolder(source) && onDisk && isMergeableFolder(destination) {
                 let choice: FolderChoice
                 if insideMerge {
                     choice = .merge
@@ -113,7 +123,7 @@ struct TransferPlanner {
                 case .keepBoth:
                     keepBoth()
                 case .merge:
-                    let children = (try? fileManager.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: [])) ?? []
+                    let children = try fileManager.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: [])
                     let sorted = children.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
                     // Clashes inside the merged folders count towards "Do this for the next N conflicts".
                     for child in sorted where exists(destination.appendingPathComponent(child.lastPathComponent)) {
@@ -144,6 +154,7 @@ struct TransferPlanner {
                 continue
             case .replace:
                 ops.append(.trash(destination))
+                plannedFolders[key] = isMergeableFolder(source)
                 ops.append(transfer(destination))
             case .keepBoth:
                 keepBoth()
@@ -152,11 +163,39 @@ struct TransferPlanner {
     }
 
     private func exists(_ url: URL) -> Bool {
-        fileManager.fileExists(atPath: url.path)
+        var st = stat()
+        return lstat(url.path, &st) == 0
+    }
+
+    private func isCaseSensitiveVolume(_ folder: URL) -> Bool {
+        (try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames ?? false
+    }
+
+    private func canonicalPath(_ url: URL) -> String {
+        if let canon = (try? url.resourceValues(forKeys: [.canonicalPathKey]))?.canonicalPath {
+            return canon
+        }
+        return url.resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    private func isSameFileSystemItem(_ a: URL, _ b: URL) -> Bool {
+        if let idA = (try? a.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier as? NSObject,
+           let idB = (try? b.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier as? NSObject {
+            return idA.isEqual(idB)
+        }
+        return canonicalPath(a) == canonicalPath(b)
+    }
+
+    private func isDescendantItem(_ candidate: URL, of ancestor: URL) -> Bool {
+        let c = canonicalPath(candidate)
+        let a = canonicalPath(ancestor)
+        if a == "/" { return c != "/" }
+        return c == a || c.hasPrefix(a.hasSuffix("/") ? a : a + "/")
     }
 
     private func isFolderLike(_ url: URL) -> Bool {
-        (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
+        guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]) else { return false }
+        return values.isDirectory == true && values.isPackage != true
     }
 
     /// Real folders merge; packages such as .app bundles behave like files.

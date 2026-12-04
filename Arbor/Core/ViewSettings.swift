@@ -124,7 +124,8 @@ enum FileGrouping {
         case .none:
             return ("", 0)
         case .name:
-            guard let first = item.name.uppercased().unicodeScalars.first else { return (String(localized: "Other"), 9) }
+            let folded = item.name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current).uppercased()
+            guard let first = folded.unicodeScalars.first else { return (String(localized: "Other"), 9) }
             switch first {
             case "0"..."9": return ("0 – 9", 0)
             case "A"..."H": return ("A – H", 1)

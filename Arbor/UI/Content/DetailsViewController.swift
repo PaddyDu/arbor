@@ -48,6 +48,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
     private var deferredShow: (items: [FileItem], context: PresentationContext)?
     private var hoveredRow = -1
     private let pointToSelect = PointToSelect()
+    private let headerMenuUpdater = HeaderMenuStateUpdater()
     private var nameColumnIndex: Int? { tableView.tableColumns.firstIndex { $0.identifier == Column.name.identifier } }
 
     enum Column: String, CaseIterable {
@@ -144,7 +145,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         }
         tableView.onSlowClick = { [weak self] row in
             guard let self, let item = self.item(row) else { return }
-            self.beginRename(item.url)
+            self.delegate?.presenter(self, requestRename: item)
         }
         tableView.isSingleClickMode = { [weak self] in self?.context.display.singleClickToOpen ?? false }
         tableView.onSingleClickOpen = { [weak self] row in
@@ -180,12 +181,30 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         return responder === tableView || responder.isDescendant(of: tableView)
     }
 
+    var isRenaming: Bool { renamingURL != nil }
+
     func show(items newItems: [FileItem], context newContext: PresentationContext, scrollToTop: Bool) {
-        if renamingURL != nil {
-            deferredShow = (newItems, newContext)
-            return
+        if let activeURL = renamingURL {
+            if !scrollToTop {
+                deferredShow = (newItems, newContext)
+                return
+            }
+            renameCancelled = true
+            renamingURL = nil
+            deferredShow = nil
+            if let row = row(of: activeURL), let col = nameColumnIndex,
+               let cell = tableView.view(atColumn: col, row: row, makeIfNecessary: false) as? NameCellView {
+                cell.setEditing(false)
+            }
+            view.window?.endEditing(for: nil)
+            view.window?.makeFirstResponder(tableView)
+            renameCancelled = false
+            delegate?.presenterDidCancelRename(self)
         }
         deferredShow = nil
+        hoveredRow = -1
+        tableView.resetHover()
+        pointToSelect.cancel()
         let previouslySelected = Set(selectedItems.map(\.url.pathKey))
         if scrollToTop || newContext.groupBy != context.groupBy {
             collapsedGroups = []
@@ -351,10 +370,12 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         guard let item = items.first(where: { $0.url.isSameItem(as: url) }) else { return }
         let original = item.displayName(showExtensions: context.showExtensions)
         let newName = field.stringValue
-        if renameCancelled || newName == original || newName.trimmingCharacters(in: .whitespaces).isEmpty {
+        if renameCancelled || newName == original || newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             field.stringValue = original
+            delegate?.presenterDidCancelRename(self)
         } else if delegate?.presenter(self, rename: item, to: newName) != true {
             field.stringValue = original
+            delegate?.presenterDidCancelRename(self)
         }
         renameCancelled = false
         if let deferred = deferredShow {
@@ -389,8 +410,8 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         let fit = NSMenuItem(title: String(localized: "Size All Columns to Fit"), action: #selector(sizeColumnsToFit), keyEquivalent: "")
         fit.target = self
         menu.addItem(fit)
-        menu.delegate = HeaderMenuStateUpdater.shared
-        HeaderMenuStateUpdater.shared.tableView = tableView
+        headerMenuUpdater.tableView = tableView
+        menu.delegate = headerMenuUpdater
         return menu
     }
 
@@ -473,7 +494,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
             cell.textField?.delegate = self
             cell.representedURL = item.url
             cell.imageView?.image = IconCache.fastIcon(for: item)
-            if IconCache.cachedIcon(for: item.url) == nil {
+            if !item.isArchiveEntry, IconCache.cachedIcon(for: item.url) == nil {
                 let targetURL = item.url
                 IconCache.loadIcon(for: targetURL) { [weak cell] image in
                     guard let cell, cell.representedURL?.isSameItem(as: targetURL) == true else { return }
@@ -565,7 +586,8 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
     // MARK: Drag and drop
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        item(row).map { $0.url as NSURL }
+        guard let item = item(row), !item.isArchiveEntry else { return nil }
+        return item.url as NSURL
     }
 
     private func dropTarget(row: Int, operation: NSTableView.DropOperation) -> FileItem? {
@@ -586,7 +608,6 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
 
 /// Keeps the checkmarks in the column-header menu in sync with the visible columns.
 final class HeaderMenuStateUpdater: NSObject, NSMenuDelegate {
-    static let shared = HeaderMenuStateUpdater()
     weak var tableView: NSTableView?
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -692,6 +713,14 @@ final class ExplorerTableView: NSTableView {
         onHover?(next)
     }
 
+    func resetHover() {
+        if hoveredRow >= 0 {
+            let previous = hoveredRow
+            hoveredRow = -1
+            setNeedsDisplay(rect(ofRow: previous))
+        }
+    }
+
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         if hoveredRow >= 0 {
@@ -777,6 +806,16 @@ final class ExplorerTableView: NSTableView {
             y: min(max(anchor.y, bounds.minY), bounds.maxY)
         )
         var dragged = false
+        defer {
+            if dragged {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                marqueeOverlay.isHidden = true
+                marqueeOverlay.frame = .zero
+                CATransaction.commit()
+                marqueeOverlay.removeFromSuperview()
+            }
+        }
         while let next = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
             if next.type == .leftMouseUp { break }
             let rawPoint = convert(next.locationInWindow, from: nil)
@@ -801,6 +840,9 @@ final class ExplorerTableView: NSTableView {
             marqueeOverlay.frame = box
             CATransaction.commit()
             autoscroll(with: next)
+            if marqueeOverlay.superview === self, subviews.last !== marqueeOverlay {
+                addSubview(marqueeOverlay, positioned: .above, relativeTo: nil)
+            }
             let range = rows(in: box)
             var matched = IndexSet()
             if range.length > 0 {
@@ -810,13 +852,6 @@ final class ExplorerTableView: NSTableView {
                 }
             }
             selectRowIndexes(baseSelection.union(matched), byExtendingSelection: false)
-        }
-        if dragged {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            marqueeOverlay.isHidden = true
-            marqueeOverlay.frame = .zero
-            CATransaction.commit()
         }
     }
 
@@ -960,7 +995,7 @@ final class NameCellView: NSTableCellView {
         field.backgroundColor = editing ? .textBackgroundColor : .clear
         field.isBordered = editing
         field.lineBreakMode = editing ? .byClipping : .byTruncatingTail
-        if editing { tagDotsView.isHidden = true }
+        tagDotsView.isHidden = editing || (tagDotsView.image == nil)
     }
 }
 

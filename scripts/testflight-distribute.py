@@ -84,16 +84,13 @@ def is_already_in_review_error(status: int, payload: dict) -> bool:
         return False
     text = json.dumps(payload).lower()
     markers = [
-        "already",
-        "in_review",
-        "in review",
+        "already in review",
+        "already_in_review",
         "waiting_for_review",
         "waiting for review",
-        "another build",
-        "state_error",
-        "cannot be submitted",
+        "another build is already",
         "submission already exists",
-        "beta_app_review_submission",
+        "only one build can be in review",
     ]
     return any(m in text for m in markers)
 
@@ -114,6 +111,8 @@ def wait_for_build(asc: ASCClient, app_id: str, version: str, build_number: str,
             "GET",
             f"/v1/builds?filter[app]={app_id}&filter[version]={q_ver}&include=preReleaseVersion,betaAppReviewSubmission&limit=20",
         )
+        if status in (401, 403):
+            raise RuntimeError(f"Authentication/authorization error ({status}) polling build: {data}")
         if status == 200:
             included = {
                 (item["type"], item["id"]): item
@@ -125,7 +124,7 @@ def wait_for_build(asc: ASCClient, app_id: str, version: str, build_number: str,
                 if pre_rel:
                     pre_obj = included.get((pre_rel["type"], pre_rel["id"]))
                     pre_ver = pre_obj.get("attributes", {}).get("version") if pre_obj else None
-                if version and pre_ver and pre_ver != version:
+                if version and pre_ver != version:
                     continue
                 state = b["attributes"].get("processingState", "")
                 print(f"Build {pre_ver or version} ({build_number}) [id={b['id']}]: processingState={state}", flush=True)
@@ -183,13 +182,15 @@ def ensure_beta_app_metadata(asc: ASCClient, app_id: str, description: str, feed
             if not attrs.get("demoAccountRequired"):
                 patch["demoAccountRequired"] = False
             if patch:
-                asc.request(
+                st_patch, resp_patch = asc.request(
                     "PATCH",
                     f"/v1/betaAppReviewDetails/{det['id']}",
                     {"data": {"type": "betaAppReviewDetails", "id": det["id"], "attributes": patch}},
                 )
+                if st_patch not in (200, 204):
+                    raise RuntimeError(f"Failed to update betaAppReviewDetails ({st_patch}): {resp_patch}")
         if not feedback_email:
-            feedback_email = attrs.get("contactEmail") or fallback_contact.get("contactEmail", "")
+            feedback_email = attrs.get("contactEmail") or os.environ.get("BETA_CONTACT_EMAIL", "") or fallback_contact.get("contactEmail", "")
 
     status, data = asc.request("GET", f"/v1/apps/{app_id}/betaAppLocalizations")
     existing = {loc["attributes"]["locale"]: loc for loc in data.get("data", [])} if status == 200 else {}
@@ -202,16 +203,18 @@ def ensure_beta_app_metadata(asc: ASCClient, app_id: str, description: str, feed
         if feedback_email and not attrs.get("feedbackEmail"):
             patch["feedbackEmail"] = feedback_email
         if patch:
-            asc.request(
+            st_loc, resp_loc = asc.request(
                 "PATCH",
                 f"/v1/betaAppLocalizations/{loc['id']}",
                 {"data": {"type": "betaAppLocalizations", "id": loc["id"], "attributes": patch}},
             )
+            if st_loc not in (200, 204):
+                raise RuntimeError(f"Failed to update betaAppLocalizations ({st_loc}): {resp_loc}")
     else:
         attrs = {"locale": "en-US", "description": description}
         if feedback_email:
             attrs["feedbackEmail"] = feedback_email
-        asc.request(
+        st_loc, resp_loc = asc.request(
             "POST",
             "/v1/betaAppLocalizations",
             {
@@ -222,26 +225,34 @@ def ensure_beta_app_metadata(asc: ASCClient, app_id: str, description: str, feed
                 }
             },
         )
+        if st_loc not in (200, 201):
+            raise RuntimeError(f"Failed to create betaAppLocalizations ({st_loc}): {resp_loc}")
 
 
-def ensure_export_compliance_and_notes(asc: ASCClient, build_id: str, whats_new: str):
-    # Mark usesNonExemptEncryption=false if needed
-    asc.request(
-        "PATCH",
-        f"/v1/builds/{build_id}",
-        {"data": {"type": "builds", "id": build_id, "attributes": {"usesNonExemptEncryption": False}}},
-    )
+def ensure_export_compliance_and_notes(asc: ASCClient, build: dict, whats_new: str):
+    build_id = build["id"]
+    # Mark usesNonExemptEncryption=false only when unset (Info-AppStore.plist usually sets it)
+    if build.get("attributes", {}).get("usesNonExemptEncryption") is None:
+        st_enc, resp_enc = asc.request(
+            "PATCH",
+            f"/v1/builds/{build_id}",
+            {"data": {"type": "builds", "id": build_id, "attributes": {"usesNonExemptEncryption": False}}},
+        )
+        if st_enc not in (200, 204):
+            raise RuntimeError(f"Failed to update export compliance ({st_enc}): {resp_enc}")
     # Ensure en-US BetaBuildLocalization has "What to Test"
     status, data = asc.request("GET", f"/v1/builds/{build_id}/betaBuildLocalizations")
     existing = {loc["attributes"]["locale"]: loc["id"] for loc in data.get("data", [])} if status == 200 else {}
     if "en-US" in existing:
-        asc.request(
+        st_note, resp_note = asc.request(
             "PATCH",
             f"/v1/betaBuildLocalizations/{existing['en-US']}",
             {"data": {"type": "betaBuildLocalizations", "id": existing["en-US"], "attributes": {"whatsNew": whats_new}}},
         )
+        if st_note not in (200, 204):
+            raise RuntimeError(f"Failed to update betaBuildLocalizations ({st_note}): {resp_note}")
     else:
-        asc.request(
+        st_note, resp_note = asc.request(
             "POST",
             "/v1/betaBuildLocalizations",
             {
@@ -252,6 +263,8 @@ def ensure_export_compliance_and_notes(asc: ASCClient, build_id: str, whats_new:
                 }
             },
         )
+        if st_note not in (200, 201):
+            raise RuntimeError(f"Failed to create betaBuildLocalizations ({st_note}): {resp_note}")
 
 
 def ensure_external_group(asc: ASCClient, app_id: str, group_name: str) -> dict:
@@ -313,7 +326,7 @@ def main() -> int:
         "BETA_APP_DESCRIPTION",
         "Arbor Files is a native macOS file manager that brings the Windows File Explorer experience to Mac — "
         "including folder tree navigation, clickable breadcrumbs, real Cut & Paste, 8 view layouts, collapsible groups, "
-        "Details & Preview panes, Spotlight-backed search, and 11 languages.",
+        "Details & Preview panes, Spotlight-backed search, and 20 languages.",
     )
     feedback_email = os.environ.get("BETA_FEEDBACK_EMAIL", "")
     timeout = int(os.environ.get("POLL_TIMEOUT_SEC", "900"))
@@ -327,7 +340,7 @@ def main() -> int:
     build_id = build["id"]
 
     ensure_beta_app_metadata(asc, app_id, beta_description, feedback_email)
-    ensure_export_compliance_and_notes(asc, build_id, whats_new)
+    ensure_export_compliance_and_notes(asc, build, whats_new)
 
     group = ensure_external_group(asc, app_id, group_name)
     group_id = group["id"]
@@ -345,7 +358,7 @@ def main() -> int:
     elif st_add == 409:
         print(f"Build {build_id} is already attached to external group '{group_name}'.", flush=True)
     else:
-        print(f"Warning: attaching build to group returned {st_add}: {add_resp}", flush=True)
+        raise RuntimeError(f"Failed to attach build to group '{group_name}' ({st_add}): {add_resp}")
 
     # Check if a build is already in review / waiting for review before submitting.
     existing_review = any_build_in_review(asc, app_id)

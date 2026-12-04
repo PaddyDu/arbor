@@ -202,6 +202,7 @@ final class TileView: NSView {
     var menuProvider: (() -> NSMenu?)?
     var isSelected = false { didSet { needsDisplay = true } }
     private var isHovered = false { didSet { needsDisplay = true } }
+    private var hoverArea: NSTrackingArea?
 
     init(url: URL, title: String, subtitle: String?, volume: VolumeInfo?, icon customIcon: NSImage? = nil) {
         self.url = url
@@ -248,8 +249,10 @@ final class TileView: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        hoverArea = area
     }
 
     override func mouseEntered(with event: NSEvent) { isHovered = true }

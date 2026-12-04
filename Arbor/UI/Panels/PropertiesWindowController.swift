@@ -29,6 +29,8 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
     private let hashButton = NSButton(title: String(localized: "Calculate Checksums"), target: nil, action: nil)
     private let copyShaButton = NSButton(title: String(localized: "Copy"), target: nil, action: nil)
     private let copyMd5Button = NSButton(title: String(localized: "Copy"), target: nil, action: nil)
+    private var lockedCheckbox: NSButton?
+    private var hiddenCheckbox: NSButton?
     private var permCheckboxes: [(bit: Int, button: NSButton)] = []
     private let octalLabel = NSTextField.label("", size: 12, color: .secondaryLabelColor)
     private let cancelFlag = CancellationFlag()
@@ -246,9 +248,9 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
 
         let locked = NSButton(checkboxWithTitle: String(localized: "Read-only (Locked)"), target: self, action: #selector(toggleLocked(_:)))
         let hidden = NSButton(checkboxWithTitle: String(localized: "Hidden"), target: self, action: #selector(toggleHidden(_:)))
-        let flags = urls.compactMap { try? $0.resourceValues(forKeys: [.isUserImmutableKey, .isHiddenKey]) }
-        locked.state = state(flags.map { $0.isUserImmutable ?? false })
-        hidden.state = state(flags.map { $0.isHidden ?? false })
+        lockedCheckbox = locked
+        hiddenCheckbox = hidden
+        refreshAttributeCheckboxes()
         locked.allowsMixedState = true
         hidden.allowsMixedState = true
         let attributes = NSStackView(views: [locked, hidden])
@@ -301,65 +303,23 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
     // MARK: Details Tab (EXIF / Media Metadata + SHA-256 / MD5 Checksums)
 
     private func buildDetailsTab(url: URL, item: FileItem) -> NSView {
-        var rows: [[NSView]] = []
-        func addRow(_ label: String, _ value: String) {
+        func makeCaptionBodyRow(_ label: String, _ value: String) -> [NSView] {
             let caption = NSTextField.label(label + ":", color: .secondaryLabelColor)
             caption.alignment = .right
             let body = NSTextField.label(value)
             body.isSelectable = true
             body.lineBreakMode = .byTruncatingMiddle
-            rows.append([caption, body])
+            return [caption, body]
         }
 
-        if let typeID = item.contentType?.identifier {
-            addRow(String(localized: "Content Type"), typeID)
-        }
-        if !item.isFolder {
-            if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
-                if let w = props[kCGImagePropertyPixelWidth] as? Int,
-                   let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
-                    addRow(String(localized: "Dimensions"), "\(w) × \(h) px")
-                }
-                if let colorModel = props[kCGImagePropertyColorModel] as? String {
-                    addRow(String(localized: "Color model"), colorModel)
-                }
-                if let dpi = props[kCGImagePropertyDPIWidth] as? Double, dpi > 0 {
-                    addRow(String(localized: "Resolution"), "\(Int(dpi.rounded())) DPI")
-                }
-                if let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
-                    let make = tiff[kCGImagePropertyTIFFMake] as? String
-                    let model = tiff[kCGImagePropertyTIFFModel] as? String
-                    let camera = [make, model].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
-                    if !camera.isEmpty { addRow(String(localized: "Camera"), camera) }
-                }
-                if let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] {
-                    if let fNumber = exif[kCGImagePropertyExifFNumber] as? Double {
-                        addRow(String(localized: "Aperture"), String(format: "f/%.1f", fNumber))
-                    }
-                    if let focal = exif[kCGImagePropertyExifFocalLength] as? Double {
-                        addRow(String(localized: "Focal length"), String(format: "%.0f mm", focal))
-                    }
-                    if let iso = (exif[kCGImagePropertyExifISOSpeedRatings] as? [Int])?.first {
-                        addRow("ISO", "\(iso)")
-                    }
-                }
-            } else if let mdItem = MDItemCreateWithURL(kCFAllocatorDefault, url as CFURL) {
-                if let w = MDItemCopyAttribute(mdItem, kMDItemPixelWidth) as? Int,
-                   let h = MDItemCopyAttribute(mdItem, kMDItemPixelHeight) as? Int, w > 0, h > 0 {
-                    addRow(String(localized: "Dimensions"), "\(w) × \(h) px")
-                }
-                if let duration = MDItemCopyAttribute(mdItem, kMDItemDurationSeconds) as? Double, duration > 0 {
-                    let total = Int(duration.rounded())
-                    let text = total >= 3600
-                        ? String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
-                        : String(format: "%02d:%02d", total / 60, total % 60)
-                    addRow(String(localized: "Duration"), text)
-                }
-                if let pages = MDItemCopyAttribute(mdItem, kMDItemNumberOfPages) as? Int, pages > 0 {
-                    addRow(String(localized: "Pages"), "\(pages)")
-                }
-            }
+        func makeMetadataGrid(_ rows: [[NSView]]) -> NSGridView {
+            let grid = NSGridView(views: rows)
+            grid.column(at: 0).xPlacement = .trailing
+            grid.column(at: 0).width = 110
+            grid.rowSpacing = 6
+            grid.columnSpacing = 10
+            grid.translatesAutoresizingMaskIntoConstraints = false
+            return grid
         }
 
         let stack = NSStackView()
@@ -369,13 +329,38 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 18, bottom: 16, right: 18)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        if !rows.isEmpty {
-            let grid = NSGridView(views: rows)
-            grid.column(at: 0).xPlacement = .trailing
-            grid.column(at: 0).width = 110
-            grid.rowSpacing = 6
-            grid.columnSpacing = 10
-            stack.addArrangedSubview(grid)
+        let metadataSection = NSStackView()
+        metadataSection.orientation = .vertical
+        metadataSection.alignment = .leading
+        metadataSection.spacing = 6
+        metadataSection.translatesAutoresizingMaskIntoConstraints = false
+
+        if let typeID = item.contentType?.identifier {
+            metadataSection.addArrangedSubview(makeMetadataGrid([makeCaptionBodyRow(String(localized: "Content Type"), typeID)]))
+        }
+        if !item.isFolder {
+            let asyncContainer = NSStackView()
+            asyncContainer.orientation = .vertical
+            asyncContainer.alignment = .leading
+            asyncContainer.translatesAutoresizingMaskIntoConstraints = false
+            asyncContainer.isHidden = true
+            metadataSection.addArrangedSubview(asyncContainer)
+
+            let flag = cancelFlag
+            DispatchQueue.global(qos: .userInitiated).async { [weak asyncContainer] in
+                guard !flag.isCancelled else { return }
+                let pairs = Self.readDetailsMetadata(for: url)
+                guard !flag.isCancelled, !pairs.isEmpty else { return }
+                DispatchQueue.main.async {
+                    guard !flag.isCancelled, let asyncContainer else { return }
+                    let rows = pairs.map { makeCaptionBodyRow($0.0, $0.1) }
+                    asyncContainer.addArrangedSubview(makeMetadataGrid(rows))
+                    asyncContainer.isHidden = false
+                }
+            }
+        }
+        if !metadataSection.arrangedSubviews.isEmpty {
+            stack.addArrangedSubview(metadataSection)
         }
 
         if !item.isFolder {
@@ -433,18 +418,75 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         return container
     }
 
+    private static func readDetailsMetadata(for url: URL) -> [(String, String)] {
+        var pairs: [(String, String)] = []
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
+            if let w = props[kCGImagePropertyPixelWidth] as? Int,
+               let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
+                pairs.append((String(localized: "Dimensions"), "\(w) × \(h) px"))
+            }
+            if let colorModel = props[kCGImagePropertyColorModel] as? String {
+                pairs.append((String(localized: "Color model"), colorModel))
+            }
+            if let dpi = props[kCGImagePropertyDPIWidth] as? Double, dpi > 0 {
+                pairs.append((String(localized: "Resolution"), "\(Int(dpi.rounded())) DPI"))
+            }
+            if let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+                let make = tiff[kCGImagePropertyTIFFMake] as? String
+                let model = tiff[kCGImagePropertyTIFFModel] as? String
+                let camera = [make, model].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+                if !camera.isEmpty { pairs.append((String(localized: "Camera"), camera)) }
+            }
+            if let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+                if let fNumber = exif[kCGImagePropertyExifFNumber] as? Double {
+                    pairs.append((String(localized: "Aperture"), String(format: "f/%.1f", fNumber)))
+                }
+                if let focal = exif[kCGImagePropertyExifFocalLength] as? Double {
+                    pairs.append((String(localized: "Focal length"), String(format: "%.0f mm", focal)))
+                }
+                if let iso = (exif[kCGImagePropertyExifISOSpeedRatings] as? [Int])?.first {
+                    pairs.append(("ISO", "\(iso)"))
+                }
+            }
+        } else if let mdItem = MDItemCreateWithURL(kCFAllocatorDefault, url as CFURL) {
+            if let w = MDItemCopyAttribute(mdItem, kMDItemPixelWidth) as? Int,
+               let h = MDItemCopyAttribute(mdItem, kMDItemPixelHeight) as? Int, w > 0, h > 0 {
+                pairs.append((String(localized: "Dimensions"), "\(w) × \(h) px"))
+            }
+            if let duration = MDItemCopyAttribute(mdItem, kMDItemDurationSeconds) as? Double, duration > 0 {
+                let total = Int(duration.rounded())
+                let text = total >= 3600
+                    ? String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
+                    : String(format: "%02d:%02d", total / 60, total % 60)
+                pairs.append((String(localized: "Duration"), text))
+            }
+            if let pages = MDItemCopyAttribute(mdItem, kMDItemNumberOfPages) as? Int, pages > 0 {
+                pairs.append((String(localized: "Pages"), "\(pages)"))
+            }
+        }
+        return pairs
+    }
+
     @objc private func calculateChecksums() {
         guard let url = single else { return }
         hashButton.isEnabled = false
+        copyShaButton.isEnabled = false
+        copyMd5Button.isEnabled = false
         sha256Field.stringValue = String(localized: "Calculating…")
         md5Field.stringValue = String(localized: "Calculating…")
         let flag = cancelFlag
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let handle = try? FileHandle(forReadingFrom: url) else {
+            let handle: FileHandle
+            do {
+                handle = try FileHandle(forReadingFrom: url)
+            } catch {
                 DispatchQueue.main.async {
-                    self?.sha256Field.stringValue = String(localized: "Unavailable")
-                    self?.md5Field.stringValue = String(localized: "Unavailable")
-                    self?.hashButton.isEnabled = true
+                    guard let self else { return }
+                    self.sha256Field.stringValue = String(localized: "Unavailable")
+                    self.md5Field.stringValue = String(localized: "Unavailable")
+                    self.hashButton.isEnabled = true
+                    FileOperationService.shared.present(error, window: self.window)
                 }
                 return
             }
@@ -452,10 +494,22 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
             var sha = SHA256()
             var md5 = Insecure.MD5()
             while !flag.isCancelled {
-                let chunk = try? handle.read(upToCount: 1024 * 1024)
-                guard let chunk, !chunk.isEmpty else { break }
-                sha.update(data: chunk)
-                md5.update(data: chunk)
+                do {
+                    guard let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty else { break }
+                    sha.update(data: chunk)
+                    md5.update(data: chunk)
+                } catch {
+                    DispatchQueue.main.async {
+                        guard let self else { return }
+                        self.sha256Field.stringValue = String(localized: "Unavailable")
+                        self.md5Field.stringValue = String(localized: "Unavailable")
+                        self.copyShaButton.isEnabled = false
+                        self.copyMd5Button.isEnabled = false
+                        self.hashButton.isEnabled = true
+                        FileOperationService.shared.present(error, window: self.window)
+                    }
+                    return
+                }
             }
             guard !flag.isCancelled else { return }
             let shaHex = sha.finalize().map { String(format: "%02x", $0) }.joined()
@@ -535,19 +589,26 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func updateOctalLabel(mode: Int) {
-        octalLabel.stringValue = String(localized: "POSIX mode: \(String(format: "%04o", mode & 0o777))")
+        octalLabel.stringValue = String(localized: "POSIX mode: \(String(format: "%04o", mode & 0o7777))")
     }
 
     @objc private func permissionChanged() {
         guard let url = single else { return }
-        var mode = 0
+        var rwxMode = 0
         for (bit, button) in permCheckboxes where button.state == .on {
-            mode |= bit
+            rwxMode |= bit
         }
+        let currentMode = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? 0)
+        let newMode = (currentMode & ~0o777) | rwxMode
         do {
-            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
-            updateOctalLabel(mode: mode)
+            try FileManager.default.setAttributes([.posixPermissions: newMode], ofItemAtPath: url.path)
+            updateOctalLabel(mode: newMode)
         } catch {
+            let actualMode = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) ?? currentMode)
+            for (bit, button) in permCheckboxes {
+                button.state = (actualMode & bit) != 0 ? .on : .off
+            }
+            updateOctalLabel(mode: actualMode)
             FileOperationService.shared.present(error, window: window)
         }
     }
@@ -623,16 +684,27 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         apply { values in values.isHidden = on }
     }
 
+    private func refreshAttributeCheckboxes() {
+        let flags = urls.compactMap { try? $0.resourceValues(forKeys: [.isUserImmutableKey, .isHiddenKey]) }
+        lockedCheckbox?.state = state(flags.map { $0.isUserImmutable ?? false })
+        hiddenCheckbox?.state = state(flags.map { $0.isHidden ?? false })
+    }
+
     private func apply(_ change: (inout URLResourceValues) -> Void) {
+        var failed = false
         for var url in urls {
             var values = URLResourceValues()
             change(&values)
             do {
                 try url.setResourceValues(values)
             } catch {
+                failed = true
                 FileOperationService.shared.present(error, window: window)
                 break
             }
+        }
+        if failed {
+            refreshAttributeCheckboxes()
         }
         let folders = Array(Set(urls.map { $0.parentFolder.pathKey })).map { URL(fileURLWithPath: $0, isDirectory: true) }
         NotificationCenter.default.post(name: .arborFoldersChanged, object: nil, userInfo: ["folders": folders])

@@ -31,7 +31,7 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         return end - sectionStarts[section]
     }
 
-    private var isGrouped: Bool { context.groupBy != .none }
+    private var isGrouped: Bool { context.groupBy != .none && !Self.metrics(for: mode).horizontal }
     private var context = PresentationContext(showExtensions: false, cutPaths: [], isSearch: false, viewMode: .largeIcons, sort: SortOrder())
     private(set) var mode: ViewMode = .largeIcons
     private var renamingURL: URL?
@@ -130,7 +130,8 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         layout.itemSize = metrics.itemSize
         if mode == .content { layout.itemSize.width = contentRowWidth }
         layout.scrollDirection = metrics.horizontal ? .horizontal : .vertical
-        layout.headerReferenceSize = isGrouped && !metrics.horizontal ? NSSize(width: 0, height: 34) : .zero
+        layout.headerReferenceSize = isGrouped ? NSSize(width: 0, height: 34) : .zero
+        rebuildVisibleSections()
         collectionView.reloadData()
     }
 
@@ -164,12 +165,29 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         return responder === collectionView || responder.isDescendant(of: collectionView)
     }
 
+    var isRenaming: Bool { renamingURL != nil }
+
     func show(items newItems: [FileItem], context newContext: PresentationContext, scrollToTop: Bool) {
-        if renamingURL != nil {
-            deferredShow = (newItems, newContext)
-            return
+        if let activeURL = renamingURL {
+            if !scrollToTop {
+                deferredShow = (newItems, newContext)
+                return
+            }
+            renameCancelled = true
+            renamingURL = nil
+            deferredShow = nil
+            if let index = items.firstIndex(where: { $0.url.isSameItem(as: activeURL) }),
+               let cell = collectionView.item(at: path(index)) as? IconItem {
+                cell.itemView.setEditing(false)
+            }
+            view.window?.endEditing(for: nil)
+            view.window?.makeFirstResponder(collectionView)
+            renameCancelled = false
+            delegate?.presenterDidCancelRename(self)
         }
         deferredShow = nil
+        hoveredIndex = -1
+        pointToSelect.cancel()
         let previouslySelected = Set(selectedItems.map(\.url.pathKey))
         if scrollToTop || newContext.groupBy != context.groupBy {
             collapsedGroups = []
@@ -316,7 +334,9 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         expandGroupsContaining(keys)
         let paths = Set(items.indices.filter { keys.contains(items[$0].url.pathKey) }.map { path($0) })
         collectionView.selectionIndexPaths = paths
-        if scroll, let first = paths.min() { collectionView.scrollToItems(at: [first], scrollPosition: .nearestHorizontalEdge) }
+        if scroll, let first = paths.min() {
+            collectionView.scrollToItems(at: [first], scrollPosition: [.nearestHorizontalEdge, .nearestVerticalEdge])
+        }
         delegate?.presenterSelectionDidChange(self)
     }
 
@@ -340,7 +360,7 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         guard !items.isEmpty else { return }
         let target = path(last ? items.count - 1 : 0)
         collectionView.selectionIndexPaths = [target]
-        collectionView.scrollToItems(at: [target], scrollPosition: .nearestHorizontalEdge)
+        collectionView.scrollToItems(at: [target], scrollPosition: [.nearestHorizontalEdge, .nearestVerticalEdge])
         delegate?.presenterSelectionDidChange(self)
     }
 
@@ -361,7 +381,7 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         guard let index = items.firstIndex(where: { $0.url.isSameItem(as: url) }) else { return }
         let target = path(index)
         collectionView.selectionIndexPaths = [target]
-        collectionView.scrollToItems(at: [target], scrollPosition: .nearestHorizontalEdge)
+        collectionView.scrollToItems(at: [target], scrollPosition: [.nearestHorizontalEdge, .nearestVerticalEdge])
         collectionView.layoutSubtreeIfNeeded()
         guard let item = collectionView.item(at: target) as? IconItem else { return }
         let field = item.itemView.titleField
@@ -396,10 +416,12 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         guard let item = items.first(where: { $0.url.isSameItem(as: url) }) else { return }
         let original = item.displayName(showExtensions: context.showExtensions)
         let newName = field.stringValue
-        if renameCancelled || newName == original || newName.trimmingCharacters(in: .whitespaces).isEmpty {
+        if renameCancelled || newName == original || newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             field.stringValue = original
+            delegate?.presenterDidCancelRename(self)
         } else if delegate?.presenter(self, rename: item, to: newName) != true {
             field.stringValue = original
+            delegate?.presenterDidCancelRename(self)
         }
         renameCancelled = false
         if let deferred = deferredShow {
@@ -459,7 +481,7 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         view.alphaValue = context.isDimmed(file) ? 0.5 : 1
         view.hasThumbnail = false
         view.imageView.image = IconCache.fastIcon(for: file)
-        if IconCache.cachedIcon(for: file.url) == nil {
+        if !file.isArchiveEntry, IconCache.cachedIcon(for: file.url) == nil {
             let targetURL = file.url
             IconCache.loadIcon(for: targetURL) { [weak view] image in
                 guard let view, !view.hasThumbnail, view.representedURL?.isSameItem(as: targetURL) == true else { return }
@@ -484,14 +506,14 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         // "Always show icons, never thumbnails" turns previews off; otherwise media gets a thumbnail,
         // optionally badged with the app icon ("Display file icon on thumbnails").
         guard metrics.iconSize >= 48, !display.alwaysShowIcons, ThumbnailProvider.wantsThumbnail(file) else { return }
-        let badge = display.fileIconOnThumbnails ? NSWorkspace.shared.urlForApplication(toOpen: file.url).map { NSWorkspace.shared.icon(forFile: $0.path) } : nil
-        if let thumbnail = ThumbnailProvider.shared.cachedThumbnail(for: file.url, size: metrics.iconSize) {
+        let badge = display.fileIconOnThumbnails ? IconCache.appBadgeIcon(for: file) : nil
+        let scale = self.view.window?.backingScaleFactor ?? 2
+        if let thumbnail = ThumbnailProvider.shared.cachedThumbnail(for: file.url, size: metrics.iconSize, scale: scale, modified: file.modified) {
             view.hasThumbnail = true
             view.imageView.image = thumbnail
             view.badgeView.image = badge
         } else {
-            let scale = self.view.window?.backingScaleFactor ?? 2
-            ThumbnailProvider.shared.requestThumbnail(for: file.url, size: metrics.iconSize, scale: scale) { [weak view] image in
+            ThumbnailProvider.shared.requestThumbnail(for: file.url, size: metrics.iconSize, scale: scale, modified: file.modified) { [weak view] image in
                 guard let view, view.representedURL?.isSameItem(as: file.url) == true else { return }
                 view.hasThumbnail = true
                 view.imageView.image = image
@@ -511,11 +533,17 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
     // MARK: Drag and drop
 
     func collectionView(_ collectionView: NSCollectionView, canDragItemsAt indexPaths: Set<IndexPath>, with event: NSEvent) -> Bool {
-        renamingURL == nil
+        guard renamingURL == nil else { return false }
+        return !indexPaths.contains { path in
+            let index = flat(path)
+            return items.indices.contains(index) && items[index].isArchiveEntry
+        }
     }
 
     func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
-        items.indices.contains(flat(indexPath)) ? items[flat(indexPath)].url as NSURL : nil
+        let index = flat(indexPath)
+        guard items.indices.contains(index), !items[index].isArchiveEntry else { return nil }
+        return items[index].url as NSURL
     }
 
     private func dropTarget(_ indexPath: IndexPath, _ operation: NSCollectionView.DropOperation) -> FileItem? {
@@ -617,7 +645,7 @@ final class ExplorerCollectionView: NSCollectionView {
            let firstSection = (0..<numberOfSections).first(where: { numberOfItems(inSection: $0) > 0 }) {
             let first = IndexPath(item: 0, section: firstSection)
             selectionIndexPaths = [first]
-            scrollToItems(at: [first], scrollPosition: .nearestHorizontalEdge)
+            scrollToItems(at: [first], scrollPosition: [.nearestHorizontalEdge, .nearestVerticalEdge])
             delegate?.collectionView?(self, didSelectItemsAt: [first])
             return
         }
@@ -691,7 +719,7 @@ final class IconItemView: NSView {
         titleField.isSelectable = false
         titleField.cell?.truncatesLastVisibleLine = true
         separator.boxType = .separator
-        for view in [imageView, badgeView, tagDotsView, titleField, detailField, secondDetailField, dateField, separator, checkBox] {
+        for view in [imageView, badgeView, titleField, tagDotsView, detailField, secondDetailField, dateField, separator, checkBox] {
             view.translatesAutoresizingMaskIntoConstraints = true
             addSubview(view)
         }
@@ -758,6 +786,7 @@ final class IconItemView: NSView {
         titleField.drawsBackground = editing
         titleField.backgroundColor = editing ? .textBackgroundColor : .clear
         titleField.isBordered = editing
+        tagDotsView.isHidden = editing || (tagDotsView.image == nil)
         if !editing { updateDecorations() }
     }
 
@@ -765,6 +794,7 @@ final class IconItemView: NSView {
         super.layout()
         // Row and tile layouts keep a column for the check box so icons don't jump.
         let boxColumn: CGFloat = display.checkBoxes && style != .grid ? 20 : 0
+        let tagReserve: CGFloat = (!tagDotsView.isHidden && style != .grid) ? tagDotsSize.width + 4 : 0
         defer {
             checkBox.frame = style == .grid
                 ? NSRect(x: 2, y: bounds.height - 20, width: 18, height: 18)
@@ -781,7 +811,7 @@ final class IconItemView: NSView {
                     )
                 } else {
                     tagDotsView.frame = NSRect(
-                        x: titleField.frame.maxX - tagDotsSize.width,
+                        x: titleField.frame.maxX + 4,
                         y: titleField.frame.midY - tagDotsSize.height / 2,
                         width: tagDotsSize.width,
                         height: tagDotsSize.height
@@ -798,12 +828,12 @@ final class IconItemView: NSView {
             titleField.frame = NSRect(x: 4, y: 2, width: b.width - 8, height: max(0, b.height - icon - 12))
         case .row:
             imageView.frame = NSRect(x: 4 + boxColumn, y: (b.height - iconSize) / 2, width: iconSize, height: iconSize)
-            titleField.frame = NSRect(x: iconSize + 10 + boxColumn, y: (b.height - 17) / 2, width: b.width - iconSize - 14 - boxColumn, height: 17)
+            titleField.frame = NSRect(x: iconSize + 10 + boxColumn, y: (b.height - 17) / 2, width: max(0, b.width - iconSize - 14 - boxColumn - tagReserve), height: 17)
         case .tile:
             imageView.frame = NSRect(x: 6 + boxColumn, y: (b.height - iconSize) / 2, width: iconSize, height: iconSize)
             let x = iconSize + 14 + boxColumn
-            let width = b.width - x - 6
-            titleField.frame = NSRect(x: x, y: b.height / 2 + 6, width: width, height: 17)
+            let width = max(0, b.width - x - 6)
+            titleField.frame = NSRect(x: x, y: b.height / 2 + 6, width: max(0, width - tagReserve), height: 17)
             detailField.frame = NSRect(x: x, y: b.height / 2 - 10, width: width, height: 15)
             secondDetailField.frame = NSRect(x: x, y: b.height / 2 - 25, width: width, height: 15)
         case .content:
@@ -811,11 +841,11 @@ final class IconItemView: NSView {
             imageView.frame = NSRect(x: 8 + boxColumn, y: (b.height - iconSize) / 2, width: iconSize, height: iconSize)
             let x = iconSize + 18 + boxColumn
             let right: CGFloat = min(240, b.width * 0.4)
-            let width = b.width - x - right - 12
-            titleField.frame = NSRect(x: x, y: b.height / 2 + 2, width: width, height: 17)
+            let width = max(0, b.width - x - right - 12)
+            titleField.frame = NSRect(x: x, y: b.height / 2 + 2, width: max(0, width - tagReserve), height: 17)
             detailField.frame = NSRect(x: x, y: b.height / 2 - 16, width: width, height: 15)
-            dateField.frame = NSRect(x: b.width - right, y: b.height / 2 + 2, width: right - 8, height: 15)
-            secondDetailField.frame = NSRect(x: b.width - right, y: b.height / 2 - 16, width: right - 8, height: 15)
+            dateField.frame = NSRect(x: b.width - right, y: b.height / 2 + 2, width: max(0, right - 8), height: 15)
+            secondDetailField.frame = NSRect(x: b.width - right, y: b.height / 2 - 16, width: max(0, right - 8), height: 15)
             separator.frame = NSRect(x: 4, y: 0, width: b.width - 8, height: 1)
         }
     }

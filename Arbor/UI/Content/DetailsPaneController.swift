@@ -16,6 +16,8 @@ final class DetailsPaneController: NSViewController {
     private let propertiesButton = NSButton(title: String(localized: "Properties…"), target: nil, action: nil)
 
     private var shownKey = ""
+    private var shownSingleURL: URL?
+    private var showGeneration = 0
     private var sizeCancelFlag: CancellationFlag?
     private weak var liveSizeLabel: NSTextField?
     private weak var liveContainsLabel: NSTextField?
@@ -113,9 +115,11 @@ final class DetailsPaneController: NSViewController {
 
     func show(_ items: [FileItem], location: Location, totalCount: Int) {
         guard isViewLoaded else { return }
-        let key = items.map { "\($0.url.pathKey)#\($0.tags.map(\.xattrEntry).joined(separator: ","))" }.joined(separator: "\n") + "|\(location.title)|\(totalCount)"
+        let key = items.map { "\($0.url.pathKey)#\($0.size ?? -1)#\($0.modified?.timeIntervalSinceReferenceDate ?? 0)#\($0.tags.map(\.xattrEntry).joined(separator: ","))" }.joined(separator: "\n") + "|\(location.title)|\(totalCount)"
         guard key != shownKey else { return }
         shownKey = key
+        showGeneration += 1
+        shownSingleURL = nil
 
         sizeCancelFlag?.cancel()
         sizeCancelFlag = nil
@@ -127,7 +131,7 @@ final class DetailsPaneController: NSViewController {
         }
 
         if items.count == 1, let item = items.first {
-            showSingle(item)
+            showSingle(item, generation: showGeneration)
         } else if items.count > 1 {
             showMultiple(items)
         } else {
@@ -135,7 +139,8 @@ final class DetailsPaneController: NSViewController {
         }
     }
 
-    private func showSingle(_ item: FileItem) {
+    private func showSingle(_ item: FileItem, generation: Int) {
+        shownSingleURL = item.url
         if item.isArchiveEntry {
             titleLabel.stringValue = item.name
             subtitleLabel.stringValue = item.kind
@@ -156,7 +161,7 @@ final class DetailsPaneController: NSViewController {
         titleLabel.stringValue = item.name
         subtitleLabel.stringValue = item.kind
         propertiesButton.isHidden = false
-        setPreviewImage(for: item)
+        setPreviewImage(for: item, generation: generation)
 
         let typeText = item.isFolder
             ? String(localized: "File folder")
@@ -171,8 +176,30 @@ final class DetailsPaneController: NSViewController {
             addRow(String(localized: "Size"), value: Format.bytesWithExact(size))
         }
 
-        for (label, value) in mediaMetadata(for: item) {
-            addRow(label, value: value)
+        if !item.isFolder {
+            let mediaStack = NSStackView()
+            mediaStack.orientation = .vertical
+            mediaStack.alignment = .leading
+            mediaStack.spacing = 10
+            mediaStack.translatesAutoresizingMaskIntoConstraints = false
+            mediaStack.isHidden = true
+            propertiesStack.addArrangedSubview(mediaStack)
+            mediaStack.widthAnchor.constraint(equalTo: propertiesStack.widthAnchor).isActive = true
+
+            let url = item.url
+            DispatchQueue.global(qos: .utility).async { [weak self, weak mediaStack] in
+                let rows = Self.readMediaMetadata(for: url)
+                guard !rows.isEmpty else { return }
+                DispatchQueue.main.async {
+                    guard let self, let mediaStack,
+                          self.showGeneration == generation,
+                          self.shownSingleURL?.isSameItem(as: url) == true else { return }
+                    for (label, value) in rows {
+                        self.addRow(label, value: value, into: mediaStack)
+                    }
+                    mediaStack.isHidden = false
+                }
+            }
         }
 
         if let modified = item.modified {
@@ -196,17 +223,25 @@ final class DetailsPaneController: NSViewController {
     private func showMultiple(_ items: [FileItem]) {
         let folders = items.filter(\.isFolder).count
         let files = items.count - folders
+        let allArchive = items.allSatisfy(\.isArchiveEntry)
         imageView.image = NSImage(named: NSImage.multipleDocumentsName) ?? NSImage.symbol("doc.on.doc", size: 64)
         titleLabel.stringValue = String(localized: "\(items.count) items selected")
         subtitleLabel.stringValue = String(localized: "\(files) Files, \(folders) Folders")
-        propertiesButton.isHidden = false
+        propertiesButton.isHidden = allArchive
 
         let fileBytes = items.filter { !$0.isFolder }.reduce(Int64(0)) { $0 + ($1.size ?? 0) }
         if files > 0 {
             addRow(String(localized: "Size"), value: Format.bytesWithExact(fileBytes))
         }
-        let parents = Set(items.map { $0.url.parentFolder.path })
-        addRow(String(localized: "Location"), value: parents.count == 1 ? parents.first! : String(localized: "Various folders"))
+        if allArchive {
+            let archives = Set(items.compactMap { ArchiveService.parseEntryURL($0.url)?.archive.lastPathComponent })
+            if let archiveName = archives.first, archives.count == 1 {
+                addRow(String(localized: "Archive"), value: archiveName)
+            }
+        } else {
+            let parents = Set(items.map { $0.url.parentFolder.path })
+            addRow(String(localized: "Location"), value: parents.count == 1 ? parents.first! : String(localized: "Various folders"))
+        }
     }
 
     private func showLocation(_ location: Location, itemCount: Int) {
@@ -249,7 +284,8 @@ final class DetailsPaneController: NSViewController {
     }
 
     @discardableResult
-    private func addRow(_ caption: String, value: String) -> NSTextField {
+    private func addRow(_ caption: String, value: String, into stack: NSStackView? = nil) -> NSTextField {
+        let targetStack = stack ?? propertiesStack
         let heading = NSTextField.label(caption, size: 11, weight: .medium, color: .secondaryLabelColor)
         heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let body = NSTextField(wrappingLabelWithString: value)
@@ -266,28 +302,30 @@ final class DetailsPaneController: NSViewController {
         container.alignment = .leading
         container.spacing = 2
         container.translatesAutoresizingMaskIntoConstraints = false
-        propertiesStack.addArrangedSubview(container)
-        container.widthAnchor.constraint(equalTo: propertiesStack.widthAnchor).isActive = true
+        targetStack.addArrangedSubview(container)
+        container.widthAnchor.constraint(equalTo: targetStack.widthAnchor).isActive = true
         body.widthAnchor.constraint(lessThanOrEqualTo: container.widthAnchor).isActive = true
         return body
     }
 
-    private func setPreviewImage(for item: FileItem) {
+    private func setPreviewImage(for item: FileItem, generation: Int) {
         imageView.wantsLayer = true
         imageView.layer?.cornerRadius = 0
         imageView.layer?.masksToBounds = false
         imageView.image = IconCache.icon(for: item.url)
         guard !Preferences.shared[.alwaysShowIcons], ThumbnailProvider.wantsThumbnail(item) else { return }
         let url = item.url
-        if let cached = ThumbnailProvider.shared.cachedThumbnail(for: url, size: 128) {
+        let scale = view.window?.backingScaleFactor ?? 2
+        if let cached = ThumbnailProvider.shared.cachedThumbnail(for: url, size: 128, scale: scale, modified: item.modified) {
             imageView.image = cached
             imageView.layer?.cornerRadius = ArborMetrics.thumbnailCornerRadius
             imageView.layer?.cornerCurve = .continuous
             imageView.layer?.masksToBounds = true
         } else {
-            let scale = view.window?.backingScaleFactor ?? 2
-            ThumbnailProvider.shared.requestThumbnail(for: url, size: 128, scale: scale) { [weak self] image in
-                guard let self, self.shownKey.hasPrefix(url.pathKey + "|") else { return }
+            ThumbnailProvider.shared.requestThumbnail(for: url, size: 128, scale: scale, modified: item.modified) { [weak self] image in
+                guard let self,
+                      self.showGeneration == generation,
+                      self.shownSingleURL?.isSameItem(as: url) == true else { return }
                 self.imageView.image = image
                 self.imageView.layer?.cornerRadius = ArborMetrics.thumbnailCornerRadius
                 self.imageView.layer?.cornerCurve = .continuous
@@ -296,15 +334,14 @@ final class DetailsPaneController: NSViewController {
         }
     }
 
-    private func mediaMetadata(for item: FileItem) -> [(String, String)] {
-        guard !item.isFolder else { return [] }
+    private static func readMediaMetadata(for url: URL) -> [(String, String)] {
         var rows: [(String, String)] = []
-        if let source = CGImageSourceCreateWithURL(item.url as CFURL, nil),
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
            let width = props[kCGImagePropertyPixelWidth] as? Int,
            let height = props[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 {
             rows.append((String(localized: "Dimensions"), "\(width) × \(height)"))
-        } else if let mdItem = MDItemCreateWithURL(kCFAllocatorDefault, item.url as CFURL) {
+        } else if let mdItem = MDItemCreateWithURL(kCFAllocatorDefault, url as CFURL) {
             if let width = MDItemCopyAttribute(mdItem, kMDItemPixelWidth) as? Int,
                let height = MDItemCopyAttribute(mdItem, kMDItemPixelHeight) as? Int, width > 0, height > 0 {
                 rows.append((String(localized: "Dimensions"), "\(width) × \(height)"))
@@ -319,7 +356,7 @@ final class DetailsPaneController: NSViewController {
         return rows
     }
 
-    private func formatDuration(_ seconds: Double) -> String {
+    private static func formatDuration(_ seconds: Double) -> String {
         let total = Int(seconds.rounded())
         let h = total / 3600
         let m = (total % 3600) / 60

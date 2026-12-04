@@ -80,18 +80,23 @@ struct FileOpEngine {
             try fileManager.createDirectory(at: url, withIntermediateDirectories: false)
             return .created(url)
         case let .createFile(url):
-            guard fileManager.createFile(atPath: url.path, contents: Data()) else {
-                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path])
-            }
+            try Data().write(to: url, options: .withoutOverwriting)
             return .created(url)
         case let .remove(url):
             try fileManager.removeItem(at: url)
             return nil
         case let .removeEmptyFolder(url):
-            let leftovers = (try? fileManager.contentsOfDirectory(atPath: url.path)) ?? []
+            let leftovers = try fileManager.contentsOfDirectory(atPath: url.path)
             // Finder's .DS_Store doesn't count as content.
             guard leftovers.allSatisfy({ $0 == ".DS_Store" }) else { return nil }
-            try fileManager.removeItem(at: url)
+            if leftovers.contains(".DS_Store") {
+                try fileManager.removeItem(at: url.appendingPathComponent(".DS_Store"))
+            }
+            if rmdir(url.path) != 0 {
+                let code = errno
+                if code == ENOTEMPTY || code == EEXIST { return nil }
+                throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            }
             return .removedEmptyFolder(url)
         }
     }

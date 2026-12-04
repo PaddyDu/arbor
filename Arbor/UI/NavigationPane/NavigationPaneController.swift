@@ -212,14 +212,17 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
         guard !node.isLoading else { return }
         node.isLoading = true
         loadChildren(of: node) { [weak self] children in
-            guard let self else { return }
-            node.children = self.merge(existing: node.children, with: children, parent: node)
-            node.isLoading = false
-            self.outlineView.reloadItem(node, reloadChildren: true)
-            let completions = node.pendingCompletions
-            node.pendingCompletions = []
-            completions.forEach { $0() }
+            self?.finishLoading(node, children: children)
         }
+    }
+
+    private func finishLoading(_ node: TreeNode, children: [TreeNode]) {
+        node.children = merge(existing: node.children, with: children, parent: node)
+        node.isLoading = false
+        outlineView.reloadItem(node, reloadChildren: true)
+        let completions = node.pendingCompletions
+        node.pendingCompletions = []
+        completions.forEach { $0() }
     }
 
     private func loadChildren(of node: TreeNode, completion: @escaping ([TreeNode]) -> Void) {
@@ -227,8 +230,12 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
         case .separator, .trash:
             completion([])
         case .thisMac:
-            let volumes = VolumeService.visibleVolumes().map { TreeNode(kind: .volume, url: $0.url, title: $0.name, parent: node) }
-            DispatchQueue.main.async { completion(volumes) }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let volumeItems = VolumeService.visibleVolumes().map { ($0.url, $0.name) }
+                DispatchQueue.main.async {
+                    completion(volumeItems.map { TreeNode(kind: .volume, url: $0.0, title: $0.1, parent: node) })
+                }
+            }
         default:
             guard let url = node.url else { return completion([]) }
             let showHidden = Preferences.shared.showHidden
@@ -254,10 +261,7 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
         guard node.children != nil, !node.isLoading else { return }
         node.isLoading = true
         loadChildren(of: node) { [weak self] children in
-            guard let self else { return }
-            node.children = self.merge(existing: node.children, with: children, parent: node)
-            node.isLoading = false
-            self.outlineView.reloadItem(node, reloadChildren: true)
+            self?.finishLoading(node, children: children)
         }
     }
 

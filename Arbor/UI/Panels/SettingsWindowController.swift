@@ -437,12 +437,16 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         }
         Preferences.shared.apply(draft, startLocation: draftStart)
         if draftHotKey != Preferences.shared.hotKey {
-            Preferences.shared.hotKey = draftHotKey
-            if !GlobalHotKey.shared.apply(draftHotKey) {
+            let previousHotKey = Preferences.shared.hotKey
+            if GlobalHotKey.shared.apply(draftHotKey) {
+                Preferences.shared.hotKey = draftHotKey
+            } else {
                 let alert = NSAlert()
                 alert.messageText = String(localized: "Another app is already using \(draftHotKey.title).")
                 alert.informativeText = String(localized: "Choose a different shortcut.")
                 alert.runModal()
+                Preferences.shared.hotKey = previousHotKey
+                draftHotKey = previousHotKey
             }
         }
         if draftLoginItem != LoginItem.isEnabled, let problem = LoginItem.set(draftLoginItem) {
@@ -467,8 +471,14 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         if alert.runModal() == .alertFirstButtonReturn {
             let config = NSWorkspace.OpenConfiguration()
             config.createsNewApplicationInstance = true
-            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in
-                DispatchQueue.main.async { NSApp.terminate(nil) }
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { [weak self] _, error in
+                DispatchQueue.main.async {
+                    if let error {
+                        FileOperationService.shared.present(error, window: self?.window)
+                    } else {
+                        NSApp.terminate(nil)
+                    }
+                }
             }
         }
     }

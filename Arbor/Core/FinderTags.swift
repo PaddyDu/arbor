@@ -121,7 +121,7 @@ enum FinderTags {
         let unique = tags.filter { !$0.name.isEmpty && seen.insert($0.name.lowercased()).inserted }
         let path = url.path
         if unique.isEmpty {
-            let rc = removexattr(path, xattrName, 0)
+            let rc = removexattr(path, xattrName, XATTR_NOFOLLOW)
             if rc != 0 && errno != ENOATTR && errno != ENOENT {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EPERM)
             }
@@ -130,7 +130,7 @@ enum FinderTags {
         let entries = unique.map(\.xattrEntry)
         let data = try PropertyListSerialization.data(fromPropertyList: entries, format: .binary, options: 0)
         let rc = data.withUnsafeBytes { bytes in
-            setxattr(path, xattrName, bytes.baseAddress, bytes.count, 0, 0)
+            setxattr(path, xattrName, bytes.baseAddress, bytes.count, 0, XATTR_NOFOLLOW)
         }
         if rc != 0 {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EPERM)
@@ -198,14 +198,19 @@ enum FinderTags {
 
     private static func readXattrTags(at url: URL) -> [String]? {
         let path = url.path
-        let size = getxattr(path, xattrName, nil, 0, 0, 0)
-        guard size > 0 else { return nil }
-        var data = Data(count: size)
-        let read = data.withUnsafeMutableBytes { buf in
-            getxattr(path, xattrName, buf.baseAddress, size, 0, 0)
+        for _ in 0..<2 {
+            let size = getxattr(path, xattrName, nil, 0, 0, XATTR_NOFOLLOW)
+            guard size > 0 else { return nil }
+            var data = Data(count: size)
+            let read = data.withUnsafeMutableBytes { buf in
+                getxattr(path, xattrName, buf.baseAddress, size, 0, XATTR_NOFOLLOW)
+            }
+            if read > 0 {
+                return (try? PropertyListSerialization.propertyList(from: data.prefix(read), options: [], format: nil)) as? [String]
+            }
+            if errno != ERANGE { return nil }
         }
-        guard read > 0 else { return nil }
-        return (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String]
+        return nil
     }
 
     // MARK: - Color Dot Rendering

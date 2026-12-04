@@ -229,19 +229,19 @@ enum NewItemTemplates {
 
         switch template.source {
         case .emptyText:
-            try Data().write(to: destination)
+            try Data().write(to: destination, options: .withoutOverwriting)
         case .rtf:
             let rtf = "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Helvetica;}}\\f0\\fs24 }"
-            try Data(rtf.utf8).write(to: destination)
+            try Data(rtf.utf8).write(to: destination, options: .withoutOverwriting)
         case .markdown:
-            try Data("# \(template.defaultBaseName)\n\n".utf8).write(to: destination)
+            try Data("# \(template.defaultBaseName)\n\n".utf8).write(to: destination, options: .withoutOverwriting)
         case .shellScript:
-            try Data("#!/bin/zsh\n\n".utf8).write(to: destination)
+            try Data("#!/bin/zsh\n\n".utf8).write(to: destination, options: .withoutOverwriting)
             try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: destination.path)
         case .emptyZip:
             // Valid empty ZIP archive (End of Central Directory record: PK\x05\x06 + 18 zero bytes).
             let emptyZip = Data([0x50, 0x4B, 0x05, 0x06] + Array(repeating: UInt8(0), count: 18))
-            try emptyZip.write(to: destination)
+            try emptyZip.write(to: destination, options: .withoutOverwriting)
         case .officeDocx:
             try writeZipPackage(entries: minimalDocxEntries, to: destination)
         case .officeXlsx:
@@ -249,18 +249,18 @@ enum NewItemTemplates {
         case .officePptx:
             try writeZipPackage(entries: minimalPptxEntries, to: destination)
         case .odfText:
-            try writeZipPackage(entries: minimalOdfEntries(mime: "application/vnd.oasis.opendocument.text", bodyTag: "office:text"), to: destination)
+            try writeZipPackage(entries: minimalOdfEntries(mime: "application/vnd.oasis.opendocument.text", bodyTag: "office:text"), to: destination, isOdf: true)
         case .odfSpreadsheet:
-            try writeZipPackage(entries: minimalOdfEntries(mime: "application/vnd.oasis.opendocument.spreadsheet", bodyTag: "office:spreadsheet"), to: destination)
+            try writeZipPackage(entries: minimalOdfEntries(mime: "application/vnd.oasis.opendocument.spreadsheet", bodyTag: "office:spreadsheet"), to: destination, isOdf: true)
         case .odfPresentation:
-            try writeZipPackage(entries: minimalOdfEntries(mime: "application/vnd.oasis.opendocument.presentation", bodyTag: "office:presentation"), to: destination)
+            try writeZipPackage(entries: minimalOdfEntries(mime: "application/vnd.oasis.opendocument.presentation", bodyTag: "office:presentation"), to: destination, isOdf: true)
         case .userFile(let source):
             try fm.copyItem(at: source, to: destination)
         }
         return destination
     }
 
-    private static func writeZipPackage(entries: [(String, String)], to destination: URL) throws {
+    private static func writeZipPackage(entries: [(String, String)], to destination: URL, isOdf: Bool = false) throws {
         let fm = FileManager.default
         let staging = fm.temporaryDirectory.appendingPathComponent("arbor-doc-\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: staging) }
@@ -269,17 +269,32 @@ enum NewItemTemplates {
             try fm.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(xml.utf8).write(to: fileURL)
         }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
-        process.currentDirectoryURL = staging
-        process.arguments = ["-q", "-r", destination.path, "."]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        if process.terminationStatus != 0 {
-            throw CocoaError(.fileWriteUnknown)
+        let tempZip = staging.appendingPathComponent(".out.zip")
+        func runZip(_ args: [String]) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+            process.currentDirectoryURL = staging
+            process.arguments = args
+            process.standardInput = FileHandle.nullDevice
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            if process.terminationStatus != 0 {
+                throw CocoaError(.fileWriteUnknown)
+            }
         }
+        if isOdf {
+            // OASIS ODF 1.2 §3.3 requires `mimetype` first, stored uncompressed without extra fields.
+            try runZip(["-q", "-0", "-X", tempZip.path, "mimetype"])
+            let rest = entries.map(\.0).filter { $0 != "mimetype" }
+            if !rest.isEmpty {
+                try runZip(["-q", "-X", "-u", tempZip.path] + rest)
+            }
+        } else {
+            try runZip(["-q", "-r", tempZip.path, "."])
+        }
+        try fm.moveItem(at: tempZip, to: destination)
     }
 
     private static func minimalOdfEntries(mime: String, bodyTag: String) -> [(String, String)] {

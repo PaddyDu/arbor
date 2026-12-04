@@ -15,12 +15,16 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     /// Returns whichever pane currently holds keyboard focus (or the primary pane by default).
     var activeBrowser: BrowserViewController {
-        if let secondary = secondaryBrowser, isDualPaneVisible,
-           let responder = window?.firstResponder as? NSView,
-           responder.isDescendant(of: secondary.view) {
-            return secondary
+        if let secondary = secondaryBrowser, isDualPaneVisible, let responder = window?.firstResponder {
+            if responder === secondary { return secondary }
+            if let view = responder as? NSView, view.isDescendant(of: secondary.view) { return secondary }
         }
         return browser
+    }
+
+    override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if activeBrowser.responds(to: action) { return activeBrowser }
+        return super.supplementalTarget(forAction: action, sender: sender)
     }
 
     init(location: Location, select: [URL] = []) {
@@ -86,14 +90,17 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if let item = secondaryItem {
             let willShow = item.isCollapsed
             item.animator().isCollapsed = !willShow
+            secondaryBrowser?.setWatchingPaused(!willShow)
             if willShow {
-                secondaryBrowser?.presenter?.focusContent()
+                secondaryBrowser?.focusContent()
+                secondaryBrowser?.updateChrome()
             } else {
-                browser.presenter?.focusContent()
+                browser.focusContent()
+                browser.updateChrome()
             }
             return
         }
-        let right = BrowserViewController(location: browser.location)
+        let right = BrowserViewController(location: browser.location, isSecondary: true)
         secondaryBrowser = right
         let item = NSSplitViewItem(viewController: right)
         item.minimumThickness = 360
@@ -101,7 +108,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         secondaryItem = item
         splitController.addSplitViewItem(item)
         // Hide the right pane's redundant navigation sidebar by default so both file lists have room.
-        right.setNavigationPaneVisible(false)
+        right.setNavigationPaneVisible(false, persist: false)
         if let width = window?.contentView?.bounds.width, width > 720 {
             splitController.splitView.setPosition(width / 2, ofDividerAt: 0)
         }
@@ -110,7 +117,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     func focusOtherPane() {
         guard isDualPaneVisible, let secondary = secondaryBrowser else { return }
         let target = activeBrowser === browser ? secondary : browser
-        target.presenter?.focusContent()
+        target.focusContent()
         target.updateChrome()
     }
 

@@ -115,12 +115,13 @@ enum DemoRedactor {
 
 extension URL {
     /// A canonical path string for comparing file URLs (no trailing slash, `.`/`..` resolved).
-    var pathKey: String { standardizedFileURL.path }
+    /// Non-file URLs (`arbor-archive://`, `smb://`, …) retain their full URL string so distinct items never collide.
+    var pathKey: String { isFileURL ? standardizedFileURL.path : absoluteString }
 
     /// A canonical directory URL (always has the trailing slash).
     var normalizedFolder: URL { URL(fileURLWithPath: standardizedFileURL.path, isDirectory: true) }
 
-    var parentFolder: URL { deletingLastPathComponent().normalizedFolder }
+    var parentFolder: URL { standardizedFileURL.deletingLastPathComponent().normalizedFolder }
 
     /// True when `self` is strictly inside `ancestor`.
     func isDescendant(of ancestor: URL) -> Bool {
@@ -155,14 +156,20 @@ extension URL {
 }
 
 extension FileManager {
-    /// The user's real home folder. In the sandboxed App Store build, `realHomeDirectory`
-    /// points into the app's container instead, which isn't what a file manager should show.
-    var realHomeDirectory: URL {
-        if let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir {
+    private static let cachedRealHomeDirectory: URL = {
+        var pwd = passwd()
+        var result: UnsafeMutablePointer<passwd>?
+        var buffer = [CChar](repeating: 0, count: 4096)
+        let status = getpwuid_r(getuid(), &pwd, &buffer, buffer.count, &result)
+        if status == 0, let entry = result, let dir = entry.pointee.pw_dir {
             return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
         }
-        return homeDirectoryForCurrentUser
-    }
+        return FileManager.default.homeDirectoryForCurrentUser
+    }()
+
+    /// The user's real home folder. In the sandboxed App Store build, `homeDirectoryForCurrentUser`
+    /// points into the app's container instead, which isn't what a file manager should show.
+    var realHomeDirectory: URL { Self.cachedRealHomeDirectory }
 
     /// The user's real Trash folder (`~/.Trash`), avoiding the App Sandbox container.
     var userTrashURL: URL {

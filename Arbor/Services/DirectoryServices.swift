@@ -54,6 +54,7 @@ enum ProtectedFiles {
 /// Opens the directory descriptor off the main thread so TCC prompts or slow mounts never stall the UI.
 final class DirectoryWatcher {
     var onChange: (() -> Void)?
+    private let lock = NSLock()
     private var source: DispatchSourceFileSystemObject?
     private var pending: DispatchWorkItem?
     private var generation = 0
@@ -61,54 +62,102 @@ final class DirectoryWatcher {
     func watch(_ url: URL?) {
         stop()
         guard let url else { return }
-        generation += 1
-        let expected = generation
+        let expected: Int = lock.withLock {
+            generation += 1
+            return generation
+        }
         let path = url.path
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let descriptor = open(path, O_EVTONLY)
             guard descriptor >= 0 else { return }
             DispatchQueue.main.async {
-                guard let self, self.generation == expected else {
+                guard let self else {
                     close(descriptor)
                     return
                 }
-                let source = DispatchSource.makeFileSystemObjectSource(
-                    fileDescriptor: descriptor,
-                    eventMask: [.write, .delete, .rename, .link, .extend, .attrib],
-                    queue: .main
-                )
-                source.setEventHandler { [weak self] in self?.scheduleChange() }
-                source.setCancelHandler { close(descriptor) }
-                self.source = source
-                source.resume()
+                let created = self.lock.withLock { () -> DispatchSourceFileSystemObject? in
+                    guard self.generation == expected else { return nil }
+                    let source = DispatchSource.makeFileSystemObjectSource(
+                        fileDescriptor: descriptor,
+                        eventMask: [.write, .delete, .rename, .link, .extend, .attrib],
+                        queue: .main
+                    )
+                    source.setEventHandler { [weak self] in self?.scheduleChange() }
+                    source.setCancelHandler { close(descriptor) }
+                    self.source = source
+                    return source
+                }
+                if let created {
+                    created.resume()
+                } else {
+                    close(descriptor)
+                }
             }
         }
     }
 
     func stop() {
-        generation += 1
-        pending?.cancel()
-        pending = nil
-        source?.cancel()
-        source = nil
+        let (oldPending, oldSource) = lock.withLock { () -> (DispatchWorkItem?, DispatchSourceFileSystemObject?) in
+            generation += 1
+            let p = pending
+            let s = source
+            pending = nil
+            source = nil
+            return (p, s)
+        }
+        oldPending?.cancel()
+        oldSource?.cancel()
     }
 
     private func scheduleChange() {
-        pending?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.onChange?() }
-        pending = work
+        let oldPending = lock.withLock { () -> DispatchWorkItem? in
+            let prev = pending
+            pending = work
+            return prev
+        }
+        oldPending?.cancel()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
 
-    deinit { source?.cancel() }
+    deinit {
+        let (oldPending, oldSource) = lock.withLock { () -> (DispatchWorkItem?, DispatchSourceFileSystemObject?) in
+            let p = pending
+            let s = source
+            pending = nil
+            source = nil
+            return (p, s)
+        }
+        oldPending?.cancel()
+        oldSource?.cancel()
+    }
 }
 
 /// A thread-safe cancellation flag for background work.
 final class CancellationFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
+    private var cancelHandler: (() -> Void)?
     var isCancelled: Bool { lock.withLock { cancelled } }
-    func cancel() { lock.withLock { cancelled = true } }
+
+    func onCancel(_ handler: @escaping () -> Void) {
+        let alreadyCancelled = lock.withLock { () -> Bool in
+            if cancelled { return true }
+            cancelHandler = handler
+            return false
+        }
+        if alreadyCancelled { handler() }
+    }
+
+    func cancel() {
+        let handler = lock.withLock { () -> (() -> Void)? in
+            cancelled = true
+            let h = cancelHandler
+            cancelHandler = nil
+            return h
+        }
+        handler?()
+    }
 }
 
 /// Parsed Explorer-style search filters: `kind:image`, `ext:pdf`, `tag:Red`, `size:>10MB`, `size:<100KB`, `modified:today|week|month`.
@@ -275,11 +324,17 @@ struct ParsedSearchQuery {
         ]
         for (suffix, mult) in suffixes where s.hasSuffix(suffix) {
             let numStr = String(s.dropLast(suffix.count))
-            if let num = Double(numStr), num >= 0 { return Int64(num * mult) }
+            if let num = Double(numStr) { return clampedInt64(num * mult) }
             return nil
         }
-        if let num = Double(s), num >= 0 { return Int64(num) }
+        if let num = Double(s) { return clampedInt64(num) }
         return nil
+    }
+
+    private static func clampedInt64(_ value: Double) -> Int64? {
+        // Double(Int64.max) rounds up to 2^63, which traps if passed directly to Int64(_:).
+        guard value.isFinite, value >= 0, value < 9_223_372_036_854_775_808.0 else { return nil }
+        return Int64(value)
     }
 }
 
@@ -344,6 +399,10 @@ enum SearchService {
     private static func escapeSpotlight(_ text: String, keepWildcards: Bool) -> String {
         var out = ""
         for ch in text {
+            if ch.isNewline || ch.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) {
+                out.append(" ")
+                continue
+            }
             switch ch {
             case "\\", "'", "\"":
                 out.append("\\")
@@ -386,7 +445,7 @@ enum SearchService {
                 // Fast path: Spotlight index (when there is a text query).
                 let indexed = isSpotlightIndexed(root)
                 if indexed, !parsed.textQuery.isEmpty, let predicate = spotlightQuery(for: parsed.textQuery, searchContents: options.searchContents) {
-                    runSpotlight(
+                    let ranSpotlight = runSpotlight(
                         root: root,
                         predicate: predicate,
                         parsed: parsed,
@@ -396,8 +455,8 @@ enum SearchService {
                         seen: &seen,
                         yield: { continuation.yield($0) }
                     )
-                    // When Spotlight covers the whole query (no ZIP internals, no hidden dotfiles), we're done.
-                    if !options.includeCompressedFiles && !options.showHidden {
+                    // When Spotlight succeeds and covers the whole query (no ZIP internals, no hidden dotfiles), we're done.
+                    if ranSpotlight && !options.includeCompressedFiles && !options.showHidden {
                         continuation.finish()
                         return
                     }
@@ -461,10 +520,11 @@ enum SearchService {
         flag: CancellationFlag,
         seen: inout Set<String>,
         yield: ([FileItem]) -> Void
-    ) {
-        guard let mdQuery = MDQueryCreate(kCFAllocatorDefault, predicate as CFString, nil, nil) else { return }
+    ) -> Bool {
+        guard let mdQuery = MDQueryCreate(kCFAllocatorDefault, predicate as CFString, nil, nil) else { return false }
         MDQuerySetSearchScope(mdQuery, [root.path] as CFArray, 0)
-        guard MDQueryExecute(mdQuery, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { return }
+        flag.onCancel { MDQueryStop(mdQuery) }
+        guard MDQueryExecute(mdQuery, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { return false }
         let count = MDQueryGetResultCount(mdQuery)
         var batch: [FileItem] = []
         var lastFlush = Date()
@@ -490,6 +550,7 @@ enum SearchService {
             }
         }
         if !batch.isEmpty { yield(batch) }
+        return true
     }
 
     private static func isPathHidden(_ url: URL, below root: URL) -> Bool {
@@ -523,7 +584,7 @@ enum SearchService {
     }
 
     static func fileContains(_ url: URL, text: String) -> Bool {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return false }
+        guard let data = try? Data(contentsOf: url) else { return false }
         let content = String(decoding: data, as: UTF8.self)
         return content.range(of: text, options: [.caseInsensitive, .diacriticInsensitive]) != nil
     }
@@ -534,6 +595,7 @@ enum SearchService {
         process.executableURL = URL(fileURLWithPath: "/usr/bin/zipinfo")
         process.arguments = ["-1", url.path]
         let pipe = Pipe()
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return [] }
@@ -567,13 +629,14 @@ enum VolumeService {
         .volumeAvailableCapacityForImportantUsageKey, .volumeIsBrowsableKey, .volumeIsRootFileSystemKey,
         .volumeIsEjectableKey, .volumeIsRemovableKey, .volumeIsLocalKey,
     ]
+    private static let cacheLock = NSLock()
     private static var cached: (volumes: [VolumeInfo], at: Date)?
 
-    static func invalidateCache() { cached = nil }
+    static func invalidateCache() { cacheLock.withLock { cached = nil } }
 
     static func mountedVolumes(forceRefresh: Bool = false) -> [VolumeInfo] {
-        if !forceRefresh, let cached, Date().timeIntervalSince(cached.at) < 10 {
-            return cached.volumes
+        if !forceRefresh, let snapshot = cacheLock.withLock({ cached }), Date().timeIntervalSince(snapshot.at) < 10 {
+            return snapshot.volumes
         }
         guard let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) else { return [] }
         let volumes: [VolumeInfo] = urls.compactMap { url in
@@ -600,7 +663,7 @@ enum VolumeService {
             if a.isRoot != b.isRoot { return a.isRoot }
             return a.name.localizedStandardCompare(b.name) == .orderedAscending
         }
-        cached = (sorted, Date())
+        cacheLock.withLock { cached = (sorted, Date()) }
         return sorted
     }
 
@@ -625,8 +688,26 @@ enum VolumeService {
 /// File icons and Quick Look thumbnails, cached.
 /// `fastIcon(for:)` returns immediately without disk I/O; `loadIcon(for:completion:)` resolves the exact file icon asynchronously.
 enum IconCache {
-    private static let cache = NSCache<NSString, NSImage>()
-    private static let typeCache = NSCache<NSString, NSImage>()
+    private final class BadgeBox {
+        let image: NSImage?
+        init(_ image: NSImage?) { self.image = image }
+    }
+
+    private static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 1000
+        return cache
+    }()
+    private static let typeCache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 256
+        return cache
+    }()
+    private static let badgeCache: NSCache<NSString, BadgeBox> = {
+        let cache = NSCache<NSString, BadgeBox>()
+        cache.countLimit = 256
+        return cache
+    }()
     private static let queue = DispatchQueue(label: "io.github.iebb.arbor.icons", qos: .userInitiated)
 
     static func icon(for url: URL) -> NSImage {
@@ -652,8 +733,23 @@ enum IconCache {
         return image
     }
 
+    /// Cached default-application badge icon keyed by UTType / extension.
+    static func appBadgeIcon(for item: FileItem) -> NSImage? {
+        guard !item.isFolder, !item.isArchiveEntry else { return nil }
+        let rawKey = item.contentType?.identifier ?? item.fileExtension.lowercased()
+        guard !rawKey.isEmpty else { return nil }
+        let key = rawKey as NSString
+        if let box = badgeCache.object(forKey: key) { return box.image }
+        let appURL = item.contentType.flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) }
+            ?? NSWorkspace.shared.urlForApplication(toOpen: item.url)
+        let icon = appURL.map { NSWorkspace.shared.icon(forFile: $0.path) }
+        badgeCache.setObject(BadgeBox(icon), forKey: key)
+        return icon
+    }
+
     /// Resolves the exact file icon off the main thread and delivers it on the main queue.
     static func loadIcon(for url: URL, completion: @escaping (NSImage) -> Void) {
+        guard url.isFileURL else { return }
         let key = url.pathKey as NSString
         if let cached = cache.object(forKey: key) {
             completion(cached)
@@ -678,5 +774,6 @@ enum IconCache {
     static func invalidate() {
         cache.removeAllObjects()
         typeCache.removeAllObjects()
+        badgeCache.removeAllObjects()
     }
 }

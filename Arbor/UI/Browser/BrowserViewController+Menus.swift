@@ -531,12 +531,30 @@ extension BrowserViewController {
         case .folder(let url):
             let showHidden = Preferences.shared.showHidden
             let options: FileManager.DirectoryEnumerationOptions = showHidden ? [] : [.skipsHiddenFiles]
-            let children = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: FileItem.resourceKeys, options: options)) ?? []
-            entries = children
-                .compactMap(FileItem.init(url:))
-                .filter(\.isFolder)
-                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-                .map { ($0.name, $0.folderURL ?? $0.url) }
+            let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey, .isSymbolicLinkKey, .isAliasFileKey, .localizedNameKey]
+            let keySet = Set(keys)
+            let children = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: options)) ?? []
+            entries = children.compactMap { child -> (String, URL)? in
+                guard let values = try? child.resourceValues(forKeys: keySet) else { return nil }
+                let isDir = values.isDirectory ?? false
+                let isPackage = values.isPackage ?? false
+                let isLink = values.isSymbolicLink ?? false
+                let isAlias = (values.isAliasFile ?? false) && !isLink
+                let title = child.lastPathComponent
+                if isDir && !isPackage {
+                    return (title, child.normalizedFolder)
+                }
+                guard isLink || isAlias else { return nil }
+                let resolved: URL? = isAlias
+                    ? (try? URL(resolvingAliasFileAt: child, options: [.withoutUI, .withoutMounting]))
+                    : child.resolvingSymlinksInPath()
+                guard let target = resolved,
+                      let targetValues = try? target.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+                      targetValues.isDirectory == true, targetValues.isPackage != true else { return nil }
+                let folderURL = isAlias ? target.normalizedFolder : child.normalizedFolder
+                return (title, folderURL)
+            }
+            .sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
         case .search, .archive:
             break
         }

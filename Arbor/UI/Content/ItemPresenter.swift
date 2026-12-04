@@ -57,12 +57,33 @@ struct DisplayOptions: Equatable {
 
 /// The text of Explorer's item pop-ups ("Type / Size / Date modified", or a folder's contents).
 enum ItemToolTip {
+    private final class CachedFolderSize {
+        let bytes: Int64
+        let complete: Bool
+        let recordedAt: Date
+        init(bytes: Int64, complete: Bool, recordedAt: Date = Date()) {
+            self.bytes = bytes
+            self.complete = complete
+            self.recordedAt = recordedAt
+        }
+    }
+
+    private static let sizeCache: NSCache<NSString, CachedFolderSize> = {
+        let cache = NSCache<NSString, CachedFolderSize>()
+        cache.countLimit = 256
+        return cache
+    }()
+    private static let inFlightLock = NSLock()
+    private static var inFlightPaths: Set<String> = []
+    private static let cacheTTL: TimeInterval = 30
+
     static func text(for item: FileItem, includeFolderSize: Bool) -> String {
         guard let folder = item.folderURL else {
             return [String(localized: "Type: \(item.kind)"), String(localized: "Size: \(Format.bytes(item.size ?? 0))"), String(localized: "Date modified: \(Format.date(item.modified))")].joined(separator: "\n")
         }
         var lines = [String(localized: "Date created: \(Format.date(item.created))")]
-        if includeFolderSize, let size = folderSize(folder) {
+        let isLocal = (try? folder.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal != false
+        if includeFolderSize, isLocal, let size = cachedOrMeasureFolderSize(folder) {
             lines.append(size.complete ? String(localized: "Size: \(Format.bytes(size.bytes))") : String(localized: "Size: more than \(Format.bytes(size.bytes))"))
         }
         let children = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? [])
@@ -70,9 +91,16 @@ enum ItemToolTip {
         if children.isEmpty {
             lines.append(String(localized: "Empty folder"))
         } else {
-            let isDir: (URL) -> Bool = { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
-            let folders = children.filter(isDir).map(\.lastPathComponent)
-            let files = children.filter { !isDir($0) }.map(\.lastPathComponent)
+            var folders: [String] = []
+            var files: [String] = []
+            for child in children {
+                let isDir = (try? child.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+                if isDir {
+                    folders.append(child.lastPathComponent)
+                } else {
+                    files.append(child.lastPathComponent)
+                }
+            }
             if !folders.isEmpty { lines.append(String(localized: "Folders: \(summary(folders))")) }
             if !files.isEmpty { lines.append(String(localized: "Files: \(summary(files))")) }
         }
@@ -83,14 +111,48 @@ enum ItemToolTip {
         names.count > 4 ? names.prefix(4).joined(separator: ", ") + ", …" : names.joined(separator: ", ")
     }
 
+    private static func cachedOrMeasureFolderSize(_ url: URL) -> (bytes: Int64, complete: Bool)? {
+        let key = url.pathKey as NSString
+        if let cached = sizeCache.object(forKey: key), Date().timeIntervalSince(cached.recordedAt) < cacheTTL {
+            return (cached.bytes, cached.complete)
+        }
+        guard let result = folderSize(url, budget: 0.03) else { return nil }
+        if result.complete {
+            sizeCache.setObject(CachedFolderSize(bytes: result.bytes, complete: true), forKey: key)
+        } else {
+            scheduleBackgroundFolderSize(url)
+        }
+        return result
+    }
+
+    private static func scheduleBackgroundFolderSize(_ url: URL) {
+        let pathKey = url.pathKey
+        inFlightLock.lock()
+        let inserted = inFlightPaths.insert(pathKey).inserted
+        inFlightLock.unlock()
+        guard inserted else { return }
+        DispatchQueue.global(qos: .utility).async {
+            defer {
+                inFlightLock.lock()
+                inFlightPaths.remove(pathKey)
+                inFlightLock.unlock()
+            }
+            if let full = folderSize(url, budget: 2.0) {
+                sizeCache.setObject(CachedFolderSize(bytes: full.bytes, complete: full.complete), forKey: pathKey as NSString)
+            }
+        }
+    }
+
     /// Adds up a folder's size, giving up after a short time so the pop-up never stalls.
     static func folderSize(_ url: URL, budget: TimeInterval = 0.25) -> (bytes: Int64, complete: Bool)? {
         let started = Date()
         var total: Int64 = 0
-        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey], options: [], errorHandler: { _, _ in true }) else { return nil }
+        var count = 0
+        guard let enumerator = FileManager().enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey], options: [], errorHandler: { _, _ in true }) else { return nil }
         while let child = enumerator.nextObject() as? URL {
             total += Int64((try? child.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
-            if Date().timeIntervalSince(started) > budget { return (total, false) }
+            count += 1
+            if count & 63 == 0, Date().timeIntervalSince(started) > budget { return (total, false) }
         }
         return (total, true)
     }
@@ -145,6 +207,7 @@ protocol ItemPresenter: NSViewController {
     var delegate: ItemPresenterDelegate? { get set }
     var selectedItems: [FileItem] { get }
     var containsFirstResponder: Bool { get }
+    var isRenaming: Bool { get }
     /// The view to forward keystrokes to (e.g. arrow keys while Quick Look is open).
     var keyView: NSView { get }
 
@@ -164,8 +227,10 @@ protocol ItemPresenterDelegate: AnyObject {
     func presenter(_ presenter: ItemPresenter, open items: [FileItem])
     func presenter(_ presenter: ItemPresenter, openInNewTab items: [FileItem])
     func presenter(_ presenter: ItemPresenter, menuFor items: [FileItem]) -> NSMenu?
+    func presenter(_ presenter: ItemPresenter, requestRename item: FileItem)
     /// Returns true when the rename succeeded.
     func presenter(_ presenter: ItemPresenter, rename item: FileItem, to newName: String) -> Bool
+    func presenterDidCancelRename(_ presenter: ItemPresenter)
     func presenter(_ presenter: ItemPresenter, didChangeSort sort: SortOrder)
     func presenter(_ presenter: ItemPresenter, dropOperationFor info: NSDraggingInfo, onto folder: FileItem?) -> NSDragOperation
     func presenter(_ presenter: ItemPresenter, acceptDrop info: NSDraggingInfo, onto folder: FileItem?) -> Bool

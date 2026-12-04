@@ -7,12 +7,13 @@ import AppKit
 /// cut is forgotten as soon as anything else is copied.
 final class FileClipboard {
     static let shared = FileClipboard()
-    private let pasteboard = NSPasteboard.general
+    private let pasteboard: NSPasteboard
     private var cutChangeCount: Int?
     private var lastSeenChangeCount: Int
 
-    private init() {
-        lastSeenChangeCount = NSPasteboard.general.changeCount
+    init(pasteboard: NSPasteboard = .general) {
+        self.pasteboard = pasteboard
+        self.lastSeenChangeCount = pasteboard.changeCount
     }
 
     private var readOptions: [NSPasteboard.ReadingOptionKey: Any] { [.urlReadingFileURLsOnly: true] }
@@ -39,11 +40,14 @@ final class FileClipboard {
     /// Paths of items waiting to be moved — shown dimmed, like Explorer.
     var cutPaths: Set<String> { isCut ? Set(fileURLs.map(\.pathKey)) : [] }
 
-    /// After a cut is pasted, Explorer empties the clipboard.
+    /// After a cut is pasted, Explorer empties the clipboard (unless the user already copied something else).
     func clearAfterMove() {
+        let wasCurrentCut = isCut
         cutChangeCount = nil
-        pasteboard.clearContents()
-        lastSeenChangeCount = pasteboard.changeCount
+        if wasCurrentCut {
+            pasteboard.clearContents()
+            lastSeenChangeCount = pasteboard.changeCount
+        }
         postChange()
     }
 

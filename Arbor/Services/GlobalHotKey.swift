@@ -30,8 +30,12 @@ enum HotKeyChoice: String, CaseIterable {
 
 final class GlobalHotKey {
     static let shared = GlobalHotKey()
+    private static let signature = OSType(0x4152_4252)  // 'ARBR'
+    private static let hotKeyID: UInt32 = 1
+
     private var hotKey: EventHotKeyRef?
     private var handler: EventHandlerRef?
+    private var currentChoice: HotKeyChoice = .off
     var onPress: (() -> Void)?
 
     private init() {}
@@ -39,22 +43,63 @@ final class GlobalHotKey {
     /// Registers the shortcut chosen in Folder Options. Returns false if another app already owns it.
     @discardableResult
     func apply(_ choice: HotKeyChoice) -> Bool {
-        if let hotKey { UnregisterEventHotKey(hotKey) }
-        hotKey = nil
+        let previous = currentChoice
+        if let hotKey {
+            UnregisterEventHotKey(hotKey)
+            self.hotKey = nil
+        }
+        currentChoice = .off
         guard let (key, modifiers) = choice.keyAndModifiers else { return true }
-        installHandlerIfNeeded()
-        let id = EventHotKeyID(signature: OSType(0x4152_4252), id: 1)  // 'ARBR'
-        let status = RegisterEventHotKey(key, modifiers, id, GetEventDispatcherTarget(), 0, &hotKey)
-        return status == noErr
+        guard installHandlerIfNeeded() else {
+            restore(previous)
+            return false
+        }
+        let id = EventHotKeyID(signature: Self.signature, id: Self.hotKeyID)
+        var newRef: EventHotKeyRef?
+        let status = RegisterEventHotKey(key, modifiers, id, GetEventDispatcherTarget(), 0, &newRef)
+        guard status == noErr, let newRef else {
+            restore(previous)
+            return false
+        }
+        hotKey = newRef
+        currentChoice = choice
+        return true
     }
 
-    private func installHandlerIfNeeded() {
-        guard handler == nil else { return }
+    private func restore(_ previous: HotKeyChoice) {
+        guard let (key, modifiers) = previous.keyAndModifiers, installHandlerIfNeeded() else { return }
+        let id = EventHotKeyID(signature: Self.signature, id: Self.hotKeyID)
+        var restored: EventHotKeyRef?
+        if RegisterEventHotKey(key, modifiers, id, GetEventDispatcherTarget(), 0, &restored) == noErr, let restored {
+            hotKey = restored
+            currentChoice = previous
+        }
+    }
+
+    private func installHandlerIfNeeded() -> Bool {
+        if handler != nil { return true }
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetEventDispatcherTarget(), { _, _, _ in
+        let status = InstallEventHandler(GetEventDispatcherTarget(), { _, event, _ in
+            guard let event else { return OSStatus(eventNotHandledErr) }
+            var pressedID = EventHotKeyID()
+            let paramStatus = GetEventParameter(
+                event,
+                EventParamName(kEventParamDirectObject),
+                EventParamType(typeEventHotKeyID),
+                nil,
+                MemoryLayout<EventHotKeyID>.size,
+                nil,
+                &pressedID
+            )
+            guard paramStatus == noErr,
+                  pressedID.signature == GlobalHotKey.signature,
+                  pressedID.id == GlobalHotKey.hotKeyID else {
+                return OSStatus(eventNotHandledErr)
+            }
             DispatchQueue.main.async { GlobalHotKey.shared.onPress?() }
             return noErr
         }, 1, &spec, nil, &handler)
+        return status == noErr
     }
 }
 

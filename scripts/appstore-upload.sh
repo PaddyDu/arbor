@@ -15,8 +15,8 @@ xcodebuild archive \
   -project Arbor.xcodeproj -scheme "Arbor App Store" -configuration Release \
   -archivePath "$ARCHIVE" -destination 'generic/platform=macOS' \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
-  CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="Apple Development" \
-  -allowProvisioningUpdates \
+  CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="Apple Distribution" \
+  PROVISIONING_PROFILE_SPECIFIER="Arbor Files Mac App Store" \
   -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER"
 
 cat > build/ExportOptions-AppStore.plist <<PLIST

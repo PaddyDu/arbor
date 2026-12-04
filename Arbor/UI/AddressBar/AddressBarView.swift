@@ -91,6 +91,7 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
     private var location: Location = .thisMac
     private var cancelRequested = false
     private var lastTypedLength = 0
+    private var autocompleteGeneration = 0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -199,7 +200,10 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
         let scope = location.scopeURL.map { Location.displayName(of: $0) } ?? String(localized: "This Mac")
         searchField.placeholderString = String(localized: "Search \(scope)")
         if case .search(_, let query) = location {
-            if searchField.stringValue != query { searchField.stringValue = query }
+            let isEditingSearch = searchField.currentEditor() != nil && window?.firstResponder === searchField.currentEditor()
+            if !isEditingSearch && searchField.stringValue.trimmingCharacters(in: .whitespaces) != query {
+                searchField.stringValue = query
+            }
         } else {
             searchField.stringValue = ""
             if let editor = searchField.currentEditor(), window?.firstResponder === editor {
@@ -215,6 +219,7 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
     var isEditingPath: Bool { !pathField.isHidden }
 
     func beginEditing() {
+        autocompleteGeneration += 1
         pathField.stringValue = location.editablePath
         lastTypedLength = (pathField.stringValue as NSString).length
         pathField.isHidden = false
@@ -225,6 +230,7 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
     }
 
     private func endEditing() {
+        autocompleteGeneration += 1
         pathField.isHidden = true
         breadcrumbs.isHidden = false
         addressBox.isEditing = false
@@ -264,28 +270,53 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
         guard (notification.object as? NSTextField) === pathField,
               let editor = pathField.currentEditor() as? NSTextView else { return }
+        autocompleteGeneration += 1
+        let generation = autocompleteGeneration
         let text = editor.string
         let length = (text as NSString).length
         defer { lastTypedLength = length }
         guard length > lastTypedLength, editor.selectedRange().location == length else { return }
 
-        let expanded = (text as NSString).expandingTildeInPath
+        let homePath = FileManager.default.realHomeDirectory.path
+        let expanded: String
+        if text == "~" {
+            expanded = homePath
+        } else if text.hasPrefix("~/") {
+            expanded = homePath + String(text.dropFirst(1))
+        } else {
+            expanded = text
+        }
         guard let slash = expanded.lastIndex(of: "/") else { return }
         let directory = String(expanded[...slash])
         let prefix = String(expanded[expanded.index(after: slash)...])
         guard !prefix.isEmpty else { return }
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? [])
-            .filter { !$0.hasPrefix(".") || prefix.hasPrefix(".") }
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        guard let match = names.first(where: { name in
-            var isDir: ObjCBool = false
-            return name.lowercased().hasPrefix(prefix.lowercased())
-                && FileManager.default.fileExists(atPath: directory + name, isDirectory: &isDir) && isDir.boolValue
-        }) else { return }
-        let remainder = String(match.dropFirst(prefix.count))
-        guard !remainder.isEmpty else { return }
-        editor.replaceCharacters(in: NSRange(location: length, length: 0), with: remainder)
-        editor.setSelectedRange(NSRange(location: length, length: (remainder as NSString).length))
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let fm = FileManager()
+            let names = ((try? fm.contentsOfDirectory(atPath: directory)) ?? [])
+                .filter { !$0.hasPrefix(".") || prefix.hasPrefix(".") }
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            var foundRemainder: String?
+            for name in names {
+                guard let range = name.range(of: prefix, options: [.caseInsensitive, .anchored]) else { continue }
+                var isDir: ObjCBool = false
+                if fm.fileExists(atPath: directory + name, isDirectory: &isDir), isDir.boolValue {
+                    foundRemainder = String(name[range.upperBound...])
+                    break
+                }
+            }
+            guard let remainder = foundRemainder, !remainder.isEmpty else { return }
+            DispatchQueue.main.async {
+                guard let self,
+                      self.autocompleteGeneration == generation,
+                      self.isEditingPath,
+                      let editor = self.pathField.currentEditor() as? NSTextView,
+                      editor.string == text,
+                      editor.selectedRange() == NSRange(location: length, length: 0) else { return }
+                editor.replaceCharacters(in: NSRange(location: length, length: 0), with: remainder)
+                editor.setSelectedRange(NSRange(location: length, length: (remainder as NSString).length))
+            }
+        }
     }
 
     // MARK: Buttons and search

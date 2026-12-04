@@ -78,7 +78,7 @@ enum MainMenu {
         menu.addItem(item(String(localized: "New Window"), #selector(AppDelegate.newWindow(_:)), "n"))
         menu.addItem(item(String(localized: "New Tab"), #selector(AppDelegate.newTab(_:)), "t"))
         menu.addItem(item(String(localized: "Reopen Closed Tab"), #selector(AppDelegate.reopenClosedTab(_:)), "t", [.command, .shift]))
-        menu.addItem(item(String(localized: "Duplicate Tab"), #selector(AppDelegate.duplicateTab(_:)), "d", [.command, .shift]))
+        menu.addItem(item(String(localized: "Duplicate Tab"), #selector(AppDelegate.duplicateTab(_:)), "d", [.command, .option]))
         menu.addItem(item(String(localized: "Close Other Tabs"), #selector(AppDelegate.closeOtherTabs(_:))))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "New Folder"), #selector(B.newFolder(_:)), "n", [.command, .shift]))
@@ -193,9 +193,7 @@ enum MainMenu {
             menu.addItem(item(title, #selector(B.goToFolder(_:)), key, modifiers, object: url.normalizedFolder))
         }
         let iCloud = fm.realHomeDirectory.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
-        if fm.fileExists(atPath: iCloud.path) {
-            menu.addItem(item(String(localized: "iCloud Drive"), #selector(B.goToFolder(_:)), "i", [.command, .shift], object: iCloud.normalizedFolder))
-        }
+        menu.addItem(item(String(localized: "iCloud Drive"), #selector(B.goToFolder(_:)), "i", [.command, .shift], object: iCloud.normalizedFolder))
         menu.addItem(item(String(localized: "Trash"), #selector(B.goToTrash(_:))))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Go to Folder…"), #selector(B.focusAddressBar(_:)), "g", [.command, .shift]))

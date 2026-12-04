@@ -29,6 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        didFinishLaunching = true
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return
+        }
         installKeyMonitor()
         GlobalHotKey.shared.onPress = { [weak self] in
             NSApp.activate()
@@ -51,8 +55,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             FileClipboard.shared.checkForExternalChanges()
         }
-
-        didFinishLaunching = true
         #if DEBUG
         if let idx = CommandLine.arguments.firstIndex(of: "--capture-screenshots"),
            CommandLine.arguments.count > idx + 2 {
@@ -81,9 +83,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// `Arbor.app/Contents/MacOS/Arbor /some/folder` opens that folder (handy for scripts and testing).
     private func startLocationFromArguments() -> Location? {
-        let arguments = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-") }
-        guard let path = arguments.first else { return nil }
-        if case .location(let location) = PathResolver.resolve(path, relativeTo: nil) { return location }
+        let args = Array(CommandLine.arguments.dropFirst())
+        var idx = 0
+        while idx < args.count {
+            let arg = args[idx]
+            if arg.hasPrefix("-") {
+                // Skip flag + value pairs such as `-AppleLanguages "(en)"`.
+                if idx + 1 < args.count, !args[idx + 1].hasPrefix("-") {
+                    idx += 2
+                } else {
+                    idx += 1
+                }
+                continue
+            }
+            if case .location(let location) = PathResolver.resolve(arg, relativeTo: nil) {
+                return location
+            }
+            idx += 1
+        }
         return nil
     }
 
@@ -137,8 +154,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return .folder(URL(fileURLWithPath: entry, isDirectory: true))
             }
             guard let first = locations.first else { continue }
-            let window = openWindow(first).window
-            for location in locations.dropFirst() { openTab(location, from: window) }
+            var host = openWindow(first).window
+            for location in locations.dropFirst() {
+                host = openTab(location, from: host).window ?? host
+            }
             restored = true
         }
         return restored
@@ -156,16 +175,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func open(_ urls: [URL]) {
+        var host = targetTabHost()
         for url in urls {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
             let isPackage = (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage ?? false
+            let controller: BrowserWindowController
             if isDirectory.boolValue && !isPackage {
-                openTab(.folder(url), from: NSApp.keyWindow)
+                controller = openTab(.folder(url), from: host)
             } else {
-                openTab(.folder(url.parentFolder), select: [url], from: NSApp.keyWindow)
+                controller = openTab(.folder(url.parentFolder), select: [url], from: host)
             }
+            host = controller.window ?? host
         }
+    }
+
+    private func targetTabHost(from window: NSWindow? = nil) -> NSWindow? {
+        if let window, window.windowController is BrowserWindowController { return window }
+        if let key = NSApp.keyWindow, key.windowController is BrowserWindowController { return key }
+        if let main = NSApp.mainWindow, main.windowController is BrowserWindowController { return main }
+        return controllers.last?.window
     }
 
     // MARK: Windows and tabs
@@ -187,12 +216,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return controller
     }
 
-    func openTab(_ location: Location, select: [URL] = [], from window: NSWindow?) {
+    @discardableResult
+    func openTab(_ location: Location, select: [URL] = [], from window: NSWindow?) -> BrowserWindowController {
         guard Preferences.shared.enableTabs,
-              let host = window ?? NSApp.keyWindow,
-              host.windowController is BrowserWindowController else {
-            openWindow(location, select: select)
-            return
+              let host = targetTabHost(from: window) else {
+            return openWindow(location, select: select)
         }
         let controller = BrowserWindowController(location: location, select: select)
         controllers.append(controller)
@@ -200,6 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             host.addTabbedWindow(newWindow, ordered: .above)
             newWindow.makeKeyAndOrderFront(nil)
         }
+        return controller
     }
 
     func windowControllerDidClose(_ controller: BrowserWindowController) {
@@ -217,19 +246,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// ⌘T: a new tab at the start location.
     @objc func newTab(_ sender: Any?) {
-        openTab(Preferences.shared.startLocation.location, from: NSApp.keyWindow)
+        openTab(Preferences.shared.startLocation.location, from: targetTabHost())
     }
 
     /// ⇧⌘T: reopen the most recently closed tab.
     @objc func reopenClosedTab(_ sender: Any?) {
         guard let last = closedTabLocations.popLast() else { return }
-        openTab(last, from: NSApp.keyWindow)
+        openTab(last, from: targetTabHost())
     }
 
-    /// ⇧⌘D: duplicate the current tab.
+    /// ⌥⌘D: duplicate the current tab.
     @objc func duplicateTab(_ sender: Any?) {
         guard let location = frontmostBrowser?.location else { return }
-        openTab(location, from: NSApp.keyWindow)
+        openTab(location, from: targetTabHost())
     }
 
     /// Close all other tabs in the current window's tab group.

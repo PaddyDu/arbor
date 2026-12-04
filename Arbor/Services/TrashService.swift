@@ -6,11 +6,14 @@ final class TrashService {
     static let shared = TrashService()
 
     private let defaultsKey = "ArborTrashOriginals"
+    private let timestampsKey = "ArborTrashTimestamps"
     private let lock = NSLock()
     private var originals: [String: String]
+    private var timestamps: [String: Double]
 
     private init() {
         originals = (UserDefaults.standard.dictionary(forKey: defaultsKey) as? [String: String]) ?? [:]
+        timestamps = (UserDefaults.standard.dictionary(forKey: timestampsKey) as? [String: Double]) ?? [:]
     }
 
     var trashURL: URL { FileManager.default.userTrashURL }
@@ -23,13 +26,28 @@ final class TrashService {
 
     /// Remembers where a trashed item originally lived so Put Back can restore it.
     func record(original: URL, trashURL: URL) {
+        record([(original: original, trashURL: trashURL)])
+    }
+
+    func record(_ pairs: [(original: URL, trashURL: URL)]) {
+        guard !pairs.isEmpty else { return }
+        let now = Date().timeIntervalSince1970
         lock.withLock {
-            originals[trashURL.pathKey] = original.pathKey
+            for (index, pair) in pairs.enumerated() {
+                let key = pair.trashURL.pathKey
+                originals[key] = pair.original.pathKey
+                timestamps[key] = now + Double(index) * 0.0001
+            }
             if originals.count > 2000 {
-                let keysToDrop = Array(originals.keys.prefix(originals.count - 1500))
-                keysToDrop.forEach { originals.removeValue(forKey: $0) }
+                let dropCount = originals.count - 1500
+                let sortedKeys = originals.keys.sorted { (timestamps[$0] ?? 0) < (timestamps[$1] ?? 0) }
+                for key in sortedKeys.prefix(dropCount) {
+                    originals.removeValue(forKey: key)
+                    timestamps.removeValue(forKey: key)
+                }
             }
             UserDefaults.standard.set(originals, forKey: defaultsKey)
+            UserDefaults.standard.set(timestamps, forKey: timestampsKey)
         }
     }
 
@@ -40,32 +58,61 @@ final class TrashService {
     }
 
     func forget(_ trashedURLs: [URL]) {
+        guard !trashedURLs.isEmpty else { return }
         lock.withLock {
-            for url in trashedURLs { originals.removeValue(forKey: url.pathKey) }
+            for url in trashedURLs {
+                originals.removeValue(forKey: url.pathKey)
+                timestamps.removeValue(forKey: url.pathKey)
+            }
             UserDefaults.standard.set(originals, forKey: defaultsKey)
+            UserDefaults.standard.set(timestamps, forKey: timestampsKey)
         }
     }
 
     func clearHistory() {
         lock.withLock {
             originals.removeAll()
+            timestamps.removeAll()
             UserDefaults.standard.removeObject(forKey: defaultsKey)
+            UserDefaults.standard.removeObject(forKey: timestampsKey)
         }
     }
 
-    /// Restores trashed items back to their original folders (or lets the user pick a folder if unknown).
+    /// Restores trashed items back to their original paths (or lets the user pick a folder if unknown).
     @MainActor
     func putBack(_ urls: [URL], window: NSWindow?, completion: (() -> Void)? = nil) {
         guard !urls.isEmpty else { return }
+        var directMoves: [(source: URL, destination: URL)] = []
         var knownByParent: [String: (folder: URL, items: [URL])] = [:]
         var unknown: [URL] = []
 
+        func pathExists(_ url: URL) -> Bool {
+            var st = stat()
+            return lstat(url.path, &st) == 0
+        }
+
+        var sameNameTargets = Set<String>()
+        for url in urls {
+            if let orig = originalURL(for: url), orig.lastPathComponent == url.lastPathComponent {
+                sameNameTargets.insert(orig.pathKey.lowercased())
+            }
+        }
+
+        var claimedDirect = Set<String>()
         for url in urls {
             if let orig = originalURL(for: url) {
                 let parent = orig.parentFolder
-                var entry = knownByParent[parent.pathKey] ?? (parent, [])
-                entry.items.append(url)
-                knownByParent[parent.pathKey] = entry
+                let key = orig.pathKey.lowercased()
+                if orig.lastPathComponent != url.lastPathComponent
+                    && !pathExists(orig)
+                    && !sameNameTargets.contains(key)
+                    && claimedDirect.insert(key).inserted {
+                    directMoves.append((source: url, destination: orig))
+                } else {
+                    var entry = knownByParent[parent.pathKey] ?? (parent, [])
+                    entry.items.append(url)
+                    knownByParent[parent.pathKey] = entry
+                }
             } else {
                 unknown.append(url)
             }
@@ -88,20 +135,46 @@ final class TrashService {
             }
         }
 
-        guard !knownByParent.isEmpty else { return }
         let groups = Array(knownByParent.values)
-        var remaining = groups.count
-        for group in groups {
-            let folder = group.folder
-            if !FileManager.default.fileExists(atPath: folder.path) {
-                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var pending = groups.count + (directMoves.isEmpty ? 0 : 1)
+        guard pending > 0 else { return }
+
+        func finishBatch(_ items: [URL]) {
+            let restored = items.filter { !pathExists($0) }
+            self.forget(restored)
+            NotificationCenter.default.post(name: .arborTrashChanged, object: nil)
+            pending -= 1
+            if pending == 0 { completion?() }
+        }
+
+        func runGroups() {
+            for group in groups {
+                let folder = group.folder
+                if !FileManager.default.fileExists(atPath: folder.path) {
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                }
+                FileOperationService.shared.transfer(group.items, to: folder, move: true, window: window) { _ in
+                    finishBatch(group.items)
+                }
             }
-            FileOperationService.shared.transfer(group.items, to: folder, move: true, window: window) { [weak self] _ in
-                self?.forget(group.items)
-                NotificationCenter.default.post(name: .arborTrashChanged, object: nil)
-                remaining -= 1
-                if remaining == 0 { completion?() }
+        }
+
+        if !directMoves.isEmpty {
+            let ops = directMoves.map { FileOp.move($0.source, $0.destination) }
+            let sources = directMoves.map(\.source)
+            FileOperationService.shared.run(
+                ops,
+                actionName: String(localized: "Put Back"),
+                progressTitle: String(localized: "Restoring \(Format.items(ops.count))…"),
+                window: window
+            ) { _, _ in
+                finishBatch(sources)
+                if !groups.isEmpty {
+                    runGroups()
+                }
             }
+        } else {
+            runGroups()
         }
     }
 
@@ -135,8 +208,14 @@ final class TrashService {
             actionName: String(localized: "Empty Trash"),
             progressTitle: String(localized: "Emptying the Trash…"),
             window: window
-        ) { [weak self] _, _ in
-            self?.clearHistory()
+        ) { [weak self] _, error in
+            if error == nil && self?.isEmpty == true {
+                self?.clearHistory()
+            } else {
+                var st = stat()
+                let removed = items.filter { lstat($0.path, &st) != 0 }
+                self?.forget(removed)
+            }
             NotificationCenter.default.post(name: .arborFoldersChanged, object: nil, userInfo: ["folders": [trash]])
             NotificationCenter.default.post(name: .arborTrashChanged, object: nil)
             completion?()

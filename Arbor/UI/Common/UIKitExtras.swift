@@ -147,6 +147,7 @@ final class ArborTabControl: NSView {
     private final class TabSegmentButton: NSButton {
         var isSelectedSegment = false { didSet { updateAppearance() } }
         private var isHovered = false { didSet { updateAppearance() } }
+        private var hoverArea: NSTrackingArea?
 
         init(title: String, tag: Int, target: AnyObject, action: Selector) {
             super.init(frame: .zero)
@@ -167,8 +168,10 @@ final class ArborTabControl: NSView {
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+            if let hoverArea { removeTrackingArea(hoverArea) }
+            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+            addTrackingArea(area)
+            hoverArea = area
         }
 
         override func mouseEntered(with event: NSEvent) { isHovered = true }
@@ -261,14 +264,16 @@ enum DragDrop {
         if mask == .copy { return .copy }
         if allInPlace { return [] }
         if mask == .generic { return .move }
-        if sameVolume(urls[0], destination), mask.contains(.move) || mask.contains(.generic) { return .move }
+        if sameVolume(urls, destination), mask.contains(.move) || mask.contains(.generic) { return .move }
         if mask.contains(.copy) { return .copy }
         return mask.contains(.move) ? .move : []
     }
 
-    private static func sameVolume(_ a: URL, _ b: URL) -> Bool {
-        guard let x = (try? a.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject,
-              let y = (try? b.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject else { return false }
-        return x.isEqual(y)
+    private static func sameVolume(_ urls: [URL], _ b: URL) -> Bool {
+        guard let y = (try? b.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject else { return false }
+        return urls.allSatisfy { url in
+            guard let x = (try? url.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject else { return false }
+            return x.isEqual(y)
+        }
     }
 }
