@@ -58,7 +58,10 @@ extension BrowserViewController: NSMenuItemValidation {
             return !targets.isEmpty
         case #selector(copy(_:)), #selector(copyAsPath(_:)), #selector(showInFinder(_:)):
             return hasRealFiles(targets)
-        case #selector(cut(_:)), #selector(moveToTrash(_:)), #selector(deletePermanently(_:)):
+        case #selector(cut(_:)):
+            return !targets.isEmpty && targets.allSatisfy(isRemovable)
+        case #selector(moveToTrash(_:)), #selector(deletePermanently(_:)):
+            if (sender as? NSMenuItem)?.representedObject == nil, navigationPane.hasFocus { return false }
             return !targets.isEmpty && targets.allSatisfy(isRemovable)
         case #selector(duplicate(_:)):
             return location.folderURL != nil && !targets.isEmpty && targets.allSatisfy(isRemovable)
@@ -137,6 +140,7 @@ extension BrowserViewController: NSMenuItemValidation {
             let textConflictingActions: Set<Selector> = [
                 #selector(moveToTrash(_:)),
                 #selector(deletePermanently(_:)),
+                #selector(emptyTrash(_:)),
                 #selector(openSelection(_:)),
                 #selector(goUpAction(_:)),
                 #selector(goBackAction(_:)),
@@ -393,6 +397,7 @@ extension BrowserViewController: NSMenuItemValidation {
     // MARK: Delete
 
     @objc func moveToTrash(_ sender: Any?) {
+        if (sender as? NSMenuItem)?.representedObject == nil, navigationPane.hasFocus { return }
         let urls = targetURLs(sender).filter { isRemovable($0) }
         guard !urls.isEmpty else { return }
         if location.isTrash || urls.allSatisfy({ $0.parentFolder.isTrashFolder }) {
@@ -404,6 +409,7 @@ extension BrowserViewController: NSMenuItemValidation {
     }
 
     @objc func deletePermanently(_ sender: Any?) {
+        if (sender as? NSMenuItem)?.representedObject == nil, navigationPane.hasFocus { return }
         let urls = targetURLs(sender).filter { isRemovable($0) }
         guard !urls.isEmpty else { return }
         selectNeighbor(afterRemoving: urls)

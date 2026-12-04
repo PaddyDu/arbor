@@ -8,3 +8,4 @@ xcuserdata/
 Arbor/Resources/Info.plist
 Arbor/Resources/Info-AppStore.plist
 .wrangler/
+__pycache__/

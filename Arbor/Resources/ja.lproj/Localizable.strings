@@ -391,7 +391,6 @@
 "Dual Pane" = "デュアル ペイン";
 "Zoom In" = "拡大";
 "Zoom Out" = "縮小";
-"Details" = "詳細";
 "Permissions" = "アクセス権";
 "Content Type" = "コンテンツの種類";
 "Color model" = "カラー モデル";
@@ -499,3 +498,16 @@
 "Trash" = "ゴミ箱";
 "Work, Important, Red" = "仕事, 重要, レッド";
 "Yellow" = "イエロー";
+"Favorites" = "よく使う項目";
+"Recent" = "最近使った項目";
+"Locations" = "場所";
+"Remove from Quick access" = "クイック アクセスから削除";
+"Couldn't rotate image." = "画像を回転できませんでした。";
+"Couldn't undo “%@”." = "“%@”を取り消せませんでした。";
+"“%@” is no longer in the Trash." = "“%@”はゴミ箱にもうありません。";
+"Restoring %@…" = "%@を復元中…";
+"Invalid archive name." = "アーカイブ名が無効です。";
+"“%@” already exists." = "“%@”はすでに存在します。";
+"Do you want to replace it?" = "置き換えますか?";
+"Invalid split volume size." = "分割ボリュームのサイズが無効です。";
+"Use a number followed by b, k, m, g, or t (for example 100m)." = "数字の後に b、k、m、g、または t を付けてください (例: 100m)。";

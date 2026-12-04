@@ -497,3 +497,16 @@
 "Trash" = "Prullenmand";
 "Work, Important, Red" = "Werk, Belangrijk, Rood";
 "Yellow" = "Geel";
+"Favorites" = "Favorieten";
+"Recent" = "Recent";
+"Locations" = "Locaties";
+"Remove from Quick access" = "Uit Snelle toegang verwijderen";
+"Couldn't rotate image." = "Kan afbeelding niet draaien.";
+"Couldn't undo “%@”." = "Kan ‘%@’ niet ongedaan maken.";
+"“%@” is no longer in the Trash." = "‘%@’ staat niet meer in de Prullenmand.";
+"Restoring %@…" = "%@ terugzetten…";
+"Invalid archive name." = "Ongeldige archiefnaam.";
+"“%@” already exists." = "‘%@’ bestaat al.";
+"Do you want to replace it?" = "Wilt u het vervangen?";
+"Invalid split volume size." = "Ongeldige grootte voor gesplitst volume.";
+"Use a number followed by b, k, m, g, or t (for example 100m)." = "Gebruik een getal gevolgd door b, k, m, g of t (bijvoorbeeld 100m).";

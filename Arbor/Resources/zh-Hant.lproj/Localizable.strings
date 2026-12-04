@@ -497,3 +497,16 @@
 "Trash" = "垃圾桶";
 "Work, Important, Red" = "工作, 重要, 紅色";
 "Yellow" = "黃色";
+"Favorites" = "喜好項目";
+"Recent" = "最近項目";
+"Locations" = "位置";
+"Remove from Quick access" = "從快速存取中移除";
+"Couldn't rotate image." = "無法旋轉影像。";
+"Couldn't undo “%@”." = "無法還原「%@」。";
+"“%@” is no longer in the Trash." = "「%@」已不在垃圾桶中。";
+"Restoring %@…" = "正在回復 %@…";
+"Invalid archive name." = "壓縮檔名稱無效。";
+"“%@” already exists." = "「%@」已經存在。";
+"Do you want to replace it?" = "要取代它嗎？";
+"Invalid split volume size." = "分割磁碟區大小無效。";
+"Use a number followed by b, k, m, g, or t (for example 100m)." = "請使用數字後接 b、k、m、g 或 t（例如 100m）。";

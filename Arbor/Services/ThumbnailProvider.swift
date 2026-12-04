@@ -3,14 +3,47 @@ import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
 /// Generates Quick Look thumbnails for the larger icon views (photos, videos, PDFs).
-final class ThumbnailProvider {
-    static let shared = ThumbnailProvider()
-    private let cache = NSCache<NSString, NSImage>()
-    private let lock = NSLock()
-    private var keysByPath: [String: Set<NSString>] = [:]
+final class ThumbnailProvider: NSObject, NSCacheDelegate {
+    private final class Entry {
+        let id: UInt64
+        let image: NSImage
+        let pathKey: String
+        let cacheKey: NSString
 
-    init() {
-        cache.countLimit = 400
+        init(id: UInt64, image: NSImage, pathKey: String, cacheKey: NSString) {
+            self.id = id
+            self.image = image
+            self.pathKey = pathKey
+            self.cacheKey = cacheKey
+        }
+    }
+
+    static let shared = ThumbnailProvider()
+    private let cache = NSCache<NSString, Entry>()
+    private let lock = NSLock()
+    private var entriesByPath: [String: [NSString: UInt64]] = [:]
+    private var nextEntryID: UInt64 = 0
+
+    var trackedPathCount: Int { lock.withLock { entriesByPath.count } }
+
+    init(countLimit: Int = 400) {
+        super.init()
+        cache.countLimit = countLimit
+        cache.delegate = self
+    }
+
+    func cache(_ cache: NSCache<AnyObject, AnyObject>, willEvictObject obj: Any) {
+        guard let entry = obj as? Entry else { return }
+        lock.withLock {
+            guard var entries = entriesByPath[entry.pathKey],
+                  entries[entry.cacheKey] == entry.id else { return }
+            entries.removeValue(forKey: entry.cacheKey)
+            if entries.isEmpty {
+                entriesByPath.removeValue(forKey: entry.pathKey)
+            } else {
+                entriesByPath[entry.pathKey] = entries
+            }
+        }
     }
 
     static func wantsThumbnail(_ item: FileItem) -> Bool {
@@ -23,31 +56,35 @@ final class ThumbnailProvider {
     }
 
     func cachedThumbnail(for url: URL, size: CGFloat, scale: CGFloat = 2, modified: Date? = nil) -> NSImage? {
-        cache.object(forKey: cacheKey(for: url, size: size, scale: scale, modified: modified))
+        cache.object(forKey: cacheKey(for: url, size: size, scale: scale, modified: modified))?.image
     }
 
     func store(_ image: NSImage, for url: URL, size: CGFloat, scale: CGFloat = 2, modified: Date? = nil) {
         let key = cacheKey(for: url, size: size, scale: scale, modified: modified)
-        cache.setObject(image, forKey: key)
-        lock.lock()
-        keysByPath[url.pathKey, default: []].insert(key)
-        lock.unlock()
+        let pathKey = url.pathKey
+        let entryID: UInt64 = lock.withLock {
+            nextEntryID &+= 1
+            let id = nextEntryID
+            entriesByPath[pathKey, default: [:]][key] = id
+            return id
+        }
+        cache.setObject(Entry(id: entryID, image: image, pathKey: pathKey, cacheKey: key), forKey: key)
     }
 
     func invalidate(urls: [URL]) {
-        lock.lock()
-        let keysToRemove = urls.flatMap { keysByPath.removeValue(forKey: $0.pathKey) ?? [] }
-        lock.unlock()
+        let keysToRemove = lock.withLock {
+            urls.flatMap { entriesByPath.removeValue(forKey: $0.pathKey)?.keys.map { $0 } ?? [] }
+        }
         for key in keysToRemove {
             cache.removeObject(forKey: key)
         }
     }
 
     func invalidateAll() {
+        lock.withLock {
+            entriesByPath.removeAll()
+        }
         cache.removeAllObjects()
-        lock.lock()
-        keysByPath.removeAll()
-        lock.unlock()
     }
 
     func requestThumbnail(for url: URL, size: CGFloat, scale: CGFloat, modified: Date? = nil, completion: @escaping (NSImage) -> Void) {

@@ -497,3 +497,16 @@
 "Trash" = "سلة المهملات";
 "Work, Important, Red" = "عمل، مهم، أحمر";
 "Yellow" = "أصفر";
+"Favorites" = "المفضلة";
+"Recent" = "الأخيرة";
+"Locations" = "المواقع";
+"Remove from Quick access" = "إزالة من الوصول السريع";
+"Couldn't rotate image." = "تعذّر تدوير الصورة.";
+"Couldn't undo “%@”." = "تعذّر التراجع عن «%@».";
+"“%@” is no longer in the Trash." = "لم يعد «%@» موجودًا في سلة المهملات.";
+"Restoring %@…" = "جارٍ استعادة %@…";
+"Invalid archive name." = "اسم الأرشيف غير صالح.";
+"“%@” already exists." = "«%@» موجود بالفعل.";
+"Do you want to replace it?" = "هل تريد استبداله؟";
+"Invalid split volume size." = "حجم تقسيم الأجزاء غير صالح.";
+"Use a number followed by b, k, m, g, or t (for example 100m)." = "استخدم رقمًا متبوعًا بـ b أو k أو m أو g أو t (مثلاً 100m).";

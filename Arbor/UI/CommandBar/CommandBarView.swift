@@ -4,9 +4,15 @@ import AppKit
 final class InWindowMenuBarView: NSView {
     private let stack = NSStackView()
     private var entries: [(title: String, build: () -> NSMenu)] = []
+    private var stackLeading: NSLayoutConstraint!
+
+    override var wantsUpdateLayer: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { true }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
         entries = MainMenu.inWindowMenus()
         stack.orientation = .horizontal
         stack.spacing = 2
@@ -22,16 +28,33 @@ final class InWindowMenuBarView: NSView {
             stack.addArrangedSubview(button)
         }
         addSubview(stack)
+        stackLeading = stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8)
         let trailing = stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8)
         trailing.priority = NSLayoutConstraint.Priority(490)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            stackLeading,
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             trailing,
         ])
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func setLeadingInset(_ inset: CGFloat) {
+        guard stackLeading != nil, abs(stackLeading.constant - inset) > 0.5 else { return }
+        stackLeading.constant = inset
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = ArborTheme.chromeSurfaceColor(for: effectiveAppearance).cgColor
+        }
+    }
 
     @objc private func menuButtonClicked(_ sender: HoverButton) {
         guard entries.indices.contains(sender.tag) else { return }

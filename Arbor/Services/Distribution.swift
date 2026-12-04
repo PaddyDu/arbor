@@ -35,7 +35,7 @@ enum SandboxAccess {
         for data in stored {
             var stale = false
             do {
-                let url = try URL(resolvingBookmarkData: data, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &stale)
+                let url = try URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI, .withoutMounting], relativeTo: nil, bookmarkDataIsStale: &stale)
                 if url.startAccessingSecurityScopedResource() {
                     guard seenPaths.insert(url.pathKey).inserted else {
                         url.stopAccessingSecurityScopedResource()
@@ -67,13 +67,24 @@ enum SandboxAccess {
         panel.prompt = String(localized: "Grant Access")
         panel.message = String(localized: "Arbor is sandboxed in the App Store version. Choose your startup disk (Macintosh HD) to let Arbor show all your files, or choose a single folder.")
         guard panel.runModal() == .OK, let url = panel.url,
-              let data = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil),
-              url.startAccessingSecurityScopedResource() else { return false }
-        if active.contains(where: { $0.isSameItem(as: url) }) {
-            url.stopAccessingSecurityScopedResource()
+              let data = try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) else { return false }
+        var stale = false
+        let scopedURL: URL
+        let startedFromBookmark: Bool
+        if let resolved = try? URL(resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI], relativeTo: nil, bookmarkDataIsStale: &stale),
+           resolved.startAccessingSecurityScopedResource() {
+            scopedURL = resolved
+            startedFromBookmark = true
+        } else {
+            // Powerbox already granted temporary session access to the panel URL even if startAccessing returns false.
+            startedFromBookmark = url.startAccessingSecurityScopedResource()
+            scopedURL = url
+        }
+        if active.contains(where: { $0.isSameItem(as: scopedURL) }) {
+            if startedFromBookmark { scopedURL.stopAccessingSecurityScopedResource() }
             return true
         }
-        active.append(url)
+        active.append(scopedURL)
         var stored = UserDefaults.standard.array(forKey: bookmarksKey) as? [Data] ?? []
         stored.append(data)
         UserDefaults.standard.set(stored, forKey: bookmarksKey)

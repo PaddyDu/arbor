@@ -703,6 +703,14 @@ final class WindowLayoutTests: XCTestCase {
 
     @MainActor
     func testLongContentHostMessageDoesNotExpandWindow() throws {
+        let prefs = Preferences.shared
+        let savedPreview = prefs.showPreviewPane
+        let savedDetails = prefs.showDetailsPane
+        defer {
+            prefs.showPreviewPane = savedPreview
+            prefs.showDetailsPane = savedDetails
+        }
+
         let controller = BrowserWindowController(location: .home)
         let window = try XCTUnwrap(controller.window)
         window.setFrameAutosaveName("")
@@ -827,9 +835,16 @@ final class SecurityAndCoreRegressionTests: XCTestCase {
         let prefs = Preferences.shared
         let savedDefault = prefs.defaultViewSettings
         let savedFavs = prefs.storedFavoriteFiles
+        let savedFolderSettings = UserDefaults.standard.object(forKey: "FolderViewSettings")
         defer {
             prefs.defaultViewSettings = savedDefault
             prefs.storedFavoriteFiles = savedFavs
+            if let savedFolderSettings {
+                UserDefaults.standard.set(savedFolderSettings, forKey: "FolderViewSettings")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "FolderViewSettings")
+            }
+            store.reloadFromDefaults()
         }
 
         let custom = FolderViewSettings(viewMode: .largeIcons, sort: SortOrder(key: .size, ascending: false), groupBy: .type)
@@ -1086,6 +1101,7 @@ final class Wave2RegressionTests: XCTestCase {
             } else {
                 defaults.removeObject(forKey: "FrequentFolderCounts")
             }
+            RecentItems.shared.reloadFromDefaults()
         }
 
         let fm = FileManager.default
@@ -1107,12 +1123,16 @@ final class Wave2RegressionTests: XCTestCase {
         try fm.createDirectory(at: temp, withIntermediateDirectories: true)
         let savedCounts = UserDefaults.standard.dictionary(forKey: "FrequentFolderCounts")
         let savedDismissed = UserDefaults.standard.stringArray(forKey: "DismissedFrequentFolders")
-        let savedPins = Preferences.shared.pinnedFolders
+        let savedPins = UserDefaults.standard.object(forKey: "PinnedFolders")
         defer {
-            RecentItems.shared.unforgetFolder(temp)
-            Preferences.shared.pinnedFolders = savedPins
+            if let savedPins {
+                UserDefaults.standard.set(savedPins, forKey: "PinnedFolders")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "PinnedFolders")
+            }
             if let savedCounts { UserDefaults.standard.set(savedCounts, forKey: "FrequentFolderCounts") } else { UserDefaults.standard.removeObject(forKey: "FrequentFolderCounts") }
             if let savedDismissed { UserDefaults.standard.set(savedDismissed, forKey: "DismissedFrequentFolders") } else { UserDefaults.standard.removeObject(forKey: "DismissedFrequentFolders") }
+            RecentItems.shared.reloadFromDefaults()
             try? fm.removeItem(at: temp)
         }
 
@@ -1127,5 +1147,458 @@ final class Wave2RegressionTests: XCTestCase {
         RecentItems.shared.unforgetFolder(temp)
         for _ in 0..<4 { RecentItems.shared.recordFolderVisit(temp) }
         XCTAssertTrue(RecentItems.shared.frequentFolders(limit: 50).contains { $0.isSameItem(as: temp) })
+    }
+
+    @MainActor
+    func testCommandDeleteMovesSelectedFileToTrashAndRespectsEditingAndSidebarFocus() throws {
+        let fm = FileManager.default
+        let suffix = UUID().uuidString
+        let temp = fm.realHomeDirectory.appendingPathComponent(".arbor-cmd-delete-\(suffix)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        let sampleName = "sample-\(suffix).txt"
+        let sampleFile = temp.appendingPathComponent(sampleName)
+        XCTAssertTrue(fm.createFile(atPath: sampleFile.path, contents: Data("hello".utf8)))
+        defer {
+            let trashURL = TrashService.shared.trashURL
+            if let trashed = try? fm.contentsOfDirectory(at: trashURL, includingPropertiesForKeys: nil) {
+                for url in trashed where url.lastPathComponent.contains(suffix) {
+                    try? fm.removeItem(at: url)
+                }
+            }
+            try? fm.removeItem(at: temp)
+        }
+
+        let controller = BrowserWindowController(location: .folder(temp))
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        let browser = controller.browser
+        let loadDeadline = Date().addingTimeInterval(2.0)
+        while !browser.items.contains(where: { $0.url.isSameItem(as: sampleFile) }), Date() < loadDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        XCTAssertTrue(browser.items.contains(where: { $0.url.isSameItem(as: sampleFile) }))
+
+        let cmdDelete = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [.command],
+            timestamp: 0,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: "\u{7f}",
+            charactersIgnoringModifiers: "\u{7f}",
+            isARepeat: false,
+            keyCode: KeyCode.backspace
+        ))
+
+        // 1. Nothing selected -> should not handle or delete.
+        browser.presenter?.selectNoItems()
+        browser.presenter?.focusContent()
+        XCTAssertFalse(browser.handleKeyDown(cmdDelete))
+        XCTAssertTrue(fm.fileExists(atPath: sampleFile.path))
+
+        // 2. Editing text in the address bar -> let NSText handle ⌘⌫.
+        browser.presenter?.select([sampleFile], scroll: false)
+        browser.addressBar.beginEditing()
+        window.layoutIfNeeded()
+        XCTAssertTrue(window.firstResponder is NSText)
+        XCTAssertFalse(browser.handleKeyDown(cmdDelete))
+        XCTAssertTrue(fm.fileExists(atPath: sampleFile.path))
+
+        // 3. Content focused with file selected -> ⌘⌫ moves file to Trash.
+        browser.presenter?.focusContent()
+        browser.presenter?.select([sampleFile], scroll: false)
+        XCTAssertEqual(browser.presenter?.selectedItems.map(\.url.pathKey), [sampleFile.pathKey])
+        XCTAssertTrue(browser.handleKeyDown(cmdDelete))
+
+        let trashDeadline = Date().addingTimeInterval(3.0)
+        while fm.fileExists(atPath: sampleFile.path), Date() < trashDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+        }
+        XCTAssertFalse(fm.fileExists(atPath: sampleFile.path))
+
+        // 4. Sidebar focused (even with a removable folder selected in sidebar) -> must not delete.
+        let outline = browser.navigationPane.outlineView
+        for row in 0..<outline.numberOfRows {
+            if let node = outline.item(atRow: row) as? TreeNode,
+               let url = node.url,
+               browser.isRemovable(url) {
+                outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+                window.makeFirstResponder(outline)
+                XCTAssertTrue(browser.navigationPane.hasFocus)
+                XCTAssertFalse(browser.canPerform(#selector(BrowserViewController.moveToTrash(_:))))
+                XCTAssertFalse(browser.handleKeyDown(cmdDelete))
+                XCTAssertTrue(fm.fileExists(atPath: url.path))
+                break
+            }
+        }
+    }
+}
+
+final class Pass3RegressionTests: XCTestCase {
+    @MainActor
+    func testSidebarInsetColumnFitsViewportWithoutOverflow() throws {
+        let controller = BrowserWindowController(location: .home)
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        window.setFrame(NSRect(x: 100, y: 100, width: 1000, height: 600), display: true)
+        window.layoutIfNeeded()
+        defer { window.close() }
+
+        let outline = controller.browser.navigationPane.outlineView
+        let scroll = try XCTUnwrap(outline.enclosingScrollView)
+        XCTAssertLessThanOrEqual(outline.frame.width, scroll.contentSize.width + 0.5)
+        XCTAssertGreaterThan(outline.frame.width, 100)
+    }
+
+    func testTransferPlannerMultiSourceFolderCollisionMergesAndSkipsDSStore() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("arbor-multisrc-\(UUID().uuidString)", isDirectory: true)
+        let src1 = temp.appendingPathComponent("src1/Photos", isDirectory: true)
+        let src2 = temp.appendingPathComponent("src2/Photos", isDirectory: true)
+        let dest = temp.appendingPathComponent("dest", isDirectory: true)
+        try fm.createDirectory(at: src1, withIntermediateDirectories: true)
+        try fm.createDirectory(at: src2, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        try Data("1".utf8).write(to: src1.appendingPathComponent("a.txt"))
+        try Data("2".utf8).write(to: src2.appendingPathComponent("b.txt"))
+        try Data("ds1".utf8).write(to: src1.appendingPathComponent(".DS_Store"))
+        try Data("ds2".utf8).write(to: src2.appendingPathComponent(".DS_Store"))
+
+        var askedFolder = 0
+        var askedFile = 0
+        let planner = TransferPlanner(
+            askAboutFile: { _ in
+                askedFile += 1
+                return (.replace, false)
+            },
+            askAboutFolder: { _ in
+                askedFolder += 1
+                return (.merge, false)
+            }
+        )
+        let ops = try planner.plan(sources: [src1, src2], into: dest, move: false).get()
+        XCTAssertEqual(askedFolder, 1)
+        XCTAssertEqual(askedFile, 0)
+        XCTAssertEqual(ops.count, 2)
+        if ops.count == 2, case let .copy(from0, to0) = ops[0], case let .copy(from1, to1) = ops[1] {
+            XCTAssertTrue(from0.isSameItem(as: src1))
+            XCTAssertTrue(to0.isSameItem(as: dest.appendingPathComponent("Photos")))
+            XCTAssertEqual(from1.lastPathComponent, "b.txt")
+            XCTAssertTrue(to1.isSameItem(as: dest.appendingPathComponent("Photos/b.txt")))
+        } else {
+            XCTFail("Expected two copy ops, got \(ops)")
+        }
+    }
+
+    func testArchiveServiceFixesForTarDotSlashZipBracketsEmptyDirAndParseTarDir() async throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-archpass3-\(UUID().uuidString)", isDirectory: true)
+        let src = temp.appendingPathComponent("src", isDirectory: true)
+        let emptyDir = src.appendingPathComponent("EmptyDir", isDirectory: true)
+        try fm.createDirectory(at: emptyDir, withIntermediateDirectories: true)
+        try Data("hello".utf8).write(to: src.appendingPathComponent("hello.txt"))
+        defer { try? fm.removeItem(at: temp) }
+
+        // 1. ./-prefixed tar archive single entry extraction
+        let tarURL = temp.appendingPathComponent("dot.tar.gz")
+        let tarProc = Process()
+        tarProc.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+        tarProc.currentDirectoryURL = src
+        tarProc.arguments = ["-czf", tarURL.path, "./hello.txt"]
+        try tarProc.run()
+        tarProc.waitUntilExit()
+        XCTAssertEqual(tarProc.terminationStatus, 0)
+
+        let extractRoot = temp.appendingPathComponent("single-out", isDirectory: true)
+        let extracted = try ArchiveService.extractSingleEntry(archive: tarURL, innerPath: "hello.txt", to: extractRoot)
+        XCTAssertEqual(try Data(contentsOf: extracted), Data("hello".utf8))
+
+        // 2. Bracket-named zip vs sibling non-bracket zip
+        let zip1 = temp.appendingPathComponent("Report 1.zip")
+        let zipBracket = temp.appendingPathComponent("Report [12].zip")
+        let workZip1 = temp.appendingPathComponent("z1", isDirectory: true)
+        let workZipBracket = temp.appendingPathComponent("z12", isDirectory: true)
+        try fm.createDirectory(at: workZip1, withIntermediateDirectories: true)
+        try fm.createDirectory(at: workZipBracket.appendingPathComponent("EmptyFolder"), withIntermediateDirectories: true)
+        try Data("one".utf8).write(to: workZip1.appendingPathComponent("one.txt"))
+        try Data("twelve".utf8).write(to: workZipBracket.appendingPathComponent("twelve.txt"))
+
+        for (dir, dest) in [(workZip1, zip1), (workZipBracket, zipBracket)] {
+            let zipProc = Process()
+            zipProc.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+            zipProc.currentDirectoryURL = dir
+            zipProc.arguments = ["-q", "-r", dest.path, "."]
+            try zipProc.run()
+            zipProc.waitUntilExit()
+            XCTAssertEqual(zipProc.terminationStatus, 0)
+        }
+
+        let listed = try await ArchiveService.listItems(in: zipBracket, at: "")
+        XCTAssertTrue(listed.contains { $0.name == "twelve.txt" })
+        XCTAssertFalse(listed.contains { $0.name == "one.txt" })
+
+        let emptyFolderOut = temp.appendingPathComponent("zip-empty-out", isDirectory: true)
+        let extractedEmpty = try ArchiveService.extractSingleEntry(
+            archive: zipBracket,
+            innerPath: "EmptyFolder",
+            to: emptyFolderOut,
+            isDirectory: true
+        )
+        var isDir: ObjCBool = false
+        XCTAssertTrue(fm.fileExists(atPath: extractedEmpty.path, isDirectory: &isDir) && isDir.boolValue)
+
+        // 3. parseTarListOutput marks `d...` directories without trailing `/` as folders
+        let sampleTarOutput = "drwx------  0 user staff       0 Dec  4 10:00 FolderNoSlash\n-rw-r--r--  0 user staff       5 Dec  4 10:00 FolderNoSlash/a.txt\n"
+        let parsed = ArchiveService.parseTarListOutput(sampleTarOutput)
+        XCTAssertEqual(parsed.first?.path, "FolderNoSlash/")
+    }
+
+    func testFileOperationsTrashAndRecentFilesClearIsolation() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-undo-ops-\(UUID().uuidString)", isDirectory: true)
+        let empty = temp.appendingPathComponent("EmptySrc", isDirectory: true)
+        try fm.createDirectory(at: empty, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let engine = FileOpEngine(fileManager: fm)
+        let removed = try engine.apply(.removeEmptyFolder(empty))
+        let undoOp = try XCTUnwrap(removed?.inverse)
+        XCTAssertEqual(undoOp, .recreateFolder(empty))
+        let recreated = try engine.apply(undoOp)
+        XCTAssertEqual(recreated?.inverse, .removeEmptyFolder(empty))
+
+        let extTrash = URL(fileURLWithPath: "/Volumes/USB/.Trashes/\(getuid())", isDirectory: true)
+        XCTAssertTrue(extTrash.isAnyTrashFolder)
+
+        let defaults = UserDefaults.standard
+        let savedCounts = defaults.dictionary(forKey: "FrequentFolderCounts")
+        let savedDismissed = defaults.stringArray(forKey: "DismissedFrequentFolders")
+        let savedFiles = defaults.stringArray(forKey: "RecentFiles")
+        defer {
+            if let savedCounts { defaults.set(savedCounts, forKey: "FrequentFolderCounts") } else { defaults.removeObject(forKey: "FrequentFolderCounts") }
+            if let savedDismissed { defaults.set(savedDismissed, forKey: "DismissedFrequentFolders") } else { defaults.removeObject(forKey: "DismissedFrequentFolders") }
+            if let savedFiles { defaults.set(savedFiles, forKey: "RecentFiles") } else { defaults.removeObject(forKey: "RecentFiles") }
+            RecentItems.shared.reloadFromDefaults()
+        }
+
+        let freqDir = temp.appendingPathComponent("Freq", isDirectory: true)
+        let docFile = temp.appendingPathComponent("doc.txt")
+        try fm.createDirectory(at: freqDir, withIntermediateDirectories: true)
+        try Data("hi".utf8).write(to: docFile)
+        for _ in 0..<4 { RecentItems.shared.recordFolderVisit(freqDir) }
+        RecentItems.shared.recordFileOpen(docFile)
+        RecentItems.shared.clearRecentFiles()
+        XCTAssertTrue(RecentItems.shared.recentFiles().isEmpty)
+        XCTAssertTrue(RecentItems.shared.frequentFolders(limit: 50).contains { $0.isSameItem(as: freqDir) })
+    }
+
+    func testThumbnailProviderEvictionCleansTrackedPaths() {
+        let provider = ThumbnailProvider(countLimit: 2)
+        let img = NSImage(size: NSSize(width: 8, height: 8))
+        for idx in 1...4 {
+            provider.store(img, for: URL(fileURLWithPath: "/tmp/thumb-\(idx).png"), size: 64)
+        }
+        XCTAssertLessThanOrEqual(provider.trackedPathCount, 2)
+    }
+
+    func testSearchServiceFindsInsideSystemDirectorySubfolder() async throws {
+        let fm = FileManager.default
+        let userLib = fm.realHomeDirectory.appendingPathComponent("Library", isDirectory: true)
+        let appSupport = userLib.appendingPathComponent("Application Support", isDirectory: true)
+        let skipped = SearchService.skippedSystemDirectories(root: appSupport, includeSystemDirectories: false)
+        XCTAssertFalse(skipped.contains(userLib.pathKey))
+        XCTAssertTrue(skipped.contains("/System"))
+
+        // Search inside `/var/folders/...` (under system `/private` directory and symlinked via `/var`), verifying
+        // both system-ancestor skipping and `isPathHidden` allow matches inside the search root.
+        let probeDir = fm.temporaryDirectory.appendingPathComponent("arbor-search-probe-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: probeDir, withIntermediateDirectories: true)
+        let token = "arborprobe-\(UUID().uuidString).txt"
+        let probeFile = probeDir.appendingPathComponent(token)
+        try Data("x".utf8).write(to: probeFile)
+        defer { try? fm.removeItem(at: probeDir) }
+
+        let options = SearchOptions(
+            showHidden: false,
+            hideProtected: true,
+            includeSystemDirectories: false,
+            includeCompressedFiles: false,
+            searchContents: false
+        )
+        var hits: [FileItem] = []
+        for await batch in SearchService.search(root: probeDir, query: token, options: options) {
+            hits.append(contentsOf: batch)
+        }
+        XCTAssertTrue(hits.contains { $0.url.isSameItem(as: probeFile) })
+    }
+}
+
+final class Pass4RegressionTests: XCTestCase {
+    func testEscapeZipArchivePathPreservesBracketsInParentDirectories() async throws {
+        XCTAssertEqual(
+            ArchiveService.escapeZipArchivePath("/tmp/Projects [2026]/Report [12].zip"),
+            "/tmp/Projects [2026]/Report [[]12].zip"
+        )
+        XCTAssertEqual(
+            ArchiveService.escapeZipArchivePath("/tmp/Projects [2026]/a\\b.zip"),
+            "/tmp/Projects [2026]/a\\\\b.zip"
+        )
+
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-zipdir-\(UUID().uuidString)", isDirectory: true)
+        let bracketDir = temp.appendingPathComponent("Projects [2026]", isDirectory: true)
+        let srcDir = temp.appendingPathComponent("src", isDirectory: true)
+        try fm.createDirectory(at: bracketDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: srcDir, withIntermediateDirectories: true)
+        try Data("ok".utf8).write(to: srcDir.appendingPathComponent("hello.txt"))
+        defer { try? fm.removeItem(at: temp) }
+
+        let zipURL = bracketDir.appendingPathComponent("Report [12].zip")
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        proc.currentDirectoryURL = srcDir
+        proc.arguments = ["-q", "-r", zipURL.path, "hello.txt"]
+        try proc.run()
+        proc.waitUntilExit()
+        XCTAssertEqual(proc.terminationStatus, 0)
+
+        let listed = try await ArchiveService.listItems(in: zipURL, at: "")
+        XCTAssertEqual(listed.map(\.name), ["hello.txt"])
+    }
+
+    func testValidateHardLinksImplicitDotSlashDirAndMalicious7zExtract() throws {
+        // 1. Hard links are archive-root relative, so `../../etc/passwd` inside `a/b/` must fail.
+        let hardLinkOutput = "hrw-r--r--  0 user staff       0 Dec  4 10:00 a/b/evil link to ../../etc/passwd\n"
+        let parsedHard = ArchiveService.parseTarListOutput(hardLinkOutput)
+        XCTAssertEqual(parsedHard.first?.isHardLink, true)
+        XCTAssertThrowsError(try ArchiveService.validateArchiveEntries(parsedHard))
+        XCTAssertThrowsError(try ArchiveService.validateArchiveEntries([
+            (path: "a/./b/escape", size: 0, linkTarget: "../../../outside", isHardLink: false),
+        ]))
+
+        // 2. Implicit `./Sub/` directory without explicit directory entry still extracts `./Sub/a.txt`.
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-dotslash-\(UUID().uuidString)", isDirectory: true)
+        let src = temp.appendingPathComponent("src", isDirectory: true)
+        let sub = src.appendingPathComponent("Sub", isDirectory: true)
+        try fm.createDirectory(at: sub, withIntermediateDirectories: true)
+        try Data("inside".utf8).write(to: sub.appendingPathComponent("a.txt"))
+        defer { try? fm.removeItem(at: temp) }
+
+        let tarURL = temp.appendingPathComponent("implicit.tar.gz")
+        let tarProc = Process()
+        tarProc.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+        tarProc.currentDirectoryURL = src
+        tarProc.arguments = ["-czf", tarURL.path, "./Sub/a.txt"]
+        try tarProc.run()
+        tarProc.waitUntilExit()
+        XCTAssertEqual(tarProc.terminationStatus, 0)
+
+        let outDir = temp.appendingPathComponent("out", isDirectory: true)
+        let extractedDir = try ArchiveService.extractSingleEntry(
+            archive: tarURL,
+            innerPath: "Sub",
+            to: outDir,
+            isDirectory: true
+        )
+        XCTAssertEqual(try Data(contentsOf: extractedDir.appendingPathComponent("a.txt")), Data("inside".utf8))
+
+        // 3. Corrupt/traversal .7z archive created with a `../evil.txt` member must be rejected on extract.
+        let outsideFile = temp.appendingPathComponent("evil7z.txt")
+        try Data("evil".utf8).write(to: outsideFile)
+        let traversal7z = src.appendingPathComponent("traversal.7z")
+        let mk7z = Process()
+        mk7z.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+        mk7z.currentDirectoryURL = sub
+        mk7z.arguments = ["--format", "7zip", "-cf", traversal7z.path, "../../evil7z.txt"]
+        try mk7z.run()
+        mk7z.waitUntilExit()
+        if mk7z.terminationStatus == 0 {
+            let dest7z = temp.appendingPathComponent("dest7z", isDirectory: true)
+            XCTAssertThrowsError(try ArchiveService.extract(traversal7z, to: dest7z, createSubfolder: false, password: nil))
+        }
+    }
+
+    func testThumbnailProviderOverwriteKeepsNewEntryTrackedForInvalidation() {
+        let provider = ThumbnailProvider(countLimit: 10)
+        let url = URL(fileURLWithPath: "/tmp/overwrite-\(UUID().uuidString).png")
+        let img1 = NSImage(size: NSSize(width: 8, height: 8))
+        let img2 = NSImage(size: NSSize(width: 12, height: 12))
+
+        provider.store(img1, for: url, size: 64)
+        provider.store(img2, for: url, size: 64)
+        XCTAssertTrue(provider.cachedThumbnail(for: url, size: 64) === img2)
+
+        provider.invalidate(urls: [url])
+        XCTAssertNil(provider.cachedThumbnail(for: url, size: 64))
+    }
+
+    func testTransferPlannerPersistsPerFolderPlannedNamesAcrossSiblingMerges() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-perfolder-\(UUID().uuidString)", isDirectory: true)
+        let src1 = temp.appendingPathComponent("src1/Photos", isDirectory: true)
+        let src2 = temp.appendingPathComponent("src2/Photos", isDirectory: true)
+        let destPhotos = temp.appendingPathComponent("dest/Photos", isDirectory: true)
+        try fm.createDirectory(at: src1, withIntermediateDirectories: true)
+        try fm.createDirectory(at: src2, withIntermediateDirectories: true)
+        try fm.createDirectory(at: destPhotos, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        try Data("1".utf8).write(to: src1.appendingPathComponent("a.txt"))
+        try Data("2".utf8).write(to: src2.appendingPathComponent("a.txt"))
+        try Data("0".utf8).write(to: destPhotos.appendingPathComponent("a.txt"))
+
+        let planner = TransferPlanner(
+            askAboutFile: { _ in (.keepBoth, false) },
+            askAboutFolder: { _ in (.merge, false) }
+        )
+        let ops = try planner.plan(sources: [src1, src2], into: temp.appendingPathComponent("dest", isDirectory: true), move: false).get()
+        let destinations = ops.compactMap { op -> String? in
+            if case .copy(_, let to) = op { return to.lastPathComponent }
+            return nil
+        }
+        XCTAssertEqual(destinations, ["a (2).txt", "a (3).txt"])
+    }
+
+    func testTransferPlannerSkippedFolderDoesNotLeakIntoSubsequentMerge() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-skipmerge-\(UUID().uuidString)", isDirectory: true)
+        let src1 = temp.appendingPathComponent("src1/Photos", isDirectory: true)
+        let src2 = temp.appendingPathComponent("src2/Photos", isDirectory: true)
+        let src3 = temp.appendingPathComponent("src3/Photos", isDirectory: true)
+        let dest = temp.appendingPathComponent("dest", isDirectory: true)
+        try fm.createDirectory(at: src1, withIntermediateDirectories: true)
+        try fm.createDirectory(at: src2.appendingPathComponent("Notes"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: src3.appendingPathComponent("Notes"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        try Data("notes".utf8).write(to: src1.appendingPathComponent("Notes"))
+        try Data("b".utf8).write(to: src2.appendingPathComponent("Notes/b.txt"))
+        try Data("c".utf8).write(to: src3.appendingPathComponent("Notes/c.txt"))
+
+        let planner = TransferPlanner(
+            askAboutFile: { _ in (.skip, false) },
+            askAboutFolder: { _ in (.merge, false) }
+        )
+        let ops = try planner.plan(sources: [src1, src2, src3], into: dest, move: false).get()
+        XCTAssertEqual(ops.count, 1)
+        if case let .copy(from, to) = ops[0] {
+            XCTAssertTrue(from.isSameItem(as: src1))
+            XCTAssertTrue(to.isSameItem(as: dest.appendingPathComponent("Photos")))
+        } else {
+            XCTFail("Expected single whole copy op, got \(ops)")
+        }
     }
 }

@@ -359,7 +359,7 @@ final class CompressWindowController: NSWindowController, NSWindowDelegate {
 
     @objc private func okPressed() {
         let name = archiveField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let invalidMessage = NameGenerator.validate(name) ?? (name == "." || name == ".." ? String(localized: "A file name can't be “.” or “..”.") : nil) {
+        if let invalidMessage = NameGenerator.validate(name) {
             let alert = NSAlert()
             alert.messageText = String(localized: "Invalid archive name.")
             alert.informativeText = invalidMessage

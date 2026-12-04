@@ -497,3 +497,16 @@
 "Trash" = "Corbeille";
 "Work, Important, Red" = "Travail, Important, Rouge";
 "Yellow" = "Jaune";
+"Favorites" = "Favoris";
+"Recent" = "Récents";
+"Locations" = "Emplacements";
+"Remove from Quick access" = "Supprimer de l'Accès rapide";
+"Couldn't rotate image." = "Impossible de faire pivoter l'image.";
+"Couldn't undo “%@”." = "Impossible d'annuler « %@ ».";
+"“%@” is no longer in the Trash." = "« %@ » ne se trouve plus dans la Corbeille.";
+"Restoring %@…" = "Restauration de %@…";
+"Invalid archive name." = "Nom d'archive invalide.";
+"“%@” already exists." = "« %@ » existe déjà.";
+"Do you want to replace it?" = "Voulez-vous le remplacer ?";
+"Invalid split volume size." = "Taille de volume fractionné invalide.";
+"Use a number followed by b, k, m, g, or t (for example 100m)." = "Utilisez un nombre suivi de b, k, m, g ou t (par exemple 100m).";

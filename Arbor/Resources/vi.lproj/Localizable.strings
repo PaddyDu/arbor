@@ -497,3 +497,16 @@
 "Trash" = "Thùng rác";
 "Work, Important, Red" = "Công việc, Quan trọng, Đỏ";
 "Yellow" = "Vàng";
+"Favorites" = "Mục ưa thích";
+"Recent" = "Gần đây";
+"Locations" = "Vị trí";
+"Remove from Quick access" = "Xóa khỏi Truy cập nhanh";
+"Couldn't rotate image." = "Không thể xoay hình ảnh.";
+"Couldn't undo “%@”." = "Không thể hoàn tác “%@”.";
+"“%@” is no longer in the Trash." = "“%@” không còn trong Thùng rác.";
+"Restoring %@…" = "Đang khôi phục %@…";
+"Invalid archive name." = "Tên tệp lưu trữ không hợp lệ.";
+"“%@” already exists." = "“%@” đã tồn tại.";
+"Do you want to replace it?" = "Bạn có muốn thay thế không?";
+"Invalid split volume size." = "Kích thước chia nhỏ không hợp lệ.";
+"Use a number followed by b, k, m, g, or t (for example 100m)." = "Dùng một số theo sau bởi b, k, m, g hoặc t (ví dụ 100m).";

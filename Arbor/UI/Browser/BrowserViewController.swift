@@ -69,6 +69,7 @@ final class BrowserViewController: NSViewController {
     private var statusBarHeight: NSLayoutConstraint!
     private var mainTopConstraint: NSLayoutConstraint!
     private var observers: [NSObjectProtocol] = []
+    private var safeAreaObserver: NSKeyValueObservation?
     private var didApplyInitialSplit = false
     private let isSecondary: Bool
 
@@ -84,6 +85,7 @@ final class BrowserViewController: NSViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     deinit {
+        safeAreaObserver?.invalidate()
         observers.forEach(NotificationCenter.default.removeObserver)
         loadTask?.cancel()
         searchTask?.cancel()
@@ -280,6 +282,18 @@ final class BrowserViewController: NSViewController {
         observers.append(center.addObserver(forName: NSSplitView.didResizeSubviewsNotification, object: splitController.splitView, queue: .main) { [weak self] _ in
             self?.refreshTitlebarInsets()
         })
+        observers.append(center.addObserver(forName: NSSplitView.didResizeSubviewsNotification, object: contentSplitController.splitView, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            if self.previewSplitItem.isCollapsed, self.sidePaneMode != .none {
+                self.sidePaneMode = .none
+                Preferences.shared.showPreviewPane = false
+                Preferences.shared.showDetailsPane = false
+            }
+            self.updateCommandStates()
+        })
+        safeAreaObserver = view.observe(\.safeAreaInsets, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.refreshTitlebarInsets() }
+        }
 
         displayLocation()
     }
@@ -310,10 +324,13 @@ final class BrowserViewController: NSViewController {
         guard isViewLoaded else { return }
         let topSafe = view.safeAreaInsets.top
         let hasTabBar = (view.window?.tabGroup?.isTabBarVisible == true) || ((view.window?.tabGroup?.windows.count ?? 1) > 1) || topSafe > 42
+        let isFullScreen = view.window?.styleMask.contains(.fullScreen) == true
         navigationPane.setTopContentInset(hasTabBar ? topSafe + 6 : max(topSafe + 10, 44))
         mainTopConstraint.constant = hasTabBar ? topSafe : 0
-        let needsTrafficLightClearance = !isSecondary && navigationSplitItem.isCollapsed && !hasTabBar
-        addressBar.setLeadingInset(needsTrafficLightClearance ? 78 : 12)
+        let needsTrafficLightClearance = !isSecondary && navigationSplitItem.isCollapsed && !hasTabBar && !isFullScreen
+        let menuBarVisible = Preferences.shared[.showMenuBar]
+        menuBar.setLeadingInset(needsTrafficLightClearance && menuBarVisible ? 78 : 8)
+        addressBar.setLeadingInset(needsTrafficLightClearance && !menuBarVisible ? 78 : 12)
     }
 
     // MARK: Navigation
@@ -466,6 +483,7 @@ final class BrowserViewController: NSViewController {
         menuBar.isHidden = !visible
         menuBarSeparator.isHidden = !visible
         menuBarHeight.constant = visible ? 28 : 0
+        refreshTitlebarInsets()
     }
 
     /// "Show status bar".
@@ -755,6 +773,8 @@ final class BrowserViewController: NSViewController {
 
     private func preferencesChanged() {
         IconCache.invalidate()
+        viewSettings = FolderViewStore.shared.settings(for: location)
+        if !location.isThisMac { installPresenter() }
         applyMenuBarVisibility()
         applyStatusBarVisibility()
         updateChrome()

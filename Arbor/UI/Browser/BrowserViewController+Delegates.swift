@@ -57,11 +57,21 @@ extension BrowserViewController {
         case (KeyCode.up, [.option]):
             goUp()
         case (KeyCode.backspace, []):
-            if Preferences.shared.backspaceGoesBack { goBack() } else { moveToTrash(nil) }
-        case (KeyCode.forwardDelete, []):
+            if Preferences.shared.backspaceGoesBack {
+                goBack()
+            } else {
+                guard canPerform(#selector(moveToTrash(_:))) else { return false }
+                moveToTrash(nil)
+            }
+        case (KeyCode.forwardDelete, []), (KeyCode.backspace, [.command]), (KeyCode.forwardDelete, [.command]):
+            guard canPerform(#selector(moveToTrash(_:))) else { return false }
             moveToTrash(nil)
-        case (KeyCode.forwardDelete, [.shift]), (KeyCode.backspace, [.command, .option]):
+        case (KeyCode.forwardDelete, [.shift]), (KeyCode.backspace, [.command, .option]), (KeyCode.forwardDelete, [.command, .option]):
+            guard canPerform(#selector(deletePermanently(_:))) else { return false }
             deletePermanently(nil)
+        case (KeyCode.backspace, [.command, .shift]):
+            guard canPerform(#selector(emptyTrash(_:))) else { return false }
+            emptyTrash(nil)
         case (KeyCode.returnKey, []), (KeyCode.enter, []):
             if location.isThisMac, !navigationPane.hasFocus {
                 thisMacController.openSelection()

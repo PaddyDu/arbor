@@ -497,3 +497,16 @@
 "Trash" = "Корзина";
 "Work, Important, Red" = "Работа, Важное, Красный";
 "Yellow" = "Желтый";
+"Favorites" = "Избранное";
+"Recent" = "Недавние";
+"Locations" = "Места";
+"Remove from Quick access" = "Удалить с панели быстрого доступа";
+"Couldn't rotate image." = "Не удалось повернуть изображение.";
+"Couldn't undo “%@”." = "Не удалось отменить «%@».";
+"“%@” is no longer in the Trash." = "Объект «%@» больше не находится в Корзине.";
+"Restoring %@…" = "Восстановление %@…";
+"Invalid archive name." = "Недопустимое имя архива.";
+"“%@” already exists." = "«%@» уже существует.";
+"Do you want to replace it?" = "Заменить его?";
+"Invalid split volume size." = "Недопустимый размер тома.";
+"Use a number followed by b, k, m, g, or t (for example 100m)." = "Укажите число с суффиксом b, k, m, g или t (например, 100m).";

@@ -181,6 +181,7 @@ final class ContentCanvasView: NSView {
 final class GlassCapsuleContainer: NSView {
     var cornerRadiusOverride: CGFloat? { didSet { needsDisplay = true } }
     var isFocused = false { didSet { if oldValue != isFocused { needsDisplay = true } } }
+    var onClick: (() -> Void)?
 
     override var wantsUpdateLayer: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -192,6 +193,14 @@ final class GlassCapsuleContainer: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func mouseDown(with event: NSEvent) {
+        if let onClick {
+            onClick()
+        } else {
+            super.mouseDown(with: event)
+        }
+    }
 
     override func layout() {
         super.layout()
@@ -304,6 +313,21 @@ final class HoverButton: NSButton {
         isPressed = true
         super.mouseDown(with: event)
         isPressed = false
+        refreshHoverFromPointer()
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        super.rightMouseDown(with: event)
+        refreshHoverFromPointer()
+    }
+
+    private func refreshHoverFromPointer() {
+        guard let window else {
+            isHovered = false
+            return
+        }
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        isHovered = bounds.contains(point)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -355,6 +379,7 @@ final class HoverButton: NSButton {
     func popUp(_ menu: NSMenu) {
         let y = isFlipped ? bounds.maxY + 4 : -4
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: y), in: self)
+        refreshHoverFromPointer()
     }
 }
 

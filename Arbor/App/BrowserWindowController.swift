@@ -147,6 +147,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         FileClipboard.shared.checkForExternalChanges()
+        browser.refreshTitlebarInsets()
+        secondaryBrowser?.refreshTitlebarInsets()
         activeBrowser.updateCommandStates()
     }
 

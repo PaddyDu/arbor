@@ -77,6 +77,16 @@ enum Breadcrumbs {
 
 /// Explorer's address row rewritten with Finder's joined `< | >` glass capsule,
 /// glass path/breadcrumb pill, and glass capsule search field.
+final class FocusableSearchField: NSSearchField {
+    var onFocusChange: ((Bool) -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { onFocusChange?(true) }
+        return accepted
+    }
+}
+
 final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
     weak var delegate: AddressBarDelegate?
 
@@ -90,7 +100,7 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
     let addressBox = AddressBoxView()
     let breadcrumbs = BreadcrumbView()
     let pathField = NSTextField()
-    let searchField = NSSearchField()
+    let searchField = FocusableSearchField()
 
     private var location: Location = .thisMac
     private var cancelRequested = false
@@ -152,6 +162,10 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
 
         searchCapsule.translatesAutoresizingMaskIntoConstraints = false
         searchCapsule.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        searchCapsule.onClick = { [weak self] in
+            guard let self, self.searchField.isEnabled else { return }
+            self.focusSearch()
+        }
 
         searchField.translatesAutoresizingMaskIntoConstraints = false
         searchField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -167,6 +181,9 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
         searchField.controlSize = .regular
         searchField.font = .systemFont(ofSize: 12.5)
         searchField.cell?.isScrollable = true
+        searchField.onFocusChange = { [weak self] focused in
+            self?.searchCapsule.isFocused = focused
+        }
         searchCapsule.addSubview(searchField)
 
         [navCapsule, upButton, refreshButton, addressBox, searchCapsule].forEach(addSubview)

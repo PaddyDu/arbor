@@ -375,6 +375,10 @@ final class FolderViewStore {
         reset()
     }
 
+    func reloadFromDefaults() {
+        entries = UserDefaults.standard.dictionary(forKey: storageKey) as? [String: String] ?? [:]
+    }
+
     private func key(for location: Location) -> String? {
         switch location {
         case .thisMac: return nil
@@ -460,6 +464,19 @@ final class RecentItems {
 
     func recentFiles(limit: Int = 15) -> [URL] {
         files.map { URL(fileURLWithPath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }.prefix(limit).map { $0 }
+    }
+
+    func reloadFromDefaults() {
+        folderCounts = UserDefaults.standard.dictionary(forKey: foldersKey) as? [String: Int] ?? [:]
+        dismissedFolders = Set(UserDefaults.standard.stringArray(forKey: dismissedKey) ?? [])
+        files = UserDefaults.standard.stringArray(forKey: filesKey) ?? []
+    }
+
+    /// Clears only the Recent Files list (leaving frequent/dismissed Quick Access folders intact).
+    func clearRecentFiles() {
+        files = []
+        UserDefaults.standard.removeObject(forKey: filesKey)
+        NotificationCenter.default.post(name: .arborRecentsChanged, object: self)
     }
 
     /// "Clear File Explorer history".

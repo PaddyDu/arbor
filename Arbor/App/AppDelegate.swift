@@ -194,14 +194,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if let window, window.windowController is BrowserWindowController { return window }
         if let key = NSApp.keyWindow, key.windowController is BrowserWindowController { return key }
         if let main = NSApp.mainWindow, main.windowController is BrowserWindowController { return main }
+        if let front = NSApp.orderedWindows.first(where: { $0.windowController is BrowserWindowController }) { return front }
         return controllers.last?.window
     }
 
     // MARK: Windows and tabs
 
     var frontmostBrowser: BrowserViewController? {
-        let window = NSApp.keyWindow ?? NSApp.mainWindow
-        return (window?.windowController as? BrowserWindowController)?.activeBrowser
+        (targetTabHost()?.windowController as? BrowserWindowController)?.activeBrowser
             ?? controllers.last?.activeBrowser
     }
 

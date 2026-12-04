@@ -497,3 +497,16 @@
 "Trash" = "Papperskorgen";
 "Work, Important, Red" = "Arbete, Viktigt, Röd";
 "Yellow" = "Gul";
+"Favorites" = "Favoriter";
+"Recent" = "Senaste";
+"Locations" = "Platser";
+"Remove from Quick access" = "Ta bort från Snabbåtkomst";
+"Couldn't rotate image." = "Det gick inte att rotera bilden.";
+"Couldn't undo “%@”." = "Det gick inte att ångra ”%@”.";
+"“%@” is no longer in the Trash." = "”%@” finns inte längre i Papperskorgen.";
+"Restoring %@…" = "Återställer %@…";
+"Invalid archive name." = "Ogiltigt arkivnamn.";
+"“%@” already exists." = "”%@” finns redan.";
+"Do you want to replace it?" = "Vill du ersätta det?";
+"Invalid split volume size." = "Ogiltig storlek på delad volym.";
+"Use a number followed by b, k, m, g, or t (for example 100m)." = "Använd ett tal följt av b, k, m, g eller t (till exempel 100m).";

@@ -92,10 +92,14 @@ final class FileOperationService {
             case let .trashed(original, trashURL):
                 touchedTrash = true
                 if let trashURL { trashedPairs.append((original: original, trashURL: trashURL)) }
-            case let .moved(from, _):
-                if from.parentFolder.isTrashFolder {
+            case let .moved(from, to):
+                if from.parentFolder.isAnyTrashFolder {
                     touchedTrash = true
                     restoredFromTrash.append(from)
+                }
+                if to.parentFolder.isAnyTrashFolder {
+                    touchedTrash = true
+                    trashedPairs.append((original: from, trashURL: to))
                 }
             default:
                 break
@@ -119,7 +123,7 @@ final class FileOperationService {
         undoManager.registerUndo(withTarget: self) { service in
             // If a trashed original needed by Undo was permanently deleted, don't trash the replacement before failing.
             let missingMoveSource = inverse.first { op in
-                if case .move(let from, _) = op, from.parentFolder.isTrashFolder {
+                if case .move(let from, _) = op, from.parentFolder.isAnyTrashFolder {
                     return !Self.pathExists(from)
                 }
                 return false
@@ -130,6 +134,22 @@ final class FileOperationService {
                     info: String(localized: "“\(missingMoveSource.itemName)” is no longer in the Trash."),
                     window: NSApp.keyWindow
                 )
+                return
+            }
+            // Multi-step `.arbor-rename-*` undos/redos must use atomic rollback so failure never strands dotfiles.
+            let isAtomicRenameSequence = inverse.count > 1
+                && inverse.allSatisfy { op in
+                    if case .move = op { return true }
+                    return false
+                }
+                && inverse.contains { op in
+                    if case .move(let from, let to) = op {
+                        return from.lastPathComponent.hasPrefix(".arbor-rename-") || to.lastPathComponent.hasPrefix(".arbor-rename-")
+                    }
+                    return false
+                }
+            if isAtomicRenameSequence {
+                _ = service.runAtomicRenames(inverse, actionName: actionName, window: NSApp.keyWindow)
                 return
             }
             // Runs synchronously so NSUndoManager files the reverse action under Redo.
@@ -157,6 +177,10 @@ final class FileOperationService {
             completion?([])
             return
         case .failure(.cancelled):
+            completion?([])
+            return
+        case .failure(.ioError(let message)):
+            showAlert(message: message, info: nil, window: window)
             completion?([])
             return
         }
@@ -283,7 +307,7 @@ final class FileOperationService {
         }
         run(urls.map { .remove($0) }, actionName: "Delete", progressTitle: "Deleting \(Format.items(urls.count))", window: window) { _, _ in
             let removed = urls.filter { !Self.pathExists($0) }
-            if removed.contains(where: { $0.parentFolder.isTrashFolder }) {
+            if removed.contains(where: { $0.parentFolder.isAnyTrashFolder }) {
                 TrashService.shared.forget(removed)
                 NotificationCenter.default.post(name: .arborTrashChanged, object: self)
             }
@@ -381,7 +405,7 @@ final class FileOperationService {
 
     func newFolder(in folder: URL, window: NSWindow?) -> URL? {
         let name = NameGenerator.uniqueName(base: "New folder", ext: nil) {
-            FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
+            Self.pathExists(folder.appendingPathComponent($0))
         }
         let url = folder.appendingPathComponent(name, isDirectory: true)
         return runNow([.createFolder(url)], actionName: "New Folder", window: window).isEmpty ? nil : url
@@ -389,7 +413,7 @@ final class FileOperationService {
 
     func newTextDocument(in folder: URL, window: NSWindow?) -> URL? {
         let name = NameGenerator.uniqueName(base: "New Text Document", ext: "txt") {
-            FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
+            Self.pathExists(folder.appendingPathComponent($0))
         }
         let url = folder.appendingPathComponent(name)
         return runNow([.createFile(url)], actionName: "New Text Document", window: window).isEmpty ? nil : url
@@ -410,7 +434,7 @@ final class FileOperationService {
     func createAlias(for url: URL, in folder: URL, window: NSWindow?) -> URL? {
         let base = url.lastPathComponent + " " + String(localized: "alias")
         let name = NameGenerator.uniqueName(base: base, ext: nil) {
-            FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
+            Self.pathExists(folder.appendingPathComponent($0))
         }
         let destination = folder.appendingPathComponent(name)
         do {
@@ -478,7 +502,12 @@ final class FileOperationService {
                 case .success(let destination):
                     service.didApply([.created(destination)], actionName: String(localized: "Compress"))
                     if options.deleteAfterCompression {
-                        service.trash(urls, window: window)
+                        let resolvedDest = destination.resolvingSymlinksInPath()
+                        let toTrash = urls.filter {
+                            let resolvedSource = $0.resolvingSymlinksInPath()
+                            return !resolvedSource.isSameItem(as: resolvedDest) && !resolvedDest.isDescendant(of: resolvedSource)
+                        }
+                        if !toTrash.isEmpty { service.trash(toTrash, window: window) }
                     }
                     completion(destination)
                 case .failure:

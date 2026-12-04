@@ -497,3 +497,16 @@
 "Trash" = "Tong Sampah";
 "Work, Important, Red" = "Kerja, Penting, Merah";
 "Yellow" = "Kuning";
+"Favorites" = "Favorit";
+"Recent" = "Terbaru";
+"Locations" = "Lokasi";
+"Remove from Quick access" = "Hapus dari Akses cepat";
+"Couldn't rotate image." = "Tidak dapat memutar gambar.";
+"Couldn't undo “%@”." = "Tidak dapat mengurungkan “%@”.";
+"“%@” is no longer in the Trash." = "“%@” tidak ada lagi di Tong Sampah.";
+"Restoring %@…" = "Memulihkan %@…";
+"Invalid archive name." = "Nama arsip tidak valid.";
+"“%@” already exists." = "“%@” sudah ada.";
+"Do you want to replace it?" = "Apakah Anda ingin menggantinya?";
+"Invalid split volume size." = "Ukuran volume pisah tidak valid.";
+"Use a number followed by b, k, m, g, or t (for example 100m)." = "Gunakan angka yang diikuti b, k, m, g, atau t (misalnya 100m).";

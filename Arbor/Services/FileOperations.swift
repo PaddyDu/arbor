@@ -10,10 +10,12 @@ enum FileOp {
     case remove(URL)
     /// Removes a folder only if it's empty (what's left of a source folder after a merge-move).
     case removeEmptyFolder(URL)
+    /// Recreates a folder removed during merge-move so Redo can remove it with `rmdir` rather than trashing.
+    case recreateFolder(URL)
 
     var itemName: String {
         switch self {
-        case .copy(let url, _), .move(let url, _), .trash(let url), .createFolder(let url), .createFile(let url), .remove(let url), .removeEmptyFolder(let url):
+        case .copy(let url, _), .move(let url, _), .trash(let url), .createFolder(let url), .createFile(let url), .remove(let url), .removeEmptyFolder(let url), .recreateFolder(let url):
             return url.lastPathComponent
         }
     }
@@ -26,15 +28,21 @@ enum FileChange {
     case trashed(original: URL, trashURL: URL?)
     case created(URL)
     case removedEmptyFolder(URL)
+    case recreatedFolder(URL)
 
     /// The operation that reverses this change (nil when it can't be undone).
     var inverse: FileOp? {
         switch self {
         case .copied(_, let to): return .trash(to)
-        case .moved(let from, let to): return .move(to, from)
+        case .moved(let from, let to):
+            if from.parentFolder.isAnyTrashFolder && !to.parentFolder.isAnyTrashFolder {
+                return .trash(to)
+            }
+            return .move(to, from)
         case .trashed(let original, let trashURL): return trashURL.map { .move($0, original) }
         case .created(let url): return .trash(url)
-        case .removedEmptyFolder(let url): return .createFolder(url)
+        case .removedEmptyFolder(let url): return .recreateFolder(url)
+        case .recreatedFolder(let url): return .removeEmptyFolder(url)
         }
     }
 
@@ -42,7 +50,7 @@ enum FileChange {
     var resultURL: URL? {
         switch self {
         case .copied(_, let to), .moved(_, let to): return to
-        case .created(let url): return url
+        case .created(let url), .recreatedFolder(let url): return url
         case .trashed, .removedEmptyFolder: return nil
         }
     }
@@ -51,7 +59,7 @@ enum FileChange {
         switch self {
         case .copied(let from, let to), .moved(let from, let to): return [from.parentFolder, to.parentFolder]
         case .trashed(let original, _): return [original.parentFolder]
-        case .created(let url), .removedEmptyFolder(let url): return [url.parentFolder]
+        case .created(let url), .removedEmptyFolder(let url), .recreatedFolder(let url): return [url.parentFolder]
         }
     }
 }
@@ -98,6 +106,9 @@ struct FileOpEngine {
                 throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
             }
             return .removedEmptyFolder(url)
+        case let .recreateFolder(url):
+            try fileManager.createDirectory(at: url, withIntermediateDirectories: false)
+            return .recreatedFolder(url)
         }
     }
 }

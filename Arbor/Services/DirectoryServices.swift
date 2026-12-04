@@ -428,6 +428,16 @@ enum SearchService {
         return MDItemCopyAttribute(item, kMDItemContentType) != nil
     }
 
+    static func skippedSystemDirectories(root: URL, includeSystemDirectories: Bool) -> [String] {
+        guard !includeSystemDirectories else { return [] }
+        let rootKey = root.pathKey
+        let resolvedRootKey = root.resolvingSymlinksInPath().pathKey
+        return ProtectedFiles.systemDirectories.filter {
+            $0 != rootKey && !rootKey.hasPrefix($0 + "/")
+                && $0 != resolvedRootKey && !resolvedRootKey.hasPrefix($0 + "/")
+        }
+    }
+
     static func search(root: URL, query: String, options: SearchOptions) -> AsyncStream<[FileItem]> {
         AsyncStream { continuation in
             let flag = CancellationFlag()
@@ -439,7 +449,7 @@ enum SearchService {
                     return
                 }
                 let matcher = NameMatcher(parsed.textQuery)
-                let skipped = options.includeSystemDirectories ? [] : ProtectedFiles.systemDirectories.filter { $0 != root.pathKey }
+                let skipped = skippedSystemDirectories(root: root, includeSystemDirectories: options.includeSystemDirectories)
                 var seen = Set<String>()
 
                 // Fast path: Spotlight index (when there is a text query).
@@ -555,8 +565,9 @@ enum SearchService {
 
     private static func isPathHidden(_ url: URL, below root: URL) -> Bool {
         let rootKey = root.pathKey
+        let resolvedRootKey = root.resolvingSymlinksInPath().pathKey
         var cursor = url
-        while cursor.pathKey != rootKey && cursor.pathKey != "/" {
+        while cursor.pathKey != rootKey && cursor.pathKey != resolvedRootKey && cursor.pathKey != "/" {
             if cursor.lastPathComponent.hasPrefix(".") { return true }
             if (try? cursor.resourceValues(forKeys: [.isHiddenKey]))?.isHidden == true { return true }
             cursor = cursor.deletingLastPathComponent()
@@ -593,7 +604,7 @@ enum SearchService {
     static func zipEntryNames(_ url: URL) -> [String] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/zipinfo")
-        process.arguments = ["-1", url.path]
+        process.arguments = ["-1", ArchiveService.escapeZipArchivePath(url.path)]
         let pipe = Pipe()
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe

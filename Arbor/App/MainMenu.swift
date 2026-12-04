@@ -256,5 +256,5 @@ final class RecentFilesMenu: NSObject, NSMenuDelegate {
         RecentItems.shared.recordFileOpen(url)
     }
 
-    @objc private func clear() { RecentItems.shared.clear() }
+    @objc private func clear() { RecentItems.shared.clearRecentFiles() }
 }

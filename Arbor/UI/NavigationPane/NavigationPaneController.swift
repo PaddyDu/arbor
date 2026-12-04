@@ -229,16 +229,12 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
         observers.forEach(NotificationCenter.default.removeObserver)
     }
 
-    /// Keep the single column as wide as the pane so names use all the space.
+    /// Keep the single column fitted inside the `.inset` outline viewport so selection pills and icons don't clip.
     private func adjustColumnWidth() {
-        guard !isAdjustingColumnWidth,
-              let scroll = scrollView,
-              let column = outlineView.tableColumns.first else { return }
-        let width = max(column.minWidth, scroll.contentSize.width)
-        guard abs(column.width - width) > 0.5 else { return }
+        guard !isAdjustingColumnWidth, scrollView != nil else { return }
         isAdjustingColumnWidth = true
         defer { isAdjustingColumnWidth = false }
-        column.width = width
+        outlineView.sizeLastColumnToFit()
     }
 
     // MARK: Building
@@ -572,7 +568,13 @@ final class NavigationOutlineView: NSOutlineView {
         setHoveredRow(-1)
     }
 
+    override func reloadData() {
+        setHoveredRow(-1)
+        super.reloadData()
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
+        setHoveredRow(-1)
         let point = convert(event.locationInWindow, from: nil)
         let row = row(at: point)
         return menuProvider?(row >= 0 ? item(atRow: row) as? TreeNode : nil)

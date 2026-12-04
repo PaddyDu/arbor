@@ -107,10 +107,14 @@ def wait_for_build(asc: ASCClient, app_id: str, version: str, build_number: str,
     deadline = time.time() + timeout
     q_ver = urllib.parse.quote(build_number)
     while True:
-        status, data = asc.request(
-            "GET",
-            f"/v1/builds?filter[app]={app_id}&filter[version]={q_ver}&include=preReleaseVersion,betaAppReviewSubmission&limit=20",
-        )
+        try:
+            status, data = asc.request(
+                "GET",
+                f"/v1/builds?filter[app]={app_id}&filter[version]={q_ver}&sort=-uploadedDate&include=preReleaseVersion,betaAppReviewSubmission&limit=20",
+            )
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            print(f"Transient error polling build {version} ({build_number}): {exc}", flush=True)
+            status, data = 0, {}
         if status in (401, 403):
             raise RuntimeError(f"Authentication/authorization error ({status}) polling build: {data}")
         if status == 200:

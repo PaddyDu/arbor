@@ -497,3 +497,16 @@
 "Trash" = "Кошик";
 "Work, Important, Red" = "Робота, Важливе, Червоний";
 "Yellow" = "Жовтий";
+"Favorites" = "Улюблене";
+"Recent" = "Нещодавні";
+"Locations" = "Місця";
+"Remove from Quick access" = "Видалити зі швидкого доступу";
+"Couldn't rotate image." = "Не вдалося повернути зображення.";
+"Couldn't undo “%@”." = "Не вдалося скасувати «%@».";
+"“%@” is no longer in the Trash." = "«%@» більше немає в Кошику.";
+"Restoring %@…" = "Відновлення %@…";
+"Invalid archive name." = "Недійсна назва архіву.";
+"“%@” already exists." = "«%@» уже існує.";
+"Do you want to replace it?" = "Замінити його?";
+"Invalid split volume size." = "Недійсний розмір тому.";
+"Use a number followed by b, k, m, g, or t (for example 100m)." = "Введіть число з суфіксом b, k, m, g або t (наприклад, 100m).";

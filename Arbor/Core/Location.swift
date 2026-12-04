@@ -135,6 +135,14 @@ extension URL {
 
     var isTrashFolder: Bool { pathKey == FileManager.default.userTrashURL.pathKey }
 
+    /// True for the user's home `~/.Trash` or per-volume `/.Trashes/<uid>` directories.
+    var isAnyTrashFolder: Bool {
+        if isTrashFolder { return true }
+        let uidSuffix = "/.Trashes/\(getuid())"
+        if pathKey == uidSuffix { return true }
+        return pathKey.hasPrefix("/Volumes/") && pathKey.hasSuffix(uidSuffix)
+    }
+
     var isVolumeRoot: Bool {
         if pathKey == "/" { return true }
         return (try? resourceValues(forKeys: [.isVolumeKey]))?.isVolume ?? false

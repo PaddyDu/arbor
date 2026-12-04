@@ -21,6 +21,7 @@ struct TransferPlanner {
     enum Failure: Error, Equatable {
         case intoItself(name: String)
         case cancelled
+        case ioError(String)
     }
 
     var askAboutFile: (Conflict) -> (FileChoice, applyToAll: Bool)
@@ -32,6 +33,10 @@ struct TransferPlanner {
         var folderChoice: FolderChoice?
         var fileConflictsLeft = 0
         var folderConflictsLeft = 0
+        /// Per-destination-folder planned item map (`true` = mergeable folder, `false` = file/replaced-by-file)
+        /// persisted across separate `planLevel` merges targeting the same destination folder.
+        var plannedFolders: [String: [String: Bool]] = [:]
+        var plannedFolderSources: [String: [String: [URL]]] = [:]
     }
 
     func plan(sources: [URL], into folder: URL, move: Bool) -> Result<[FileOp], Failure> {
@@ -59,18 +64,40 @@ struct TransferPlanner {
         } catch let failure as Failure {
             return .failure(failure)
         } catch {
-            return .failure(.cancelled)
+            return .failure(.ioError(error.localizedDescription))
         }
         return .success(ops)
     }
 
     /// `insideMerge`: folders inside a folder being merged merge too, without asking again (as in Explorer).
-    private func planLevel(sources: [URL], into folder: URL, move: Bool, insideMerge: Bool, state: inout State, ops: inout [FileOp]) throws {
+    private func planLevel(
+        sources: [URL],
+        into folder: URL,
+        move: Bool,
+        insideMerge: Bool,
+        virtualExistingFolders: [URL] = [],
+        state: inout State,
+        ops: inout [FileOp]
+    ) throws {
+        let folderKey = folder.pathKey
         let caseSensitive = isCaseSensitiveVolume(folder)
         func nameKey(_ name: String) -> String { caseSensitive ? name : name.lowercased() }
-        var plannedFolders: [String: Bool] = [:]
+        func existsInDestination(_ name: String) -> Bool {
+            exists(folder.appendingPathComponent(name))
+                || virtualExistingFolders.contains { exists($0.appendingPathComponent(name)) }
+        }
         func taken(_ name: String) -> Bool {
-            plannedFolders[nameKey(name)] != nil || exists(folder.appendingPathComponent(name))
+            state.plannedFolders[folderKey]?[nameKey(name)] != nil || existsInDestination(name)
+        }
+        func virtualChildFolders(named name: String) -> [URL] {
+            virtualExistingFolders
+                .map { $0.appendingPathComponent(name) }
+                .filter { exists($0) && isMergeableFolder($0) }
+        }
+        func destinationIsMergeableFolder(name: String, key: String, destination: URL, onDisk: Bool) -> Bool {
+            if let planned = state.plannedFolders[folderKey]?[key] { return planned }
+            if onDisk { return isMergeableFolder(destination) }
+            return !virtualChildFolders(named: name).isEmpty
         }
 
         for source in sources {
@@ -79,7 +106,10 @@ struct TransferPlanner {
             if isSameFileSystemItem(source.parentFolder, folder) {
                 guard !move else { continue }  // Moving onto itself does nothing.
                 let name = NameGenerator.copyName(for: source.lastPathComponent, isFolder: isFolder, exists: taken)
-                plannedFolders[nameKey(name)] = isMergeableFolder(source)
+                let copyKey = nameKey(name)
+                let mergeable = isMergeableFolder(source)
+                state.plannedFolders[folderKey, default: [:]][copyKey] = mergeable
+                if mergeable { state.plannedFolderSources[folderKey, default: [:]][copyKey, default: []].append(source) }
                 ops.append(.copy(source, folder.appendingPathComponent(name)))
                 continue
             }
@@ -88,10 +118,12 @@ struct TransferPlanner {
             let transfer: (URL) -> FileOp = { move ? .move(source, $0) : .copy(source, $0) }
             let key = nameKey(source.lastPathComponent)
             let onDisk = exists(destination)
-            let plannedIsFolder = plannedFolders[key]
+            let hasVirtualOrPlanned = state.plannedFolders[folderKey]?[key] != nil || existsInDestination(source.lastPathComponent)
 
-            guard onDisk || plannedIsFolder != nil else {
-                plannedFolders[key] = isMergeableFolder(source)
+            guard hasVirtualOrPlanned else {
+                let mergeable = isMergeableFolder(source)
+                state.plannedFolders[folderKey, default: [:]][key] = mergeable
+                if mergeable { state.plannedFolderSources[folderKey, default: [:]][key, default: []].append(source) }
                 ops.append(transfer(destination))
                 continue
             }
@@ -99,11 +131,14 @@ struct TransferPlanner {
             func keepBoth() {
                 let (base, ext) = NameGenerator.split(source.lastPathComponent, isFolder: isFolder)
                 let name = NameGenerator.uniqueName(base: base, ext: ext, exists: taken)
-                plannedFolders[nameKey(name)] = isMergeableFolder(source)
+                let keptKey = nameKey(name)
+                let mergeable = isMergeableFolder(source)
+                state.plannedFolders[folderKey, default: [:]][keptKey] = mergeable
+                if mergeable { state.plannedFolderSources[folderKey, default: [:]][keptKey, default: []].append(source) }
                 ops.append(transfer(folder.appendingPathComponent(name)))
             }
 
-            if isMergeableFolder(source) && onDisk && isMergeableFolder(destination) {
+            if isMergeableFolder(source) && destinationIsMergeableFolder(name: source.lastPathComponent, key: key, destination: destination, onDisk: onDisk) {
                 let choice: FolderChoice
                 if insideMerge {
                     choice = .merge
@@ -124,14 +159,28 @@ struct TransferPlanner {
                     keepBoth()
                 case .merge:
                     let children = try fileManager.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: [])
+                        .filter { $0.lastPathComponent != ".DS_Store" }
                     let sorted = children.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+                    let virtualSources = state.plannedFolderSources[folderKey]?[key] ?? virtualChildFolders(named: source.lastPathComponent)
+                    let childDest = destination.normalizedFolder
+                    let childDestKey = childDest.pathKey
                     // Clashes inside the merged folders count towards "Do this for the next N conflicts".
-                    for child in sorted where exists(destination.appendingPathComponent(child.lastPathComponent)) {
-                        if !(isMergeableFolder(child) && isMergeableFolder(destination.appendingPathComponent(child.lastPathComponent))) {
-                            state.fileConflictsLeft += 1
+                    for child in sorted {
+                        let childName = child.lastPathComponent
+                        let cKey = nameKey(childName)
+                        let destChild = destination.appendingPathComponent(childName)
+                        let childOnDisk = exists(destChild)
+                        let plannedIsFolder = state.plannedFolders[childDestKey]?[cKey]
+                        let virtualMatch = virtualSources.map { $0.appendingPathComponent(childName) }.first { exists($0) }
+                        if plannedIsFolder != nil || childOnDisk || virtualMatch != nil {
+                            let existingIsFolder = plannedIsFolder ?? ((childOnDisk && isMergeableFolder(destChild))
+                                || (virtualMatch.map { isMergeableFolder($0) } ?? false))
+                            if !(isMergeableFolder(child) && existingIsFolder) {
+                                state.fileConflictsLeft += 1
+                            }
                         }
                     }
-                    try planLevel(sources: sorted, into: destination.normalizedFolder, move: move, insideMerge: true, state: &state, ops: &ops)
+                    try planLevel(sources: sorted, into: childDest, move: move, insideMerge: true, virtualExistingFolders: virtualSources, state: &state, ops: &ops)
                     // A move leaves the source folder behind; remove it once it's empty.
                     if move { ops.append(.removeEmptyFolder(source)) }
                 }
@@ -154,7 +203,9 @@ struct TransferPlanner {
                 continue
             case .replace:
                 ops.append(.trash(destination))
-                plannedFolders[key] = isMergeableFolder(source)
+                let mergeable = isMergeableFolder(source)
+                state.plannedFolders[folderKey, default: [:]][key] = mergeable
+                state.plannedFolderSources[folderKey, default: [:]][key] = mergeable ? [source] : nil
                 ops.append(transfer(destination))
             case .keepBoth:
                 keepBoth()

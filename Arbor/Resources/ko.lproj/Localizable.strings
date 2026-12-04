@@ -497,3 +497,16 @@
 "Trash" = "휴지통";
 "Work, Important, Red" = "업무, 중요, 빨간색";
 "Yellow" = "노란색";
+"Favorites" = "즐겨찾기";
+"Recent" = "최근 항목";
+"Locations" = "위치";
+"Remove from Quick access" = "즐겨찾기에서 제거";
+"Couldn't rotate image." = "이미지를 회전할 수 없습니다.";
+"Couldn't undo “%@”." = "‘%@’을(를) 실행 취소할 수 없습니다.";
+"“%@” is no longer in the Trash." = "‘%@’이(가) 더 이상 휴지통에 없습니다.";
+"Restoring %@…" = "%@ 복원 중…";
+"Invalid archive name." = "잘못된 압축 파일 이름입니다.";
+"“%@” already exists." = "‘%@’이(가) 이미 있습니다.";
+"Do you want to replace it?" = "대체하시겠습니까?";
+"Invalid split volume size." = "잘못된 분할 볼륨 크기입니다.";
+"Use a number followed by b, k, m, g, or t (for example 100m)." = "숫자 뒤에 b, k, m, g 또는 t를 입력하세요 (예: 100m).";

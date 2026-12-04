@@ -223,7 +223,8 @@ enum NewItemTemplates {
         let fm = FileManager.default
         let ext: String? = template.fileExtension.isEmpty ? nil : template.fileExtension
         let name = NameGenerator.uniqueName(base: template.defaultBaseName, ext: ext) {
-            fm.fileExists(atPath: folder.appendingPathComponent($0).path)
+            var st = stat()
+            return lstat(folder.appendingPathComponent($0).path, &st) == 0
         }
         let destination = folder.appendingPathComponent(name)
 
