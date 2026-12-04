@@ -284,10 +284,13 @@ final class BrowserViewController: NSViewController {
         })
         observers.append(center.addObserver(forName: NSSplitView.didResizeSubviewsNotification, object: contentSplitController.splitView, queue: .main) { [weak self] _ in
             guard let self else { return }
-            if self.previewSplitItem.isCollapsed, self.sidePaneMode != .none {
+            let previous = self.sidePaneMode
+            if self.previewSplitItem.isCollapsed, previous != .none {
                 self.sidePaneMode = .none
                 Preferences.shared.showPreviewPane = false
                 Preferences.shared.showDetailsPane = false
+                if previous == .preview { self.previewPane.show([]) }
+                if previous == .details { self.detailsPane.cancelPendingWork() }
             }
             self.updateCommandStates()
         })
@@ -787,7 +790,7 @@ final class BrowserViewController: NSViewController {
 
     func focusContent() {
         if location.isThisMac {
-            view.window?.makeFirstResponder(thisMacController.view)
+            thisMacController.focusContent()
         } else {
             presenter?.focusContent()
         }
@@ -808,7 +811,10 @@ final class BrowserViewController: NSViewController {
     }
 
     func setSidePane(_ mode: SidePaneMode) {
+        let previous = sidePaneMode
         sidePaneMode = mode
+        if previous == .preview && mode != .preview { previewPane.show([]) }
+        if previous == .details && mode != .details { detailsPane.cancelPendingWork() }
         switch mode {
         case .none:
             previewSplitItem.animator().isCollapsed = true

@@ -4,7 +4,8 @@ import AppKit
 final class ProgressWindowController: NSWindowController {
     private let progress: OperationProgress?
     private let titleLabel = NSTextField.label("", size: 13, weight: .semibold)
-    private let detailLabel = NSTextField.label("", size: 11, color: .secondaryLabelColor)
+    let detailLabel = NSTextField.label("", size: 11, color: .secondaryLabelColor)
+    let cancelButton = NSButton(title: String(localized: "Cancel"), target: nil, action: nil)
     private let bar = NSProgressIndicator()
     private var timer: Timer?
     private var pendingShow: DispatchWorkItem?
@@ -23,19 +24,32 @@ final class ProgressWindowController: NSWindowController {
         super.init(window: panel)
 
         titleLabel.stringValue = title
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        detailLabel.lineBreakMode = .byTruncatingMiddle
+        detailLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        detailLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
         bar.translatesAutoresizingMaskIntoConstraints = false
         bar.isIndeterminate = progress == nil
         bar.minValue = 0
         bar.maxValue = Double(max(progress?.total ?? 1, 1))
         bar.style = .bar
 
-        let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancelPressed))
-        cancel.translatesAutoresizingMaskIntoConstraints = false
-        cancel.keyEquivalent = "\u{1b}"
-        cancel.isHidden = progress == nil
+        cancelButton.target = self
+        cancelButton.action = #selector(cancelPressed)
+        cancelButton.translatesAutoresizingMaskIntoConstraints = false
+        cancelButton.keyEquivalent = "\u{1b}"
+        cancelButton.isHidden = progress == nil
+        cancelButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        cancelButton.setContentHuggingPriority(.required, for: .horizontal)
 
-        let content = NSView()
-        [titleLabel, detailLabel, bar, cancel].forEach(content.addSubview)
+        panel.contentMinSize = NSSize(width: 440, height: 100)
+        panel.contentMaxSize = NSSize(width: 440, height: 300)
+
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 120))
+        [titleLabel, detailLabel, bar, cancelButton].forEach(content.addSubview)
         NSLayoutConstraint.activate([
             titleLabel.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
             titleLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
@@ -43,11 +57,14 @@ final class ProgressWindowController: NSWindowController {
             bar.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
             bar.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
-            detailLabel.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 8),
+            cancelButton.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 10),
+            cancelButton.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
+            cancelButton.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -14),
             detailLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            detailLabel.trailingAnchor.constraint(equalTo: cancel.leadingAnchor, constant: -12),
-            cancel.centerYAnchor.constraint(equalTo: detailLabel.centerYAnchor),
-            cancel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
+            detailLabel.trailingAnchor.constraint(equalTo: cancelButton.leadingAnchor, constant: -12),
+            detailLabel.centerYAnchor.constraint(equalTo: cancelButton.centerYAnchor),
+            detailLabel.topAnchor.constraint(greaterThanOrEqualTo: bar.bottomAnchor, constant: 8),
+            detailLabel.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -14),
         ])
         panel.contentView = content
     }
@@ -72,17 +89,19 @@ final class ProgressWindowController: NSWindowController {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    private func refresh() {
+    func refresh() {
         guard let progress else { return }
         let snapshot = progress.snapshot
         bar.doubleValue = Double(snapshot.completed)
+        guard !progress.isCancelled else { return }
         detailLabel.stringValue = snapshot.currentName.isEmpty
             ? "\(snapshot.completed) of \(progress.total)"
             : "\(snapshot.completed + 1) of \(progress.total): \(snapshot.currentName)"
     }
 
-    @objc private func cancelPressed() {
+    @objc func cancelPressed() {
         progress?.cancel()
+        cancelButton.isEnabled = false
         detailLabel.stringValue = String(localized: "Cancelling…")
     }
 

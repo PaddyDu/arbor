@@ -730,7 +730,12 @@ final class ExplorerTableView: NSTableView {
         onHover?(next)
     }
 
+    deinit {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(fireSlowClick), object: nil)
+    }
+
     func resetHover() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(fireSlowClick), object: nil)
         if hoveredRow >= 0 {
             let previous = hoveredRow
             hoveredRow = -1

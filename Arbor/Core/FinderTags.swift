@@ -102,6 +102,7 @@ struct FinderTag: Hashable {
 /// and draws crisp Finder-style color dots.
 enum FinderTags {
     private static let xattrName = "com.apple.metadata:_kMDItemUserTags"
+    private static let finderInfoXattr = "com.apple.FinderInfo"
 
     static func tags(for url: URL) -> [FinderTag] {
         guard url.isFileURL else { return [] }
@@ -121,10 +122,13 @@ enum FinderTags {
         let unique = tags.filter { !$0.name.isEmpty && seen.insert($0.name.lowercased()).inserted }
         let path = url.path
         if unique.isEmpty {
-            let rc = removexattr(path, xattrName, XATTR_NOFOLLOW)
-            if rc != 0 && errno != ENOATTR && errno != ENOENT {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EPERM)
+            if getxattr(path, xattrName, nil, 0, 0, XATTR_NOFOLLOW) >= 0 {
+                let rc = removexattr(path, xattrName, XATTR_NOFOLLOW)
+                if rc != 0 && errno != ENOATTR && errno != ENOENT {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EPERM)
+                }
             }
+            try syncFinderInfoLabelColor(.none, for: path)
             return
         }
         let entries = unique.map(\.xattrEntry)
@@ -134,6 +138,41 @@ enum FinderTags {
         }
         if rc != 0 {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EPERM)
+        }
+        try syncFinderInfoLabelColor(unique.last(where: { $0.color != .none })?.color ?? .none, for: path)
+    }
+
+    private static func syncFinderInfoLabelColor(_ color: FinderTagColor, for path: String) throws {
+        var buf = [UInt8](repeating: 0, count: 32)
+        let readCount = getxattr(path, finderInfoXattr, &buf, buf.count, 0, XATTR_NOFOLLOW)
+        if readCount < 0 {
+            if errno == ENOATTR || errno == ENOENT {
+                guard color != .none else { return }
+            } else if errno == ERANGE {
+                return
+            } else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EPERM)
+            }
+        } else if readCount != 32 {
+            return
+        }
+        let updatedByte = (buf[9] & ~0x0E) | UInt8((color.rawValue & 0x07) << 1)
+        if readCount == 32 && updatedByte == buf[9] {
+            return
+        }
+        buf[9] = updatedByte
+        if buf.allSatisfy({ $0 == 0 }) {
+            let rc = removexattr(path, finderInfoXattr, XATTR_NOFOLLOW)
+            if rc != 0 && errno != ENOATTR && errno != ENOENT {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EPERM)
+            }
+        } else {
+            let rc = buf.withUnsafeBytes { bytes in
+                setxattr(path, finderInfoXattr, bytes.baseAddress, bytes.count, 0, XATTR_NOFOLLOW)
+            }
+            if rc != 0 {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EPERM)
+            }
         }
     }
 

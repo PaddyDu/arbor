@@ -16,6 +16,7 @@ final class DetailsPaneController: NSViewController {
     private let propertiesButton = NSButton(title: String(localized: "Properties…"), target: nil, action: nil)
 
     private var shownKey = ""
+    private var shownLocation: Location?
     private var shownSingleURL: URL?
     private var showGeneration = 0
     private var sizeCancelFlag: CancellationFlag?
@@ -119,11 +120,22 @@ final class DetailsPaneController: NSViewController {
         view = root
     }
 
+    func cancelPendingWork() {
+        sizeCancelFlag?.cancel()
+        sizeCancelFlag = nil
+        showGeneration += 1
+        shownKey = ""
+        shownLocation = nil
+        shownSingleURL = nil
+    }
+
     func show(_ items: [FileItem], location: Location, totalCount: Int) {
         guard isViewLoaded else { return }
-        let key = items.map { "\($0.url.pathKey)#\($0.size ?? -1)#\($0.modified?.timeIntervalSinceReferenceDate ?? 0)#\($0.tags.map(\.xattrEntry).joined(separator: ","))" }.joined(separator: "\n") + "|\(location.title)|\(totalCount)"
-        guard key != shownKey else { return }
+        let alwaysIcons = Preferences.shared[.alwaysShowIcons]
+        let key = items.map { "\($0.url.pathKey)#\($0.size ?? -1)#\($0.modified?.timeIntervalSinceReferenceDate ?? 0)#\($0.tags.map(\.xattrEntry).joined(separator: ","))" }.joined(separator: "\n") + "|\(location.editablePath)|\(totalCount)|\(alwaysIcons)"
+        guard key != shownKey || location != shownLocation else { return }
         shownKey = key
+        shownLocation = location
         showGeneration += 1
         shownSingleURL = nil
 

@@ -1602,3 +1602,320 @@ final class Pass4RegressionTests: XCTestCase {
         }
     }
 }
+
+final class Pass6RegressionTests: XCTestCase {
+    @MainActor
+    func testPropertiesPanelChecksumCopyButtonMixedStateAndTrashRenameGuard() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-props6-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        let f1 = temp.appendingPathComponent("a.txt")
+        let f2 = temp.appendingPathComponent("b.txt")
+        try Data("a".utf8).write(to: f1)
+        try Data("b".utf8).write(to: f2)
+        defer { try? fm.removeItem(at: temp) }
+
+        try fm.setAttributes([.immutable: true], ofItemAtPath: f1.path)
+        defer { try? fm.setAttributes([.immutable: false], ofItemAtPath: f1.path) }
+
+        // 1. Mixed locked state across multi-selection must remain `.mixed`
+        let multi = PropertiesWindowController(urls: [f1, f2])
+        XCTAssertEqual(multi.lockedCheckbox?.state, .mixed)
+
+        // 2. Single file Details tab keeps `copyShaButton` visible after setting 64-char hash
+        let single = PropertiesWindowController(urls: [f2])
+        let window = try XCTUnwrap(single.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+        single.tabView.selectTabViewItem(at: 1)
+        single.sha256Field.stringValue = String(repeating: "a", count: 64)
+        single.copyShaButton.isEnabled = true
+        window.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(single.copyShaButton.frame.width, 30)
+
+        // 3. ~/.Trash itself is not editable in Properties
+        let trashProps = PropertiesWindowController(urls: [TrashService.shared.trashURL])
+        XCTAssertEqual(trashProps.nameField?.isEditable, false)
+    }
+
+    @MainActor
+    func testProgressPanelFixedWidthCancelSizeAndCancellingTextSticky() throws {
+        let progress = OperationProgress(total: 5)
+        progress.update(completed: 1, currentName: String(repeating: "very-long-filename-", count: 10) + ".dat")
+        let panelController = ProgressWindowController(title: "Copying 5 items", progress: progress)
+        let panel = try XCTUnwrap(panelController.window)
+        panel.alphaValue = 0
+        panel.ignoresMouseEvents = true
+        panel.orderBack(nil)
+        defer { panelController.finish() }
+
+        panelController.refresh()
+        panel.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(panel.frame.width, 440, accuracy: 2)
+        XCTAssertLessThan(panelController.cancelButton.frame.width, 150)
+
+        panelController.cancelPressed()
+        XCTAssertFalse(panelController.cancelButton.isEnabled)
+        let cancellingText = panelController.detailLabel.stringValue
+        panelController.refresh()
+        XCTAssertEqual(panelController.detailLabel.stringValue, cancellingText)
+    }
+
+    @MainActor
+    func testThisMacViewControllerFocusesContentInWindow() throws {
+        let controller = BrowserWindowController(location: .thisMac)
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        window.makeFirstResponder(controller.browser.navigationPane.outlineView)
+        controller.browser.focusContent()
+        let responderView = window.firstResponder as? NSView
+        XCTAssertNotNil(responderView)
+        XCTAssertTrue(responderView?.isDescendant(of: controller.browser.thisMacController.view) == true)
+    }
+
+    func testArchiveServiceAtPrefixTarBracketTarEntryAndZipSymlinkEscapes() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-arch6-\(UUID().uuidString)", isDirectory: true)
+        let src = temp.appendingPathComponent("src", isDirectory: true)
+        try fm.createDirectory(at: src, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let atFile = src.appendingPathComponent("@notes.txt")
+        let bracketFile = src.appendingPathComponent("report [2026].txt")
+        try Data("at".utf8).write(to: atFile)
+        try Data("br".utf8).write(to: bracketFile)
+
+        // 1. Compressing `@notes.txt` into `.tar.gz` via bsdtar succeeds
+        let builtTar = try ArchiveService.compress([atFile, bracketFile], format: .tarGz, into: temp)
+        XCTAssertTrue(fm.fileExists(atPath: builtTar.path))
+
+        // 2. `extractSingleEntry` on `report [2026].txt` from `.tar.gz` succeeds
+        let singleOut = temp.appendingPathComponent("single-out", isDirectory: true)
+        let extractedBracket = try ArchiveService.extractSingleEntry(archive: builtTar, innerPath: "report [2026].txt", to: singleOut)
+        XCTAssertEqual(try Data(contentsOf: extractedBracket), Data("br".utf8))
+
+        // 3. Symlink-chain in validateArchiveEntries is rejected
+        XCTAssertThrowsError(try ArchiveService.validateArchiveEntries([
+            (path: "a/b/l1", size: 0, linkTarget: "../..", isHardLink: false),
+            (path: "a/b/l2", size: 0, linkTarget: "l1/../../..", isHardLink: false),
+        ]))
+
+        // 4. `.zip` with dangling escaping symlink fails cleanly with `createSubfolder: false` and leaves destination untouched
+        let symSrc = temp.appendingPathComponent("symsrc", isDirectory: true)
+        try fm.createDirectory(at: symSrc.appendingPathComponent("Sub"), withIntermediateDirectories: true)
+        try Data("safe".utf8).write(to: symSrc.appendingPathComponent("payload.txt"))
+        try fm.createSymbolicLink(atPath: symSrc.appendingPathComponent("Sub/evil").path, withDestinationPath: "../../../outside-nonexistent")
+        let evilZip = temp.appendingPathComponent("evil.zip")
+        let zipProc = Process()
+        zipProc.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zipProc.currentDirectoryURL = symSrc
+        zipProc.arguments = ["-q", "-r", "-y", evilZip.path, "."]
+        try zipProc.run()
+        zipProc.waitUntilExit()
+        XCTAssertEqual(zipProc.terminationStatus, 0)
+
+        let cleanDest = temp.appendingPathComponent("clean-dest", isDirectory: true)
+        try fm.createDirectory(at: cleanDest, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try ArchiveService.extract(evilZip, to: cleanDest, createSubfolder: false))
+        XCTAssertTrue(try fm.contentsOfDirectory(atPath: cleanDest.path).isEmpty)
+
+        // 5. `extractSingleEntry` on a folder containing an escaping symlink fails cleanly
+        let folderOut = temp.appendingPathComponent("folder-out", isDirectory: true)
+        XCTAssertThrowsError(try ArchiveService.extractSingleEntry(archive: evilZip, innerPath: "Sub", to: folderOut, isDirectory: true))
+    }
+
+    func testFinderTagsClearsLegacyFinderInfoLabelColor() throws {
+        let fm = FileManager.default
+        let file = fm.temporaryDirectory.appendingPathComponent("arbor-tag-\(UUID().uuidString).txt")
+        try Data("tag".utf8).write(to: file)
+        defer { try? fm.removeItem(at: file) }
+
+        // Simulate macOS Finder writing both a custom flag (byte 8) and Red label color (byte 9 = 6 << 1) in FinderInfo.
+        var info = [UInt8](repeating: 0, count: 32)
+        info[8] = 0x40
+        info[9] = UInt8(FinderTagColor.red.rawValue << 1)
+        let rc = info.withUnsafeBytes { bytes in
+            setxattr(file.path, "com.apple.FinderInfo", bytes.baseAddress, bytes.count, 0, XATTR_NOFOLLOW)
+        }
+        XCTAssertEqual(rc, 0)
+        try FinderTags.setTags([FinderTag(name: "Red", color: .red)], for: file)
+        XCTAssertEqual(FinderTags.tags(for: file).map(\.name), ["Red"])
+
+        try FinderTags.setTags([], for: file)
+        XCTAssertTrue(FinderTags.tags(for: file).isEmpty)
+
+        // Label bits cleared while preserving unrelated FinderInfo flags
+        var after = [UInt8](repeating: 0, count: 32)
+        XCTAssertEqual(getxattr(file.path, "com.apple.FinderInfo", &after, after.count, 0, XATTR_NOFOLLOW), 32)
+        XCTAssertEqual(after[8], 0x40)
+        XCTAssertEqual(after[9] & 0x0E, 0)
+    }
+
+    func testTransferPlannerCaseInsensitiveFolderMergeDetectsChildConflict() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-cimerge-\(UUID().uuidString)", isDirectory: true)
+        let src1 = temp.appendingPathComponent("src1/docs", isDirectory: true)
+        let src2 = temp.appendingPathComponent("src2/DOCS", isDirectory: true)
+        let destDocs = temp.appendingPathComponent("dest/Docs", isDirectory: true)
+        try fm.createDirectory(at: src1, withIntermediateDirectories: true)
+        try fm.createDirectory(at: src2, withIntermediateDirectories: true)
+        try fm.createDirectory(at: destDocs, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let caseSensitive = (try? destDocs.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames ?? false
+        guard !caseSensitive else { return }
+
+        try Data("1".utf8).write(to: src1.appendingPathComponent("b.txt"))
+        try Data("2".utf8).write(to: src2.appendingPathComponent("b.txt"))
+
+        var askedFile = 0
+        let planner = TransferPlanner(
+            askAboutFile: { _ in
+                askedFile += 1
+                return (.keepBoth, false)
+            },
+            askAboutFolder: { _ in (.merge, false) }
+        )
+        let ops = try planner.plan(sources: [src1, src2], into: temp.appendingPathComponent("dest", isDirectory: true), move: false).get()
+        XCTAssertEqual(askedFile, 1)
+        let destinations = ops.compactMap { op -> String? in
+            if case .copy(_, let to) = op { return to.lastPathComponent }
+            return nil
+        }
+        XCTAssertEqual(Set(destinations), ["b.txt", "b (2).txt"])
+    }
+
+    func testArchiveServiceRejectsSymlinkParentCaseChainsAndMergesReadOnlyTarDirs() throws {
+        // 1. Symlink-parent bypass and case-insensitive chain bypass
+        XCTAssertThrowsError(try ArchiveService.validateArchiveEntries([
+            (path: "a/b/link", size: 0, linkTarget: "../..", isHardLink: false),
+            (path: "a/b/link/evil", size: 0, linkTarget: "../outside", isHardLink: false),
+        ]))
+        XCTAssertThrowsError(try ArchiveService.validateArchiveEntries([
+            (path: "a/b/L1", size: 0, linkTarget: "../..", isHardLink: false),
+            (path: "a/b/l2", size: 0, linkTarget: "l1/..", isHardLink: false),
+        ]))
+
+        // 2. Read-only (`0555`) directory inside archive merges cleanly into existing destination folder
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-rodir-\(UUID().uuidString)", isDirectory: true)
+        let src = temp.appendingPathComponent("src", isDirectory: true)
+        let roSrc = src.appendingPathComponent("ro_dir", isDirectory: true)
+        let dest = temp.appendingPathComponent("dest", isDirectory: true)
+        let existingRoDest = dest.appendingPathComponent("ro_dir", isDirectory: true)
+        try fm.createDirectory(at: roSrc, withIntermediateDirectories: true)
+        try fm.createDirectory(at: existingRoDest, withIntermediateDirectories: true)
+        defer {
+            _ = chmod(roSrc.path, 0o755)
+            _ = chmod(existingRoDest.path, 0o755)
+            try? fm.removeItem(at: temp)
+        }
+
+        try Data("readonly-payload".utf8).write(to: roSrc.appendingPathComponent("file.txt"))
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: roSrc.path)
+
+        let tarURL = temp.appendingPathComponent("ro.tar.gz")
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+        proc.currentDirectoryURL = src
+        proc.arguments = ["-czf", tarURL.path, "ro_dir"]
+        try proc.run()
+        proc.waitUntilExit()
+        XCTAssertEqual(proc.terminationStatus, 0)
+
+        let out = try ArchiveService.extract(tarURL, to: dest, createSubfolder: false)
+        XCTAssertTrue(out.isSameItem(as: dest))
+        XCTAssertEqual(try Data(contentsOf: existingRoDest.appendingPathComponent("file.txt")), Data("readonly-payload".utf8))
+        let topEntries = try fm.contentsOfDirectory(atPath: dest.path)
+        XCTAssertFalse(topEntries.contains { $0.hasPrefix(".arbor-extract-") })
+    }
+
+    func testFinderTagsDoesNotRewriteUnchangedFinderInfoOnLockedFile() throws {
+        let fm = FileManager.default
+        let file = fm.temporaryDirectory.appendingPathComponent("arbor-lockedtag-\(UUID().uuidString).txt")
+        try Data("x".utf8).write(to: file)
+        defer {
+            try? fm.setAttributes([.immutable: false], ofItemAtPath: file.path)
+            try? fm.removeItem(at: file)
+        }
+
+        var info = [UInt8](repeating: 0, count: 32)
+        info[8] = 0x40
+        let rc = info.withUnsafeBytes { bytes in
+            setxattr(file.path, "com.apple.FinderInfo", bytes.baseAddress, bytes.count, 0, XATTR_NOFOLLOW)
+        }
+        XCTAssertEqual(rc, 0)
+        try fm.setAttributes([.immutable: true], ofItemAtPath: file.path)
+
+        // Should succeed without throwing EPERM because no tags or label bits need changing.
+        XCTAssertNoThrow(try FinderTags.setTags([], for: file))
+    }
+
+    func testValidateArchiveEntriesRejectsConflictingDuplicateAndReversedAliasSymlinks() throws {
+        // 1. Conflicting duplicate symlink at the same path
+        XCTAssertThrowsError(try ArchiveService.validateArchiveEntries([
+            (path: "a/b/sub", size: 0, linkTarget: "../..", isHardLink: false),
+            (path: "a/b/sub/evil", size: 0, linkTarget: "../outside", isHardLink: false),
+            (path: "a/b/sub", size: 0, linkTarget: "safe", isHardLink: false),
+        ]))
+
+        // 2. Alias-path symlink conflict
+        XCTAssertThrowsError(try ArchiveService.validateArchiveEntries([
+            (path: "alias", size: 0, linkTarget: "dir", isHardLink: false),
+            (path: "dir/sub", size: 0, linkTarget: "safe", isHardLink: false),
+            (path: "alias/sub", size: 0, linkTarget: "../..", isHardLink: false),
+        ]))
+
+        // 3. Reversed-order alias symlink chain resolved across fixed-point passes
+        XCTAssertThrowsError(try ArchiveService.validateArchiveEntries([
+            (path: "alias", size: 0, linkTarget: "dir", isHardLink: false),
+            (path: "dir/sub/evil", size: 0, linkTarget: "../outside", isHardLink: false),
+            (path: "alias/sub", size: 0, linkTarget: "..", isHardLink: false),
+        ]))
+
+        // 4. Identical benign duplicate symlink does not throw
+        XCTAssertNoThrow(try ArchiveService.validateArchiveEntries([
+            (path: "a/link", size: 0, linkTarget: "target.txt", isHardLink: false),
+            (path: "a/link", size: 0, linkTarget: "target.txt", isHardLink: false),
+        ]))
+    }
+
+    func testEncryptedZipWithValidSymlinkExtractsCleanly() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-enczip-\(UUID().uuidString)", isDirectory: true)
+        let src = temp.appendingPathComponent("src", isDirectory: true)
+        let sub = src.appendingPathComponent("sub", isDirectory: true)
+        try fm.createDirectory(at: sub, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let hello = src.appendingPathComponent("hello.txt")
+        try Data("encrypted-hello".utf8).write(to: hello)
+        let link = sub.appendingPathComponent("link")
+        try fm.createSymbolicLink(atPath: link.path, withDestinationPath: "../hello.txt")
+
+        let options = ArchiveCompressionOptions(
+            archiveName: "secret.zip",
+            destinationFolder: temp,
+            format: .zip,
+            level: .normal,
+            method: .deflate,
+            password: "secret",
+            encryptFileNames: true
+        )
+        let zipURL = try ArchiveService.compress([hello, sub], options: options)
+        let outDir = temp.appendingPathComponent("out", isDirectory: true)
+        let extracted = try ArchiveService.extract(zipURL, to: outDir, createSubfolder: false, password: "secret")
+
+        XCTAssertEqual(try Data(contentsOf: extracted.appendingPathComponent("hello.txt")), Data("encrypted-hello".utf8))
+        let outLink = extracted.appendingPathComponent("sub/link")
+        XCTAssertEqual(try fm.destinationOfSymbolicLink(atPath: outLink.path), "../hello.txt")
+    }
+}

@@ -11,6 +11,7 @@ final class ThisMacViewController: NSViewController {
     weak var delegate: ThisMacDelegate?
     private let stack = NSStackView()
     private var tiles: [TileView] = []
+    private var documentView: ThisMacDocumentView?
     private(set) var selectedURL: URL?
 
     var itemCount: Int { tiles.count }
@@ -24,10 +25,14 @@ final class ThisMacViewController: NSViewController {
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 14, bottom: 18, right: 14)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        let document = FlippedView()
+        let document = ThisMacDocumentView()
         document.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(stack)
-        document.onBackgroundClick = { [weak self] in self?.select(nil) }
+        document.onBackgroundClick = { [weak self] in
+            self?.focusContent()
+            self?.select(nil)
+        }
+        documentView = document
 
         let scroll = ExplorerScrollView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
         scroll.documentView = document
@@ -117,11 +122,13 @@ final class ThisMacViewController: NSViewController {
         for tile in sectionTiles {
             tile.onClick = { [weak self, weak tile] clickCount in
                 guard let self, let tile else { return }
+                self.focusContent()
                 self.select(tile.url)
                 if clickCount == 2 { self.delegate?.thisMac(self, open: tile.url) }
             }
             tile.menuProvider = { [weak self, weak tile] in
                 guard let self, let tile else { return nil }
+                self.focusContent()
                 self.select(tile.url)
                 return self.delegate?.thisMac(self, menuFor: tile.url, isVolume: tile.volume != nil)
             }
@@ -144,13 +151,24 @@ final class ThisMacViewController: NSViewController {
         delegate?.thisMacSelectionDidChange(self)
     }
 
+    func focusContent() {
+        _ = view
+        if let documentView {
+            view.window?.makeFirstResponder(documentView)
+        }
+    }
+
     func openSelection() {
         guard let selectedURL else { return }
         delegate?.thisMac(self, open: selectedURL)
     }
 }
 
-final class FlippedView: NSView {
+private final class ThisMacDocumentView: FlippedView {
+    override var acceptsFirstResponder: Bool { true }
+}
+
+class FlippedView: NSView {
     var onBackgroundClick: (() -> Void)?
     override var isFlipped: Bool { true }
     override func mouseDown(with event: NSEvent) { onBackgroundClick?() }

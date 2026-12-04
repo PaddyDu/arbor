@@ -60,7 +60,7 @@ struct TransferPlanner {
         }
         var ops: [FileOp] = []
         do {
-            try planLevel(sources: sources, into: folder, move: move, insideMerge: false, state: &state, ops: &ops)
+            try planLevel(sources: sources, into: folder, move: move, insideMerge: false, caseSensitive: caseSensitive, state: &state, ops: &ops)
         } catch let failure as Failure {
             return .failure(failure)
         } catch {
@@ -75,12 +75,12 @@ struct TransferPlanner {
         into folder: URL,
         move: Bool,
         insideMerge: Bool,
+        caseSensitive: Bool,
         virtualExistingFolders: [URL] = [],
         state: inout State,
         ops: inout [FileOp]
     ) throws {
-        let folderKey = folder.pathKey
-        let caseSensitive = isCaseSensitiveVolume(folder)
+        let folderKey = caseSensitive ? folder.pathKey : folder.pathKey.lowercased()
         func nameKey(_ name: String) -> String { caseSensitive ? name : name.lowercased() }
         func existsInDestination(_ name: String) -> Bool {
             exists(folder.appendingPathComponent(name))
@@ -163,7 +163,7 @@ struct TransferPlanner {
                     let sorted = children.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
                     let virtualSources = state.plannedFolderSources[folderKey]?[key] ?? virtualChildFolders(named: source.lastPathComponent)
                     let childDest = destination.normalizedFolder
-                    let childDestKey = childDest.pathKey
+                    let childDestKey = caseSensitive ? childDest.pathKey : childDest.pathKey.lowercased()
                     // Clashes inside the merged folders count towards "Do this for the next N conflicts".
                     for child in sorted {
                         let childName = child.lastPathComponent
@@ -180,7 +180,7 @@ struct TransferPlanner {
                             }
                         }
                     }
-                    try planLevel(sources: sorted, into: childDest, move: move, insideMerge: true, virtualExistingFolders: virtualSources, state: &state, ops: &ops)
+                    try planLevel(sources: sorted, into: childDest, move: move, insideMerge: true, caseSensitive: caseSensitive, virtualExistingFolders: virtualSources, state: &state, ops: &ops)
                     // A move leaves the source folder behind; remove it once it's empty.
                     if move { ops.append(.removeEmptyFolder(source)) }
                 }

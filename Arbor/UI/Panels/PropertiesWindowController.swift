@@ -17,25 +17,25 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private var urls: [URL]
-    private var nameField: NSTextField?
+    var nameField: NSTextField?
     private var originalName: String = ""
     private var tabControl: ArborTabControl?
-    private let tabView = NSTabView()
+    let tabView = NSTabView()
     private let sizeLabel = NSTextField.label(String(localized: "Calculating…"))
     private let diskSizeLabel = NSTextField.label(String(localized: "Calculating…"))
     private let containsLabel = NSTextField.label(String(localized: "Calculating…"))
-    private let sha256Field = NSTextField.label("—", size: 11, color: .secondaryLabelColor)
-    private let md5Field = NSTextField.label("—", size: 11, color: .secondaryLabelColor)
+    let sha256Field = NSTextField.label("—", size: 11, color: .secondaryLabelColor)
+    let md5Field = NSTextField.label("—", size: 11, color: .secondaryLabelColor)
     private let hashButton = NSButton(title: String(localized: "Calculate Checksums"), target: nil, action: nil)
-    private let copyShaButton = NSButton(title: String(localized: "Copy"), target: nil, action: nil)
-    private let copyMd5Button = NSButton(title: String(localized: "Copy"), target: nil, action: nil)
-    private var lockedCheckbox: NSButton?
-    private var hiddenCheckbox: NSButton?
+    let copyShaButton = NSButton(title: String(localized: "Copy"), target: nil, action: nil)
+    let copyMd5Button = NSButton(title: String(localized: "Copy"), target: nil, action: nil)
+    var lockedCheckbox: NSButton?
+    var hiddenCheckbox: NSButton?
     private var permCheckboxes: [(bit: Int, button: NSButton)] = []
     private let octalLabel = NSTextField.label("", size: 12, color: .secondaryLabelColor)
     private let cancelFlag = CancellationFlag()
 
-    private init(urls: [URL]) {
+    init(urls: [URL]) {
         self.urls = urls
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 440),
@@ -158,7 +158,12 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         icon.heightAnchor.constraint(equalToConstant: 42).isActive = true
 
         // Full-width Explorer-style filename input field (editable for single renameable items).
-        let canRename = single.map { !$0.isVolumeRoot && $0.pathKey != fm.realHomeDirectory.pathKey } ?? false
+        let canRename = single.map {
+            !$0.isVolumeRoot
+                && !$0.isTrashFolder
+                && !$0.parentFolder.isAnyTrashFolder
+                && $0.pathKey != fm.realHomeDirectory.pathKey
+        } ?? false
         originalName = single?.lastPathComponent ?? title
         let name = NSTextField()
         name.stringValue = originalName
@@ -250,9 +255,9 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         let hidden = NSButton(checkboxWithTitle: String(localized: "Hidden"), target: self, action: #selector(toggleHidden(_:)))
         lockedCheckbox = locked
         hiddenCheckbox = hidden
-        refreshAttributeCheckboxes()
         locked.allowsMixedState = true
         hidden.allowsMixedState = true
+        refreshAttributeCheckboxes()
         let attributes = NSStackView(views: [locked, hidden])
         attributes.orientation = .horizontal
         attributes.spacing = 16
@@ -375,25 +380,40 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
             sha256Field.font = .monospacedSystemFont(ofSize: 10.5, weight: .regular)
             sha256Field.isSelectable = true
             sha256Field.lineBreakMode = .byTruncatingMiddle
+            sha256Field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            sha256Field.setContentHuggingPriority(.defaultLow, for: .horizontal)
             md5Field.font = .monospacedSystemFont(ofSize: 10.5, weight: .regular)
             md5Field.isSelectable = true
             md5Field.lineBreakMode = .byTruncatingMiddle
+            md5Field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            md5Field.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
             copyShaButton.controlSize = .small
             copyShaButton.bezelStyle = .rounded
             copyShaButton.target = self
             copyShaButton.action = #selector(copySha256)
             copyShaButton.isEnabled = false
+            copyShaButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+            copyShaButton.setContentHuggingPriority(.required, for: .horizontal)
 
             copyMd5Button.controlSize = .small
             copyMd5Button.bezelStyle = .rounded
             copyMd5Button.target = self
             copyMd5Button.action = #selector(copyMd5)
             copyMd5Button.isEnabled = false
+            copyMd5Button.setContentCompressionResistancePriority(.required, for: .horizontal)
+            copyMd5Button.setContentHuggingPriority(.required, for: .horizontal)
 
-            let shaRow = NSStackView(views: [NSTextField.label("SHA-256:", size: 11, color: .secondaryLabelColor), sha256Field, copyShaButton])
+            let shaCaption = NSTextField.label("SHA-256:", size: 11, color: .secondaryLabelColor)
+            shaCaption.setContentCompressionResistancePriority(.required, for: .horizontal)
+            shaCaption.setContentHuggingPriority(.required, for: .horizontal)
+            let md5Caption = NSTextField.label("MD5:", size: 11, color: .secondaryLabelColor)
+            md5Caption.setContentCompressionResistancePriority(.required, for: .horizontal)
+            md5Caption.setContentHuggingPriority(.required, for: .horizontal)
+
+            let shaRow = NSStackView(views: [shaCaption, sha256Field, copyShaButton])
             shaRow.spacing = 6
-            let md5Row = NSStackView(views: [NSTextField.label("MD5:", size: 11, color: .secondaryLabelColor), md5Field, copyMd5Button])
+            let md5Row = NSStackView(views: [md5Caption, md5Field, copyMd5Button])
             md5Row.spacing = 6
             stack.addArrangedSubview(shaRow)
             stack.addArrangedSubview(md5Row)

@@ -69,6 +69,13 @@ final class PreviewPaneController: NSViewController {
         show([])
     }
 
+    private func clearPreviewItem() {
+        if previewView?.previewItem != nil {
+            previewView?.previewItem = nil
+        }
+        shownURL = nil
+    }
+
     func show(_ items: [FileItem]) {
         guard isViewLoaded else { return }
         previewGeneration += 1
@@ -79,8 +86,7 @@ final class PreviewPaneController: NSViewController {
             nameLabel.isHidden = false
             infoLabel.isHidden = false
             if item.isArchiveEntry {
-                previewView?.previewItem = nil
-                shownURL = nil
+                clearPreviewItem()
                 previewView?.isHidden = true
                 iconView.isHidden = false
                 iconView.image = item.isFolder
@@ -110,8 +116,7 @@ final class PreviewPaneController: NSViewController {
                         shownURL = item.url
                     }
                 } else {
-                    previewView?.previewItem = nil
-                    shownURL = nil
+                    clearPreviewItem()
                     iconView.image = IconCache.icon(for: item.url)
                 }
             }
@@ -121,8 +126,7 @@ final class PreviewPaneController: NSViewController {
             if let modified = item.modified { info.append(String(localized: "Modified \(Format.date(modified))")) }
             infoLabel.stringValue = info.joined(separator: " · ")
         } else {
-            previewView?.previewItem = nil
-            shownURL = nil
+            clearPreviewItem()
             previewView?.isHidden = true
             iconView.isHidden = true
             nameLabel.isHidden = true

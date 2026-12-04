@@ -383,7 +383,7 @@ final class CompressWindowController: NSWindowController, NSWindowDelegate {
         if passwordSecure.isEnabled {
             let rawPw = showPasswordCheck.state == .on ? passwordPlain.stringValue : passwordSecure.stringValue
             let cf = showPasswordCheck.state == .on ? confirmPlain.stringValue : confirmSecure.stringValue
-            if !rawPw.isEmpty && rawPw != cf {
+            if rawPw != cf {
                 let alert = NSAlert()
                 alert.messageText = String(localized: "Passwords do not match.")
                 alert.informativeText = String(localized: "Please enter the same password in both fields.")
