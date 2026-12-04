@@ -13,7 +13,7 @@ final class PreviewPaneController: NSViewController {
     private let iconView = NSImageView()
 
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 500))
+        let root = ContentCanvasView(frame: NSRect(x: 0, y: 0, width: 300, height: 500))
         let preview = QLPreviewView(frame: .zero, style: .normal)
         preview?.translatesAutoresizingMaskIntoConstraints = false
         preview?.autostarts = true
@@ -36,7 +36,12 @@ final class PreviewPaneController: NSViewController {
         iconView.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(iconView)
         [messageLabel, nameLabel, infoLabel].forEach(root.addSubview)
+        let hairline = HairlineView(orientation: .vertical)
+        root.addSubview(hairline)
         var constraints = [
+            hairline.topAnchor.constraint(equalTo: root.topAnchor),
+            hairline.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            hairline.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             iconView.centerXAnchor.constraint(equalTo: root.centerXAnchor),
             iconView.centerYAnchor.constraint(equalTo: root.centerYAnchor, constant: -30),
             iconView.widthAnchor.constraint(equalToConstant: 128),

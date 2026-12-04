@@ -335,16 +335,9 @@ extension BrowserViewController: AddressBarDelegate {
 // MARK: - Command bar
 
 extension BrowserViewController: CommandBarDelegate {
-    func commandBarNewMenu() -> NSMenu { newMenu() }
     func commandBarSortMenu() -> NSMenu { sortMenu() }
     func commandBarViewMenu() -> NSMenu { viewMenu() }
     func commandBarMoreMenu() -> NSMenu { moreMenu() }
-    func commandBarCut() { cut(nil) }
-    func commandBarCopy() { copy(nil) }
-    func commandBarPaste() { paste(nil) }
-    func commandBarRename() { renameSelection(nil) }
-    func commandBarShare(from button: NSButton) { share(targetURLs(nil), from: button) }
-    func commandBarDelete() { moveToTrash(nil) }
     func commandBarTogglePreview() { togglePreviewPane(nil) }
     func commandBarToggleDetails() { toggleDetailsPane(nil) }
 }

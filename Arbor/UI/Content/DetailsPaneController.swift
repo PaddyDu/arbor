@@ -23,7 +23,7 @@ final class DetailsPaneController: NSViewController {
     private weak var liveContainsLabel: NSTextField?
 
     override func loadView() {
-        let root = WindowBackgroundView(frame: NSRect(x: 0, y: 0, width: 280, height: 500))
+        let root = ContentCanvasView(frame: NSRect(x: 0, y: 0, width: 280, height: 500))
 
         imageView.imageScaling = .scaleProportionallyUpOrDown
         imageView.translatesAutoresizingMaskIntoConstraints = false
@@ -32,7 +32,7 @@ final class DetailsPaneController: NSViewController {
             imageView.heightAnchor.constraint(equalToConstant: 128),
         ])
 
-        titleLabel.font = .systemFont(ofSize: 14, weight: .semibold)
+        titleLabel.font = .systemFont(ofSize: 14.5, weight: .semibold)
         titleLabel.alignment = .center
         titleLabel.isSelectable = true
         titleLabel.maximumNumberOfLines = 2
@@ -88,11 +88,17 @@ final class DetailsPaneController: NSViewController {
         scrollView.borderType = .noBorder
         scrollView.translatesAutoresizingMaskIntoConstraints = false
 
+        let hairline = HairlineView(orientation: .vertical)
         root.addSubview(scrollView)
+        root.addSubview(hairline)
         NSLayoutConstraint.activate([
+            hairline.topAnchor.constraint(equalTo: root.topAnchor),
+            hairline.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            hairline.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+
             scrollView.topAnchor.constraint(equalTo: root.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: hairline.trailingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
 
             document.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),

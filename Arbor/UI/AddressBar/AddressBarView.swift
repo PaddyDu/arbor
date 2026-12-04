@@ -75,14 +75,18 @@ enum Breadcrumbs {
     }
 }
 
-/// Explorer's address row: ← → ↑ ⟳, a breadcrumb address box you can click to type in, and a search box.
+/// Explorer's address row rewritten with Finder's joined `< | >` glass capsule,
+/// glass path/breadcrumb pill, and glass capsule search field.
 final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
     weak var delegate: AddressBarDelegate?
 
-    let backButton = HoverButton(symbol: "arrow.left", toolTip: String(localized: "Back (⌥←)"), target: nil, action: nil)
-    let forwardButton = HoverButton(symbol: "arrow.right", toolTip: String(localized: "Forward (⌥→)"), target: nil, action: nil)
-    let upButton = HoverButton(symbol: "arrow.up", toolTip: String(localized: "Up to parent folder (⌥↑)"), target: nil, action: nil)
-    let refreshButton = HoverButton(symbol: "arrow.clockwise", toolTip: String(localized: "Refresh (F5)"), target: nil, action: nil)
+    let backButton = HoverButton(symbol: "chevron.left", toolTip: String(localized: "Back (⌥←)"), target: nil, action: nil, pillStyle: .segmented, height: 26)
+    let forwardButton = HoverButton(symbol: "chevron.right", toolTip: String(localized: "Forward (⌥→)"), target: nil, action: nil, pillStyle: .segmented, height: 26)
+    let upButton = HoverButton(symbol: "arrow.up", toolTip: String(localized: "Up to parent folder (⌥↑)"), target: nil, action: nil, height: 28)
+    let refreshButton = HoverButton(symbol: "arrow.clockwise", toolTip: String(localized: "Refresh (F5)"), target: nil, action: nil, height: 28)
+    private let navCapsule = GlassCapsuleContainer()
+    private let searchCapsule = GlassCapsuleContainer()
+    private var navCapsuleLeading: NSLayoutConstraint!
     let addressBox = AddressBoxView()
     let breadcrumbs = BreadcrumbView()
     let pathField = NSTextField()
@@ -93,6 +97,8 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
     private var lastTypedLength = 0
     private var autocompleteGeneration = 0
 
+    override var mouseDownCanMoveWindow: Bool { true }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         setUp()
@@ -100,11 +106,22 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    func setLeadingInset(_ inset: CGFloat) {
+        guard navCapsuleLeading != nil, abs(navCapsuleLeading.constant - inset) > 0.5 else { return }
+        navCapsuleLeading.constant = inset
+    }
+
     private func setUp() {
         for (button, action) in [(backButton, #selector(back)), (forwardButton, #selector(forward)), (upButton, #selector(up)), (refreshButton, #selector(refresh))] {
             button.target = self
             button.action = action
         }
+
+        navCapsule.translatesAutoresizingMaskIntoConstraints = false
+        let navDivider = HairlineView(orientation: .vertical)
+        navCapsule.addSubview(backButton)
+        navCapsule.addSubview(navDivider)
+        navCapsule.addSubview(forwardButton)
 
         addressBox.translatesAutoresizingMaskIntoConstraints = false
         addressBox.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -133,8 +150,14 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
         addressBox.addSubview(breadcrumbs)
         addressBox.addSubview(pathField)
 
+        searchCapsule.translatesAutoresizingMaskIntoConstraints = false
+        searchCapsule.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
         searchField.translatesAutoresizingMaskIntoConstraints = false
         searchField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        searchField.isBezeled = false
+        searchField.drawsBackground = false
+        searchField.focusRingType = .none
         searchField.placeholderString = String(localized: "Search")
         searchField.sendsSearchStringImmediately = false
         searchField.sendsWholeSearchString = false
@@ -143,24 +166,41 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
         searchField.delegate = self
         searchField.controlSize = .regular
         searchField.font = .systemFont(ofSize: 12.5)
+        searchField.cell?.isScrollable = true
+        searchCapsule.addSubview(searchField)
 
-        [backButton, forwardButton, upButton, refreshButton, addressBox, searchField].forEach(addSubview)
+        [navCapsule, upButton, refreshButton, addressBox, searchCapsule].forEach(addSubview)
 
         let addressMinWidth = addressBox.widthAnchor.constraint(greaterThanOrEqualToConstant: 120)
         addressMinWidth.priority = NSLayoutConstraint.Priority(490)
-        let searchPreferredWidth = searchField.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.22)
+        let searchPreferredWidth = searchCapsule.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.22)
         searchPreferredWidth.priority = NSLayoutConstraint.Priority(250)
-        let searchMinWidth = searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 140)
+        let searchMinWidth = searchCapsule.widthAnchor.constraint(greaterThanOrEqualToConstant: 140)
         searchMinWidth.priority = NSLayoutConstraint.Priority(490)
-        let searchMaxWidth = searchField.widthAnchor.constraint(lessThanOrEqualToConstant: 320)
+        let searchMaxWidth = searchCapsule.widthAnchor.constraint(lessThanOrEqualToConstant: 300)
         searchMaxWidth.priority = NSLayoutConstraint.Priority(490)
 
+        navCapsuleLeading = navCapsule.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12)
+
         NSLayoutConstraint.activate([
-            backButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            backButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            forwardButton.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: 2),
-            forwardButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            upButton.leadingAnchor.constraint(equalTo: forwardButton.trailingAnchor, constant: 2),
+            navCapsuleLeading,
+            navCapsule.centerYAnchor.constraint(equalTo: centerYAnchor),
+            navCapsule.heightAnchor.constraint(equalToConstant: ArborMetrics.barHeight),
+
+            backButton.leadingAnchor.constraint(equalTo: navCapsule.leadingAnchor, constant: 2),
+            backButton.centerYAnchor.constraint(equalTo: navCapsule.centerYAnchor),
+            backButton.widthAnchor.constraint(equalToConstant: 30),
+
+            navDivider.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: 1),
+            navDivider.centerYAnchor.constraint(equalTo: navCapsule.centerYAnchor),
+            navDivider.heightAnchor.constraint(equalToConstant: 14),
+
+            forwardButton.leadingAnchor.constraint(equalTo: navDivider.trailingAnchor, constant: 1),
+            forwardButton.centerYAnchor.constraint(equalTo: navCapsule.centerYAnchor),
+            forwardButton.widthAnchor.constraint(equalToConstant: 30),
+            forwardButton.trailingAnchor.constraint(equalTo: navCapsule.trailingAnchor, constant: -2),
+
+            upButton.leadingAnchor.constraint(equalTo: navCapsule.trailingAnchor, constant: 6),
             upButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             refreshButton.leadingAnchor.constraint(equalTo: upButton.trailingAnchor, constant: 2),
             refreshButton.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -179,13 +219,17 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
             pathField.trailingAnchor.constraint(equalTo: addressBox.trailingAnchor, constant: -12),
             pathField.centerYAnchor.constraint(equalTo: addressBox.centerYAnchor),
 
-            searchField.leadingAnchor.constraint(equalTo: addressBox.trailingAnchor, constant: 8),
-            searchField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            searchField.centerYAnchor.constraint(equalTo: centerYAnchor),
-            searchField.heightAnchor.constraint(equalToConstant: ArborMetrics.barHeight),
+            searchCapsule.leadingAnchor.constraint(equalTo: addressBox.trailingAnchor, constant: 8),
+            searchCapsule.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            searchCapsule.centerYAnchor.constraint(equalTo: centerYAnchor),
+            searchCapsule.heightAnchor.constraint(equalToConstant: ArborMetrics.barHeight),
             searchPreferredWidth,
             searchMinWidth,
             searchMaxWidth,
+
+            searchField.leadingAnchor.constraint(equalTo: searchCapsule.leadingAnchor, constant: 8),
+            searchField.trailingAnchor.constraint(equalTo: searchCapsule.trailingAnchor, constant: -8),
+            searchField.centerYAnchor.constraint(equalTo: searchCapsule.centerYAnchor),
         ])
     }
 
@@ -245,7 +289,17 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
         return false
     }
 
+    func controlTextDidBeginEditing(_ notification: Notification) {
+        if (notification.object as? NSTextField) === searchField {
+            searchCapsule.isFocused = true
+        }
+    }
+
     func controlTextDidEndEditing(_ notification: Notification) {
+        if (notification.object as? NSTextField) === searchField {
+            searchCapsule.isFocused = false
+            return
+        }
         guard (notification.object as? NSTextField) === pathField else { return }
         let movement = notification.userInfo?["NSTextMovement"] as? Int ?? 0
         let cancelled = cancelRequested
@@ -335,12 +389,13 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
     }
 }
 
-/// The rounded address box. Clicking empty space in it switches to typing.
+/// The rounded glass address box. Clicking empty space in it switches to typing.
 final class AddressBoxView: NSView {
     var onClick: (() -> Void)?
     var isEditing = false { didSet { needsDisplay = true } }
 
     override var wantsUpdateLayer: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -348,10 +403,15 @@ final class AddressBoxView: NSView {
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         layer?.cornerRadius = ArborMetrics.barHeight / 2
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
+        layer?.borderWidth = 0.75
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
 
     override func updateLayer() {
         CATransaction.begin()
@@ -360,9 +420,9 @@ final class AddressBoxView: NSView {
             layer?.cornerRadius = bounds.height / 2
             layer?.cornerCurve = .continuous
             layer?.masksToBounds = true
-            layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
-            layer?.borderColor = (isEditing ? NSColor.controlAccentColor : NSColor.separatorColor.withAlphaComponent(0.45)).cgColor
-            layer?.borderWidth = isEditing ? 2 : 1
+            layer?.backgroundColor = ArborTheme.glassFill(for: effectiveAppearance, hovered: false, active: isEditing).cgColor
+            layer?.borderColor = ArborTheme.glassBorder(for: effectiveAppearance, focused: isEditing).cgColor
+            layer?.borderWidth = isEditing ? 1.5 : 0.75
         }
         CATransaction.commit()
     }
@@ -386,6 +446,7 @@ final class BreadcrumbView: NSView {
     private let overflowButton = NSButton()
 
     override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -412,16 +473,18 @@ final class BreadcrumbView: NSView {
             button.bezelStyle = .recessed
             button.showsBorderOnlyWhileMouseInside = true
             let isLast = index == newSegments.count - 1
-            button.font = .systemFont(ofSize: 12.5, weight: isLast ? .medium : .regular)
+            button.font = .systemFont(ofSize: isLast ? 13 : 12.5, weight: isLast ? .semibold : .regular)
+            button.contentTintColor = isLast ? .labelColor : .secondaryLabelColor
             button.tag = index
             button.lineBreakMode = .byTruncatingMiddle
             addSubview(button)
             return button
         }
         chevronButtons = newSegments.enumerated().map { index, _ in
-            let button = NSButton(image: NSImage.symbol("chevron.right", size: 9, weight: .semibold) ?? NSImage(), target: self, action: #selector(chevronClicked(_:)))
+            let button = NSButton(image: NSImage.symbol("chevron.right", size: 8.5, weight: .semibold) ?? NSImage(), target: self, action: #selector(chevronClicked(_:)))
             button.bezelStyle = .recessed
             button.showsBorderOnlyWhileMouseInside = true
+            button.contentTintColor = .tertiaryLabelColor
             button.tag = index
             button.toolTip = String(localized: "Show folders")
             addSubview(button)

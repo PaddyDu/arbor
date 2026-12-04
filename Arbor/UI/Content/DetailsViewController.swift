@@ -85,8 +85,9 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
 
     override func loadView() {
         tableView.style = .fullWidth
-        tableView.rowHeight = 26
+        tableView.rowHeight = 28
         tableView.intercellSpacing = NSSize(width: 8, height: 0)
+        tableView.backgroundColor = ArborTheme.contentCanvasColor(for: tableView.effectiveAppearance)
         tableView.allowsMultipleSelection = true
         tableView.allowsEmptySelection = true
         tableView.allowsColumnReordering = true
@@ -159,6 +160,8 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
+        scroll.drawsBackground = true
+        scroll.backgroundColor = ArborTheme.contentCanvasColor(for: scroll.effectiveAppearance)
         scroll.borderType = .noBorder
         scroll.backgroundMenuProvider = { [weak self] in
             guard let self else { return nil }
@@ -298,7 +301,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
     }
 
     private func applyRowHeight() {
-        let height: CGFloat = context.display.compact ? 22 : 26
+        let height: CGFloat = context.display.compact ? 22 : 28
         if tableView.rowHeight != height { tableView.rowHeight = height }
     }
 
@@ -522,6 +525,10 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         let cell = tableView.makeView(withIdentifier: tableColumn.identifier, owner: self) as? TextCellView ?? TextCellView(identifier: tableColumn.identifier)
         cell.textField?.stringValue = text(for: column, item: item)
         cell.textField?.alignment = column == .size ? .right : .left
+        let useTabular = column == .size || column == .dateModified || column == .dateCreated
+        cell.textField?.font = useTabular
+            ? .monospacedDigitSystemFont(ofSize: 12.5, weight: .regular)
+            : .systemFont(ofSize: 12.5)
         cell.alphaValue = dimmed ? 0.5 : 1
         return cell
     }
@@ -631,7 +638,7 @@ final class ExplorerTableRowView: NSTableRowView {
                 highlightRect.size.width = maxRight
             }
         }
-        highlightRect = highlightRect.insetBy(dx: 4, dy: 1)
+        highlightRect = highlightRect.insetBy(dx: 8, dy: 1.5)
         let color: NSColor = isEmphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor
         color.setFill()
         let r = ArborMetrics.selectionCornerRadius
@@ -642,6 +649,11 @@ final class ExplorerTableRowView: NSTableRowView {
 /// NSScrollView that guarantees right-clicking any empty background area still opens the folder menu.
 final class ExplorerScrollView: NSScrollView {
     var backgroundMenuProvider: (() -> NSMenu?)?
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        backgroundColor = ArborTheme.contentCanvasColor(for: effectiveAppearance)
+    }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         if let doc = documentView {
@@ -690,7 +702,12 @@ final class ExplorerTableView: NSTableView {
         if maxRight > 0, r.width > maxRight {
             r.size.width = maxRight
         }
-        return r.insetBy(dx: 4, dy: 1)
+        return r.insetBy(dx: 8, dy: 1.5)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        backgroundColor = ArborTheme.contentCanvasColor(for: effectiveAppearance)
     }
 
     override func updateTrackingAreas() {
@@ -1019,28 +1036,26 @@ final class TextCellView: NSTableCellView {
 /// Explorer's collapsible group header: chevron + "Today (3)" followed by a hairline.
 final class GroupHeaderView: NSTableCellView {
     private let chevron = NSImageView()
-    private let label = NSTextField.label("", size: 12.5, weight: .semibold, color: .controlAccentColor)
-    private let line = NSBox()
+    private let label = NSTextField.label("", size: 12.5, weight: .semibold, color: .secondaryLabelColor)
+    private let line = HairlineView(orientation: .horizontal)
 
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
         self.identifier = identifier
         chevron.translatesAutoresizingMaskIntoConstraints = false
-        chevron.contentTintColor = .controlAccentColor
-        line.boxType = .separator
-        line.translatesAutoresizingMaskIntoConstraints = false
+        chevron.contentTintColor = .secondaryLabelColor
         addSubview(chevron)
         addSubview(label)
         addSubview(line)
         NSLayoutConstraint.activate([
-            chevron.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            chevron.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             chevron.centerYAnchor.constraint(equalTo: label.centerYAnchor),
             chevron.widthAnchor.constraint(equalToConstant: 12),
             chevron.heightAnchor.constraint(equalToConstant: 12),
             label.leadingAnchor.constraint(equalTo: chevron.trailingAnchor, constant: 4),
             label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
             line.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 8),
-            line.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            line.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             line.centerYAnchor.constraint(equalTo: label.centerYAnchor),
         ])
     }

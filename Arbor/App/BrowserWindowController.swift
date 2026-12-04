@@ -37,10 +37,13 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1180, height: 720),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = false
         window.contentViewController = splitController
         window.setContentSize(NSSize(width: 1180, height: 720))
         window.minSize = NSSize(width: 640, height: 400)
@@ -98,6 +101,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
                 browser.focusContent()
                 browser.updateChrome()
             }
+            browser.refreshTitlebarInsets()
+            secondaryBrowser?.refreshTitlebarInsets()
             return
         }
         let right = BrowserViewController(location: browser.location, isSecondary: true)
@@ -112,6 +117,8 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         if let width = window?.contentView?.bounds.width, width > 720 {
             splitController.splitView.setPosition(width / 2, ofDividerAt: 0)
         }
+        browser.refreshTitlebarInsets()
+        right.refreshTitlebarInsets()
     }
 
     func focusOtherPane() {

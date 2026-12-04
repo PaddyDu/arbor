@@ -46,39 +46,316 @@ final class PassthroughLabel: NSTextField {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-/// A flat toolbar button that highlights on hover, like Explorer's command bar.
+/// Shared visual geometry tokens so every control, selection pill, and thumbnail uses a unified Finder-inspired rhythm.
+enum ArborMetrics {
+    static let selectionCornerRadius: CGFloat = 7
+    static let sidebarSelectionCornerRadius: CGFloat = 9
+    static let thumbnailCornerRadius: CGFloat = 7
+    static let barHeight: CGFloat = 30
+}
+
+/// Appearance-aware surface, glass capsule, hairline, and sidebar selection tokens.
+enum ArborTheme {
+    static func isDark(_ appearance: NSAppearance) -> Bool {
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    static func contentCanvasColor(for appearance: NSAppearance) -> NSColor {
+        isDark(appearance) ? NSColor(calibratedWhite: 0.118, alpha: 1) : .controlBackgroundColor
+    }
+
+    static func chromeSurfaceColor(for appearance: NSAppearance) -> NSColor {
+        isDark(appearance) ? NSColor(calibratedWhite: 0.135, alpha: 1) : NSColor(calibratedWhite: 0.975, alpha: 1)
+    }
+
+    static func glassFill(for appearance: NSAppearance, hovered: Bool, active: Bool) -> NSColor {
+        if isDark(appearance) {
+            return NSColor(white: 1, alpha: active ? 0.16 : hovered ? 0.12 : 0.065)
+        }
+        return NSColor(white: 0, alpha: active ? 0.10 : hovered ? 0.075 : 0.042)
+    }
+
+    static func glassBorder(for appearance: NSAppearance, focused: Bool) -> NSColor {
+        if focused { return NSColor.controlAccentColor.withAlphaComponent(0.85) }
+        return isDark(appearance) ? NSColor(white: 1, alpha: 0.11) : NSColor(white: 0, alpha: 0.09)
+    }
+
+    static func hairlineColor(for appearance: NSAppearance) -> NSColor {
+        isDark(appearance) ? NSColor(white: 1, alpha: 0.09) : NSColor(white: 0, alpha: 0.08)
+    }
+
+    static func sidebarSelectionFill(for appearance: NSAppearance, emphasized: Bool) -> NSColor {
+        if isDark(appearance) {
+            return NSColor(white: 1, alpha: emphasized ? 0.13 : 0.075)
+        }
+        return NSColor(white: 0, alpha: emphasized ? 0.085 : 0.045)
+    }
+
+    static func sidebarHoverFill(for appearance: NSAppearance) -> NSColor {
+        isDark(appearance) ? NSColor(white: 1, alpha: 0.055) : NSColor(white: 0, alpha: 0.038)
+    }
+}
+
+/// 1pt theme-aware divider line that adapts smoothly to Light & Dark Mode.
+final class HairlineView: NSView {
+    enum Orientation { case horizontal, vertical }
+    override var wantsUpdateLayer: Bool { true }
+
+    init(orientation: Orientation = .horizontal) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+        translatesAutoresizingMaskIntoConstraints = false
+        switch orientation {
+        case .horizontal:
+            heightAnchor.constraint(equalToConstant: 1).isActive = true
+        case .vertical:
+            widthAnchor.constraint(equalToConstant: 1).isActive = true
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = ArborTheme.hairlineColor(for: effectiveAppearance).cgColor
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// Top window chrome surface allowing window drag from empty space.
+final class ChromeBarBackgroundView: NSView {
+    override var wantsUpdateLayer: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = ArborTheme.chromeSurfaceColor(for: effectiveAppearance).cgColor
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// Main file canvas background (#1E1E1E in Dark Mode, crisp white in Light Mode).
+final class ContentCanvasView: NSView {
+    override var wantsUpdateLayer: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = ArborTheme.contentCanvasColor(for: effectiveAppearance).cgColor
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// Frosted glass capsule container for joined toolbar pills and the search field.
+final class GlassCapsuleContainer: NSView {
+    var cornerRadiusOverride: CGFloat? { didSet { needsDisplay = true } }
+    var isFocused = false { didSet { if oldValue != isFocused { needsDisplay = true } } }
+
+    override var wantsUpdateLayer: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layout() {
+        super.layout()
+        needsDisplay = true
+    }
+
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.cornerRadius = cornerRadiusOverride ?? (bounds.height / 2)
+            layer?.cornerCurve = .continuous
+            layer?.masksToBounds = true
+            layer?.backgroundColor = ArborTheme.glassFill(for: effectiveAppearance, hovered: false, active: false).cgColor
+            layer?.borderColor = ArborTheme.glassBorder(for: effectiveAppearance, focused: isFocused).cgColor
+            layer?.borderWidth = isFocused ? 1.5 : 0.75
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+}
+
+/// A flat Finder-inspired toolbar button with translucent hover and active pill states.
 final class HoverButton: NSButton {
-    convenience init(symbol: String, title: String? = nil, toolTip: String, target: AnyObject?, action: Selector?) {
+    enum PillStyle { case subtle, accent, segmented }
+
+    var pillStyle: PillStyle = .subtle { didSet { needsDisplay = true } }
+    private var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true } } }
+    private var isPressed = false { didSet { if oldValue != isPressed { needsDisplay = true } } }
+    private var hoverArea: NSTrackingArea?
+
+    override var wantsUpdateLayer: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override var state: NSControl.StateValue {
+        didSet { needsDisplay = true }
+    }
+
+    override var isEnabled: Bool {
+        didSet { needsDisplay = true }
+    }
+
+    convenience init(
+        symbol: String,
+        title: String? = nil,
+        toolTip: String,
+        target: AnyObject?,
+        action: Selector?,
+        pillStyle: PillStyle = .subtle,
+        height: CGFloat = 28
+    ) {
         self.init(frame: .zero)
-        self.image = NSImage.symbol(symbol, size: 14)
+        self.pillStyle = pillStyle
+        self.image = symbol.isEmpty ? nil : NSImage.symbol(symbol, size: 13.5, weight: .medium)
         self.title = title ?? ""
-        self.imagePosition = title == nil ? .imageOnly : .imageLeading
+        if self.image == nil {
+            self.imagePosition = .noImage
+        } else {
+            self.imagePosition = title == nil ? .imageOnly : .imageLeading
+        }
         self.imageHugsTitle = true
-        self.bezelStyle = .recessed
-        self.showsBorderOnlyWhileMouseInside = true
-        self.setButtonType(.momentaryPushIn)
+        self.isBordered = false
+        self.bezelStyle = .regularSquare
+        self.setButtonType(.momentaryChange)
+        self.wantsLayer = true
+        self.layerContentsRedrawPolicy = .onSetNeedsDisplay
         self.toolTip = toolTip
         self.target = target
         self.action = action
-        self.font = .systemFont(ofSize: 12.5)
+        self.font = .systemFont(ofSize: 12.5, weight: pillStyle == .accent ? .medium : .regular)
         self.translatesAutoresizingMaskIntoConstraints = false
         if title == nil {
-            widthAnchor.constraint(greaterThanOrEqualToConstant: 30).isActive = true
+            widthAnchor.constraint(greaterThanOrEqualToConstant: height).isActive = true
         }
-        heightAnchor.constraint(equalToConstant: 28).isActive = true
+        heightAnchor.constraint(equalToConstant: height).isActive = true
+    }
+
+    override var intrinsicContentSize: NSSize {
+        var size = super.intrinsicContentSize
+        if !title.isEmpty {
+            size.width += 14
+        } else if size.width != NSView.noIntrinsicMetric {
+            size.width = max(size.width + 8, 28)
+        }
+        return size
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        isHovered = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        isHovered = false
+        isPressed = false
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
+        isPressed = true
+        super.mouseDown(with: event)
+        isPressed = false
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    override func updateLayer() {
+        alphaValue = isEnabled ? 1.0 : 0.38
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let isDark = ArborTheme.isDark(effectiveAppearance)
+            switch pillStyle {
+            case .accent:
+                layer?.cornerRadius = bounds.height / 2
+                layer?.cornerCurve = .continuous
+                layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(isPressed ? 0.28 : isHovered ? 0.21 : 0.14).cgColor
+                layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(isDark ? 0.38 : 0.26).cgColor
+                layer?.borderWidth = 0.75
+            case .segmented:
+                layer?.cornerRadius = max(4, (bounds.height - 4) / 2)
+                layer?.cornerCurve = .continuous
+                layer?.borderWidth = 0
+                layer?.borderColor = nil
+                if isEnabled && (isHovered || isPressed) {
+                    layer?.backgroundColor = ArborTheme.glassFill(for: effectiveAppearance, hovered: isHovered, active: isPressed).cgColor
+                } else {
+                    layer?.backgroundColor = NSColor.clear.cgColor
+                }
+            case .subtle:
+                layer?.cornerRadius = 7
+                layer?.cornerCurve = .continuous
+                if state == .on {
+                    layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(isDark ? 0.22 : 0.14).cgColor
+                    layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(isDark ? 0.34 : 0.24).cgColor
+                    layer?.borderWidth = 0.75
+                } else if isEnabled && (isHovered || isPressed) {
+                    layer?.backgroundColor = ArborTheme.glassFill(for: effectiveAppearance, hovered: isHovered, active: isPressed).cgColor
+                    layer?.borderColor = nil
+                    layer?.borderWidth = 0
+                } else {
+                    layer?.backgroundColor = NSColor.clear.cgColor
+                    layer?.borderColor = nil
+                    layer?.borderWidth = 0
+                }
+            }
+        }
     }
 
     func popUp(_ menu: NSMenu) {
         let y = isFlipped ? bounds.maxY + 4 : -4
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: y), in: self)
     }
-}
-
-/// Shared visual geometry tokens so every control, selection pill, and thumbnail uses a unified corner radius.
-enum ArborMetrics {
-    static let selectionCornerRadius: CGFloat = 6
-    static let thumbnailCornerRadius: CGFloat = 6
-    static let barHeight: CGFloat = 28
 }
 
 /// Crisp native AppKit tab strip that renders cleanly across macOS 14–26 (Light & Dark Mode)

@@ -69,7 +69,7 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         collectionView.isSelectable = true
         collectionView.allowsMultipleSelection = true
         collectionView.allowsEmptySelection = true
-        collectionView.backgroundColors = [.controlBackgroundColor]
+        collectionView.backgroundColors = [ArborTheme.contentCanvasColor(for: collectionView.effectiveAppearance)]
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.register(IconItem.self, forItemWithIdentifier: IconItem.identifier)
@@ -124,9 +124,17 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
 
     private func apply(_ mode: ViewMode) {
         let metrics = Self.metrics(for: mode)
-        let spacing: CGFloat = context.display.compact ? 0 : 4
-        layout.minimumInteritemSpacing = spacing
-        layout.minimumLineSpacing = spacing
+        let compact = context.display.compact
+        if metrics.style == .grid {
+            layout.minimumInteritemSpacing = compact ? 2 : 8
+            layout.minimumLineSpacing = compact ? 2 : 10
+            layout.sectionInset = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        } else {
+            let spacing: CGFloat = compact ? 0 : 4
+            layout.minimumInteritemSpacing = spacing
+            layout.minimumLineSpacing = spacing
+            layout.sectionInset = NSEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        }
         layout.itemSize = metrics.itemSize
         if mode == .content { layout.itemSize.width = contentRowWidth }
         layout.scrollDirection = metrics.horizontal ? .horizontal : .vertical
@@ -580,6 +588,11 @@ final class ExplorerCollectionView: NSCollectionView {
     private var lastTyped = Date.distantPast
     private var hoverArea: NSTrackingArea?
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        backgroundColors = [ArborTheme.contentCanvasColor(for: effectiveAppearance)]
+    }
+
     override func mouseDown(with event: NSEvent) {
         let singleClickMode = isSingleClickMode()
         let start = NSEvent.mouseLocation
@@ -855,23 +868,32 @@ final class IconItemView: NSView {
         imageView.layer?.cornerRadius = hasThumbnail ? ArborMetrics.thumbnailCornerRadius : 0
         imageView.layer?.cornerCurve = .continuous
         imageView.layer?.masksToBounds = hasThumbnail
+        imageView.layer?.borderWidth = hasThumbnail ? 0.75 : 0
+        imageView.layer?.borderColor = hasThumbnail
+            ? ArborTheme.glassBorder(for: effectiveAppearance, focused: false).cgColor
+            : nil
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if hasThumbnail { applyThumbnailFrame() }
     }
 
     override func draw(_ dirtyRect: NSRect) {
         guard isSelected || isHighlighted || isHovered else { return }
         let color: NSColor
         if isSelected {
-            color = NSColor.controlAccentColor.withAlphaComponent(0.22)
+            color = NSColor.controlAccentColor.withAlphaComponent(0.20)
         } else if isHighlighted {
             color = NSColor.controlAccentColor.withAlphaComponent(0.12)
         } else {
-            color = NSColor.labelColor.withAlphaComponent(0.05)
+            color = ArborTheme.sidebarHoverFill(for: effectiveAppearance)
         }
         color.setFill()
-        let r = ArborMetrics.selectionCornerRadius
+        let r: CGFloat = style == .grid ? 10 : ArborMetrics.selectionCornerRadius
         NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: r, yRadius: r).fill()
         if isSelected {
-            NSColor.controlAccentColor.withAlphaComponent(0.55).setStroke()
+            NSColor.controlAccentColor.withAlphaComponent(0.48).setStroke()
             let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: r, yRadius: r)
             border.lineWidth = 1
             border.stroke()

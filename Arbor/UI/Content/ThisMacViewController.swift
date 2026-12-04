@@ -29,12 +29,12 @@ final class ThisMacViewController: NSViewController {
         document.addSubview(stack)
         document.onBackgroundClick = { [weak self] in self?.select(nil) }
 
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
+        let scroll = ExplorerScrollView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
         scroll.documentView = document
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = true
-        scroll.backgroundColor = .controlBackgroundColor
+        scroll.backgroundColor = ArborTheme.contentCanvasColor(for: scroll.effectiveAppearance)
         NSLayoutConstraint.activate([
             document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
             document.trailingAnchor.constraint(equalTo: scroll.contentView.trailingAnchor),
@@ -262,12 +262,14 @@ final class TileView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard isSelected || isHovered else { return }
-        let r = ArborMetrics.selectionCornerRadius
-        let color = isSelected ? NSColor.controlAccentColor.withAlphaComponent(0.20) : NSColor.labelColor.withAlphaComponent(0.05)
+        let r: CGFloat = 10
+        let color = isSelected
+            ? NSColor.controlAccentColor.withAlphaComponent(0.20)
+            : ArborTheme.sidebarHoverFill(for: effectiveAppearance)
         color.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: r, yRadius: r).fill()
         if isSelected {
-            NSColor.controlAccentColor.withAlphaComponent(0.5).setStroke()
+            NSColor.controlAccentColor.withAlphaComponent(0.48).setStroke()
             let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: r, yRadius: r)
             border.lineWidth = 1
             border.stroke()

@@ -40,6 +40,8 @@ final class BrowserViewController: NSViewController {
     let detailsPane = DetailsPaneController()
     private(set) var sidePaneMode: SidePaneMode = .none
     private let splitController = NSSplitViewController()
+    private let mainColumnController = NSViewController()
+    private let contentSplitController = NSSplitViewController()
     private(set) var navigationSplitItem: NSSplitViewItem!
     private(set) var previewSplitItem: NSSplitViewItem!
     lazy var detailsController: DetailsViewController = {
@@ -59,10 +61,13 @@ final class BrowserViewController: NSViewController {
     }()
     private(set) var presenter: ItemPresenter?
     private let watcher = DirectoryWatcher()
-    private let menuBarSeparator = NSBox()
+    private let topChromeContainer = ChromeBarBackgroundView()
+    private let menuBarSeparator = HairlineView(orientation: .horizontal)
     private var menuBarHeight: NSLayoutConstraint!
-    private let statusSeparator = NSBox()
+    private let chromeBottomSeparator = HairlineView(orientation: .horizontal)
+    private let statusSeparator = HairlineView(orientation: .horizontal)
     private var statusBarHeight: NSLayoutConstraint!
+    private var mainTopConstraint: NSLayoutConstraint!
     private var observers: [NSObjectProtocol] = []
     private var didApplyInitialSplit = false
     private let isSecondary: Bool
@@ -99,11 +104,22 @@ final class BrowserViewController: NSViewController {
         splitController.view.layerContentsRedrawPolicy = .onSetNeedsDisplay
 
         navigationSplitItem = NSSplitViewItem(viewController: navigationPane)
-        navigationSplitItem.minimumThickness = 150
-        navigationSplitItem.maximumThickness = 520
+        navigationSplitItem.minimumThickness = 160
+        navigationSplitItem.maximumThickness = 460
         navigationSplitItem.canCollapse = true
         navigationSplitItem.holdingPriority = NSLayoutConstraint.Priority(260)
         navigationSplitItem.isCollapsed = !Preferences.shared.showNavigationPane
+
+        // Right column: unified chrome bar + (content / side-pane) split + status bar.
+        let mainView = ContentCanvasView(frame: NSRect(x: 0, y: 0, width: 940, height: 720))
+        mainColumnController.view = mainView
+        mainColumnController.addChild(contentSplitController)
+
+        let contentSplit = contentSplitController.splitView
+        contentSplit.isVertical = true
+        contentSplit.dividerStyle = .thin
+        contentSplitController.view.wantsLayer = true
+        contentSplitController.view.layerContentsRedrawPolicy = .onSetNeedsDisplay
 
         let contentItem = NSSplitViewItem(viewController: contentHost)
         contentItem.minimumThickness = 320
@@ -125,59 +141,80 @@ final class BrowserViewController: NSViewController {
             previewSplitItem.isCollapsed = true
         }
         detailsPane.onOpenProperties = { [weak self] in self?.showProperties(nil) }
+        contentSplitController.splitViewItems = [contentItem, previewSplitItem]
 
-        splitController.splitViewItems = [navigationSplitItem, contentItem, previewSplitItem]
+        let mainColumnItem = NSSplitViewItem(viewController: mainColumnController)
+        mainColumnItem.minimumThickness = 360
+        splitController.splitViewItems = [navigationSplitItem, mainColumnItem]
 
-        let separator = NSBox()
-        separator.boxType = .separator
-        menuBarSeparator.boxType = .separator
-        let topSeparator = statusSeparator
-        topSeparator.boxType = .separator
-        let splitView = splitController.view
-        for subview in [menuBar, menuBarSeparator, addressBar, commandBar, separator, splitView, topSeparator, statusBar] {
+        topChromeContainer.translatesAutoresizingMaskIntoConstraints = false
+        for bar in [addressBar, commandBar] {
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            topChromeContainer.addSubview(bar)
+        }
+        NSLayoutConstraint.activate([
+            addressBar.topAnchor.constraint(equalTo: topChromeContainer.topAnchor),
+            addressBar.leadingAnchor.constraint(equalTo: topChromeContainer.leadingAnchor),
+            addressBar.trailingAnchor.constraint(equalTo: topChromeContainer.trailingAnchor),
+            addressBar.heightAnchor.constraint(equalToConstant: 46),
+
+            commandBar.topAnchor.constraint(equalTo: addressBar.bottomAnchor),
+            commandBar.leadingAnchor.constraint(equalTo: topChromeContainer.leadingAnchor),
+            commandBar.trailingAnchor.constraint(equalTo: topChromeContainer.trailingAnchor),
+            commandBar.heightAnchor.constraint(equalToConstant: 34),
+            commandBar.bottomAnchor.constraint(equalTo: topChromeContainer.bottomAnchor),
+        ])
+
+        let contentSplitView = contentSplitController.view
+        for subview in [menuBar, menuBarSeparator, topChromeContainer, chromeBottomSeparator, contentSplitView, statusSeparator, statusBar] {
             subview.translatesAutoresizingMaskIntoConstraints = false
-            root.addSubview(subview)
+            mainView.addSubview(subview)
         }
         menuBarHeight = menuBar.heightAnchor.constraint(equalToConstant: 0)
+        mainTopConstraint = menuBar.topAnchor.constraint(equalTo: mainView.topAnchor)
+        statusBarHeight = statusBar.heightAnchor.constraint(equalToConstant: 26)
         NSLayoutConstraint.activate([
-            menuBar.topAnchor.constraint(equalTo: root.topAnchor),
-            menuBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            menuBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            mainTopConstraint,
+            menuBar.leadingAnchor.constraint(equalTo: mainView.leadingAnchor),
+            menuBar.trailingAnchor.constraint(equalTo: mainView.trailingAnchor),
             menuBarHeight,
 
             menuBarSeparator.topAnchor.constraint(equalTo: menuBar.bottomAnchor),
-            menuBarSeparator.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            menuBarSeparator.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            menuBarSeparator.leadingAnchor.constraint(equalTo: mainView.leadingAnchor),
+            menuBarSeparator.trailingAnchor.constraint(equalTo: mainView.trailingAnchor),
 
-            addressBar.topAnchor.constraint(equalTo: menuBarSeparator.bottomAnchor),
-            addressBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            addressBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            addressBar.heightAnchor.constraint(equalToConstant: 42),
+            topChromeContainer.topAnchor.constraint(equalTo: menuBarSeparator.bottomAnchor),
+            topChromeContainer.leadingAnchor.constraint(equalTo: mainView.leadingAnchor),
+            topChromeContainer.trailingAnchor.constraint(equalTo: mainView.trailingAnchor),
 
-            commandBar.topAnchor.constraint(equalTo: addressBar.bottomAnchor),
-            commandBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            commandBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            commandBar.heightAnchor.constraint(equalToConstant: 38),
+            chromeBottomSeparator.topAnchor.constraint(equalTo: topChromeContainer.bottomAnchor),
+            chromeBottomSeparator.leadingAnchor.constraint(equalTo: mainView.leadingAnchor),
+            chromeBottomSeparator.trailingAnchor.constraint(equalTo: mainView.trailingAnchor),
 
-            separator.topAnchor.constraint(equalTo: commandBar.bottomAnchor),
-            separator.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            separator.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            contentSplitView.topAnchor.constraint(equalTo: chromeBottomSeparator.bottomAnchor),
+            contentSplitView.leadingAnchor.constraint(equalTo: mainView.leadingAnchor),
+            contentSplitView.trailingAnchor.constraint(equalTo: mainView.trailingAnchor),
+            contentSplitView.bottomAnchor.constraint(equalTo: statusSeparator.topAnchor),
 
-            splitView.topAnchor.constraint(equalTo: separator.bottomAnchor),
-            splitView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            splitView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            splitView.bottomAnchor.constraint(equalTo: topSeparator.topAnchor),
+            statusSeparator.leadingAnchor.constraint(equalTo: mainView.leadingAnchor),
+            statusSeparator.trailingAnchor.constraint(equalTo: mainView.trailingAnchor),
+            statusSeparator.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
 
-            topSeparator.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            topSeparator.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            topSeparator.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
-
-            statusBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            statusBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            statusBar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            statusBar.leadingAnchor.constraint(equalTo: mainView.leadingAnchor),
+            statusBar.trailingAnchor.constraint(equalTo: mainView.trailingAnchor),
+            statusBar.bottomAnchor.constraint(equalTo: mainView.bottomAnchor),
+            statusBarHeight,
         ])
-        statusBarHeight = statusBar.heightAnchor.constraint(equalToConstant: 26)
-        statusBarHeight.isActive = true
+
+        let outerSplitView = splitController.view
+        outerSplitView.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(outerSplitView)
+        NSLayoutConstraint.activate([
+            outerSplitView.topAnchor.constraint(equalTo: root.topAnchor),
+            outerSplitView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            outerSplitView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            outerSplitView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
         view = root
     }
 
@@ -240,6 +277,9 @@ final class BrowserViewController: NSViewController {
             guard let self, self.location.isThisMac else { return }
             self.thisMacController.reload()
         })
+        observers.append(center.addObserver(forName: NSSplitView.didResizeSubviewsNotification, object: splitController.splitView, queue: .main) { [weak self] _ in
+            self?.refreshTitlebarInsets()
+        })
 
         displayLocation()
     }
@@ -247,16 +287,33 @@ final class BrowserViewController: NSViewController {
     override func viewWillAppear() {
         super.viewWillAppear()
         updateWindowTitle()
+        refreshTitlebarInsets()
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        refreshTitlebarInsets()
     }
 
     override func viewDidAppear() {
         super.viewDidAppear()
+        refreshTitlebarInsets()
         guard !didApplyInitialSplit else { return }
         didApplyInitialSplit = true
         if !isSecondary && UserDefaults.standard.object(forKey: "NSSplitView Subview Frames ArborMainSplit") == nil {
             splitController.splitView.setPosition(230, ofDividerAt: 0)
         }
         presenter?.focusContent()
+    }
+
+    func refreshTitlebarInsets() {
+        guard isViewLoaded else { return }
+        let topSafe = view.safeAreaInsets.top
+        let hasTabBar = (view.window?.tabGroup?.isTabBarVisible == true) || ((view.window?.tabGroup?.windows.count ?? 1) > 1) || topSafe > 42
+        navigationPane.setTopContentInset(hasTabBar ? topSafe + 6 : max(topSafe + 10, 44))
+        mainTopConstraint.constant = hasTabBar ? topSafe : 0
+        let needsTrafficLightClearance = !isSecondary && navigationSplitItem.isCollapsed && !hasTabBar
+        addressBar.setLeadingInset(needsTrafficLightClearance ? 78 : 12)
     }
 
     // MARK: Navigation
@@ -668,14 +725,6 @@ final class BrowserViewController: NSViewController {
 
     func updateCommandStates() {
         var state = CommandState()
-        state.canCreate = location.folderURL != nil && !location.isTrash
-        state.canCut = canPerform(#selector(cut(_:)))
-        state.canCopy = canPerform(#selector(copy(_:)))
-        state.canPaste = canPerform(#selector(paste(_:)))
-        state.canRename = canPerform(#selector(renameSelection(_:)))
-        let selection = selectedContentItems
-        state.canShare = !selection.isEmpty && !selection.contains(where: \.isArchiveEntry)
-        state.canDelete = canPerform(#selector(moveToTrash(_:)))
         state.previewVisible = !previewSplitItem.isCollapsed && sidePaneMode == .preview
         state.detailsVisible = !previewSplitItem.isCollapsed && sidePaneMode == .details
         commandBar.update(state)
@@ -735,6 +784,7 @@ final class BrowserViewController: NSViewController {
     func setNavigationPaneVisible(_ visible: Bool, persist: Bool = true) {
         navigationSplitItem.animator().isCollapsed = !visible
         if persist { Preferences.shared.showNavigationPane = visible }
+        refreshTitlebarInsets()
     }
 
     func setSidePane(_ mode: SidePaneMode) {
