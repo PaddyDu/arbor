@@ -1076,4 +1076,26 @@ final class Wave2RegressionTests: XCTestCase {
         contextItem.representedObject = [tempFile]
         XCTAssertTrue(browser.validateMenuItem(contextItem))
     }
+
+    func testFrequentFoldersExcludesICloudDriveAndVolumeRoots() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.dictionary(forKey: "FrequentFolderCounts")
+        defer {
+            if let saved {
+                defaults.set(saved, forKey: "FrequentFolderCounts")
+            } else {
+                defaults.removeObject(forKey: "FrequentFolderCounts")
+            }
+        }
+
+        let fm = FileManager.default
+        let iCloud = fm.realHomeDirectory.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        for _ in 0..<4 {
+            RecentItems.shared.recordFolderVisit(iCloud)
+            RecentItems.shared.recordFolderVisit(URL(fileURLWithPath: "/", isDirectory: true))
+        }
+        let frequent = Set(RecentItems.shared.frequentFolders().map(\.pathKey))
+        XCTAssertFalse(frequent.contains(iCloud.pathKey))
+        XCTAssertFalse(frequent.contains("/"))
+    }
 }

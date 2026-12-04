@@ -419,18 +419,20 @@ final class RecentItems {
         NotificationCenter.default.post(name: .arborRecentsChanged, object: self)
     }
 
-    /// Folders visited at least three times, most used first — excluding Home, Trash, and pinned folders.
+    /// Folders visited at least three times, most used first — excluding Home, iCloud Drive, Trash, volumes, and pinned folders.
     func frequentFolders(limit: Int = 6) -> [URL] {
         #if DEBUG
         if DemoRedactor.enabled { return [] }
         #endif
-        let home = FileManager.default.realHomeDirectory.pathKey
-        let trash = FileManager.default.userTrashURL.pathKey
+        let fm = FileManager.default
+        let home = fm.realHomeDirectory.pathKey
+        let iCloud = fm.realHomeDirectory.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true).pathKey
+        let trash = fm.userTrashURL.pathKey
         return folderCounts
-            .filter { $0.value >= 3 && $0.key != home && $0.key != trash }
+            .filter { $0.value >= 3 && $0.key != home && $0.key != iCloud && $0.key != trash }
             .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
             .map { URL(fileURLWithPath: $0.key, isDirectory: true) }
-            .filter { !Preferences.shared.isPinned($0) && FileManager.default.fileExists(atPath: $0.path) }
+            .filter { !$0.isVolumeRoot && !Preferences.shared.isPinned($0) && fm.fileExists(atPath: $0.path) }
             .prefix(limit)
             .map { $0 }
     }

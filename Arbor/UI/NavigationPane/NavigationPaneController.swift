@@ -246,20 +246,26 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
     private func buildRoots() {
         let fm = FileManager.default
         var nodes: [TreeNode] = []
+        var seenPaths = Set<String>()
         nodes.append(TreeNode(kind: .sectionHeader, url: nil, title: String(localized: "Favorites")))
         let home = fm.realHomeDirectory.normalizedFolder
+        seenPaths.insert(home.pathKey)
         nodes.append(TreeNode(kind: .home, url: home, title: String(localized: "Home")))
-        let iCloud = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
-        if fm.fileExists(atPath: iCloud.path) {
-            nodes.append(TreeNode(kind: .iCloud, url: iCloud.normalizedFolder, title: String(localized: "iCloud Drive")))
+        let iCloud = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true).normalizedFolder
+        if fm.fileExists(atPath: iCloud.path), seenPaths.insert(iCloud.pathKey).inserted {
+            nodes.append(TreeNode(kind: .iCloud, url: iCloud, title: String(localized: "iCloud Drive")))
         }
         for pin in Preferences.shared.pinnedFolders where fm.fileExists(atPath: pin.path) {
-            nodes.append(TreeNode(kind: .pinned, url: pin, title: Location.displayName(of: pin)))
+            let normalized = pin.normalizedFolder
+            guard seenPaths.insert(normalized.pathKey).inserted else { continue }
+            nodes.append(TreeNode(kind: .pinned, url: normalized, title: Location.displayName(of: normalized)))
         }
         // "Show frequently used folders": unpinned folders you visit often, under the pins.
         if Preferences.shared[.showFrequentFolders] {
             for folder in RecentItems.shared.frequentFolders() {
-                nodes.append(TreeNode(kind: .frequent, url: folder.normalizedFolder, title: Location.displayName(of: folder)))
+                let normalized = folder.normalizedFolder
+                guard seenPaths.insert(normalized.pathKey).inserted else { continue }
+                nodes.append(TreeNode(kind: .frequent, url: normalized, title: Location.displayName(of: normalized)))
             }
         }
         nodes.append(TreeNode(kind: .sectionHeader, url: nil, title: String(localized: "Locations")))
