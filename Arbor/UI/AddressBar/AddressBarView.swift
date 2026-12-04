@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 protocol AddressBarDelegate: AnyObject {
     func addressBarGoBack()
@@ -105,14 +106,18 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
         }
 
         addressBox.translatesAutoresizingMaskIntoConstraints = false
+        addressBox.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        addressBox.setContentHuggingPriority(.defaultLow, for: .horizontal)
         addressBox.onClick = { [weak self] in self?.beginEditing() }
 
         breadcrumbs.translatesAutoresizingMaskIntoConstraints = false
+        breadcrumbs.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         breadcrumbs.onNavigate = { [weak self] location in self?.delegate?.addressBarNavigate(to: location) }
         breadcrumbs.menuProvider = { [weak self] location in self?.delegate?.addressBarSubfolderMenu(for: location) ?? NSMenu() }
         breadcrumbs.onClickEmpty = { [weak self] in self?.beginEditing() }
 
         pathField.translatesAutoresizingMaskIntoConstraints = false
+        pathField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         pathField.isBordered = false
         pathField.drawsBackground = false
         pathField.focusRingType = .none
@@ -128,6 +133,7 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
         addressBox.addSubview(pathField)
 
         searchField.translatesAutoresizingMaskIntoConstraints = false
+        searchField.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         searchField.placeholderString = String(localized: "Search")
         searchField.sendsSearchStringImmediately = false
         searchField.sendsWholeSearchString = false
@@ -138,6 +144,15 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
         searchField.font = .systemFont(ofSize: 12.5)
 
         [backButton, forwardButton, upButton, refreshButton, addressBox, searchField].forEach(addSubview)
+
+        let addressMinWidth = addressBox.widthAnchor.constraint(greaterThanOrEqualToConstant: 120)
+        addressMinWidth.priority = NSLayoutConstraint.Priority(490)
+        let searchPreferredWidth = searchField.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.22)
+        searchPreferredWidth.priority = NSLayoutConstraint.Priority(250)
+        let searchMinWidth = searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 140)
+        searchMinWidth.priority = NSLayoutConstraint.Priority(490)
+        let searchMaxWidth = searchField.widthAnchor.constraint(lessThanOrEqualToConstant: 320)
+        searchMaxWidth.priority = NSLayoutConstraint.Priority(490)
 
         NSLayoutConstraint.activate([
             backButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
@@ -152,6 +167,7 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
             addressBox.leadingAnchor.constraint(equalTo: refreshButton.trailingAnchor, constant: 8),
             addressBox.centerYAnchor.constraint(equalTo: centerYAnchor),
             addressBox.heightAnchor.constraint(equalToConstant: ArborMetrics.barHeight),
+            addressMinWidth,
 
             breadcrumbs.leadingAnchor.constraint(equalTo: addressBox.leadingAnchor, constant: 6),
             breadcrumbs.trailingAnchor.constraint(equalTo: addressBox.trailingAnchor, constant: -6),
@@ -166,8 +182,9 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
             searchField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             searchField.centerYAnchor.constraint(equalTo: centerYAnchor),
             searchField.heightAnchor.constraint(equalToConstant: ArborMetrics.barHeight),
-            searchField.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.22),
-            searchField.widthAnchor.constraint(greaterThanOrEqualToConstant: 160),
+            searchPreferredWidth,
+            searchMinWidth,
+            searchMaxWidth,
         ])
     }
 
@@ -297,6 +314,7 @@ final class AddressBoxView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
         layer?.cornerRadius = ArborMetrics.barHeight / 2
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 1
@@ -304,12 +322,9 @@ final class AddressBoxView: NSView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override func layout() {
-        super.layout()
-        layer?.cornerRadius = bounds.height / 2
-    }
-
     override func updateLayer() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.cornerRadius = bounds.height / 2
             layer?.cornerCurve = .continuous
@@ -318,6 +333,7 @@ final class AddressBoxView: NSView {
             layer?.borderColor = (isEditing ? NSColor.controlAccentColor : NSColor.separatorColor.withAlphaComponent(0.45)).cgColor
             layer?.borderWidth = isEditing ? 2 : 1
         }
+        CATransaction.commit()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -394,7 +410,7 @@ final class BreadcrumbView: NSView {
         let widths = segmentButtons.map { min($0.fittingSize.width, 260) }
         let chevronWidth: CGFloat = 16
         let overflowWidth: CGFloat = 24
-        let available = bounds.width - x - 4
+        let available = max(0, bounds.width - x - 4)
         var first = 0
         func total(from start: Int) -> CGFloat {
             (start..<segments.count).reduce(0) { $0 + widths[$1] + chevronWidth }
@@ -413,7 +429,8 @@ final class BreadcrumbView: NSView {
             segmentButtons[index].isHidden = !visible
             chevronButtons[index].isHidden = !visible
             guard visible else { continue }
-            let width = min(widths[index], max(40, bounds.width - x - chevronWidth - 4))
+            let remaining = max(0, bounds.width - x - chevronWidth - 4)
+            let width = min(widths[index], remaining)
             segmentButtons[index].frame = NSRect(x: x, y: y, width: width, height: buttonHeight)
             x += width
             chevronButtons[index].frame = NSRect(x: x, y: y, width: chevronWidth, height: buttonHeight)

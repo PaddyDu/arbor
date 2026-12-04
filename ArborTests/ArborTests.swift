@@ -641,3 +641,49 @@ final class ArchiveAndTemplateTests: XCTestCase {
         }
     }
 }
+
+final class WindowLayoutTests: XCTestCase {
+    @MainActor
+    func testWindowShrinksAndIgnoresLongAddressOrSearchText() throws {
+        let controller = BrowserWindowController(location: .home)
+        let window = try XCTUnwrap(controller.window)
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        window.setFrame(NSRect(x: 100, y: 100, width: 1180, height: 720), display: true)
+        window.layoutIfNeeded()
+
+        // 1. Window should be able to shrink down to its minSize (640x400)
+        window.setFrame(NSRect(x: 100, y: 100, width: 640, height: 400), display: true)
+        window.layoutIfNeeded()
+        XCTAssertEqual(window.frame.width, 640, accuracy: 2, "Window min width inflated to \(window.frame.width), contentMinSize=\(window.contentMinSize)")
+
+        // 2. Long path/search strings must never push the window wider
+        window.setFrame(NSRect(x: 100, y: 100, width: 800, height: 500), display: true)
+        window.layoutIfNeeded()
+        let longText = String(repeating: "very-long-segment-", count: 20)
+        controller.browser.addressBar.beginEditing()
+        controller.browser.addressBar.pathField.stringValue = "/" + longText
+        controller.browser.addressBar.searchField.stringValue = longText
+        window.layoutIfNeeded()
+        XCTAssertEqual(window.frame.width, 800, accuracy: 2, "Long path/search pushed window to \(window.frame.width)")
+
+        // 3. Moving split divider and resizing repeatedly must not grow window width
+        let splitView = controller.browser.children.compactMap { $0 as? NSSplitViewController }.first?.splitView
+        for pos in [200.0, 320.0, 480.0, 230.0] {
+            splitView?.setPosition(pos, ofDividerAt: 0)
+            window.setFrame(NSRect(x: 100, y: 100, width: 760, height: 480), display: true)
+            window.layoutIfNeeded()
+            XCTAssertEqual(window.frame.width, 760, accuracy: 2, "Split divider pos \(pos) pushed window to \(window.frame.width)")
+        }
+
+        // 4. Details columns must have finite maxWidth
+        let details = controller.browser.detailsController
+        _ = details.view
+        for col in details.tableView.tableColumns {
+            XCTAssertLessThanOrEqual(col.maxWidth, 1200, "Column \(col.identifier.rawValue) has unbounded maxWidth \(col.maxWidth)")
+        }
+
+        window.close()
+    }
+}

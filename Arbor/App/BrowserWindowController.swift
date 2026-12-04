@@ -46,6 +46,38 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         super.init(window: window)
         window.delegate = self
         window.setFrameAutosaveName("ArborBrowserWindow")
+        Self.clampFrameToVisibleScreen(window)
+    }
+
+    private static func clampFrameToVisibleScreen(_ window: NSWindow) {
+        guard let visible = (window.screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return }
+        var frame = window.frame
+        let minSize = window.minSize
+        let maxW = max(minSize.width, visible.width)
+        let maxH = max(minSize.height, visible.height)
+        let targetW = min(max(frame.width, minSize.width), maxW)
+        let targetH = min(max(frame.height, minSize.height), maxH)
+        var changed = abs(targetW - frame.width) > 1 || abs(targetH - frame.height) > 1
+        frame.size = NSSize(width: targetW, height: targetH)
+        if frame.maxX > visible.maxX {
+            frame.origin.x = visible.maxX - frame.width
+            changed = true
+        }
+        if frame.minX < visible.minX {
+            frame.origin.x = visible.minX
+            changed = true
+        }
+        if frame.maxY > visible.maxY {
+            frame.origin.y = visible.maxY - frame.height
+            changed = true
+        }
+        if frame.minY < visible.minY {
+            frame.origin.y = visible.minY
+            changed = true
+        }
+        if changed {
+            window.setFrame(frame, display: false)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -102,6 +134,11 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
         FileClipboard.shared.checkForExternalChanges()
         activeBrowser.updateCommandStates()
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        window?.contentView?.needsDisplay = true
+        activeBrowser.view.needsDisplay = true
     }
 
     func windowWillClose(_ notification: Notification) {

@@ -84,12 +84,15 @@ final class BrowserViewController: NSViewController {
 
     override func loadView() {
         let root = WindowBackgroundView(frame: NSRect(x: 0, y: 0, width: 1180, height: 720))
+        root.layerContentsRedrawPolicy = .onSetNeedsDisplay
 
         addChild(splitController)
         let split = splitController.splitView
         split.isVertical = true
         split.dividerStyle = .thin
         split.autosaveName = "ArborMainSplit"
+        splitController.view.wantsLayer = true
+        splitController.view.layerContentsRedrawPolicy = .onSetNeedsDisplay
 
         navigationSplitItem = NSSplitViewItem(viewController: navigationPane)
         navigationSplitItem.minimumThickness = 150

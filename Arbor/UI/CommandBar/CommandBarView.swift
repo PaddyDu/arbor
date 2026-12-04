@@ -11,19 +11,23 @@ final class InWindowMenuBarView: NSView {
         stack.orientation = .horizontal
         stack.spacing = 2
         stack.translatesAutoresizingMaskIntoConstraints = false
+        stack.setClippingResistancePriority(.defaultLow, for: .horizontal)
         for (index, entry) in entries.enumerated() {
             let button = HoverButton(symbol: "", title: entry.title, toolTip: entry.title, target: self, action: #selector(menuButtonClicked(_:)))
             button.image = nil
             button.imagePosition = .noImage
             button.font = .systemFont(ofSize: 12.5)
             button.tag = index
+            button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             stack.addArrangedSubview(button)
         }
         addSubview(stack)
+        let trailing = stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8)
+        trailing.priority = NSLayoutConstraint.Priority(490)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+            trailing,
         ])
     }
 
@@ -94,20 +98,29 @@ final class CommandBarView: NSView {
         left.orientation = .horizontal
         left.spacing = 2
         left.translatesAutoresizingMaskIntoConstraints = false
+        left.setClippingResistancePriority(.defaultLow, for: .horizontal)
+        left.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         previewButton.setButtonType(.pushOnPushOff)
         detailsButton.setButtonType(.pushOnPushOff)
         let right = NSStackView(views: [previewButton, detailsButton])
         right.orientation = .horizontal
         right.spacing = 2
         right.translatesAutoresizingMaskIntoConstraints = false
+        right.setClippingResistancePriority(.defaultLow, for: .horizontal)
+        right.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        for item in left.arrangedSubviews + right.arrangedSubviews {
+            item.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
         addSubview(left)
         addSubview(right)
+        let gap = right.leadingAnchor.constraint(greaterThanOrEqualTo: left.trailingAnchor, constant: 8)
+        gap.priority = NSLayoutConstraint.Priority(490)
         NSLayoutConstraint.activate([
             left.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             left.centerYAnchor.constraint(equalTo: centerYAnchor),
             right.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             right.centerYAnchor.constraint(equalTo: centerYAnchor),
-            right.leadingAnchor.constraint(greaterThanOrEqualTo: left.trailingAnchor, constant: 8),
+            gap,
         ])
     }
 
@@ -182,7 +195,10 @@ final class StatusBarView: NSView {
             button.setButtonType(.pushOnPushOff)
             button.image = button.image?.withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
         }
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         [label, spinner, detailsButton, iconsButton].forEach(addSubview)
+        let labelTrailing = label.trailingAnchor.constraint(lessThanOrEqualTo: detailsButton.leadingAnchor, constant: -16)
+        labelTrailing.priority = NSLayoutConstraint.Priority(490)
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -192,7 +208,7 @@ final class StatusBarView: NSView {
             iconsButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             detailsButton.trailingAnchor.constraint(equalTo: iconsButton.leadingAnchor, constant: -2),
             detailsButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: detailsButton.leadingAnchor, constant: -40),
+            labelTrailing,
         ])
     }
 

@@ -61,6 +61,7 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
     private var observers: [NSObjectProtocol] = []
     private var lastRevealed: Location?
     private var rootsSignature = ""
+    private var isAdjustingColumnWidth = false
 
     /// What the top level depends on; when it changes the roots are rebuilt.
     private var currentRootsSignature: String {
@@ -111,13 +112,20 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
+        scroll.contentView.postsFrameChangedNotifications = true
         view = scroll
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         buildRoots()
+        adjustColumnWidth()
         let center = NotificationCenter.default
+        if let clipView = (view as? NSScrollView)?.contentView {
+            observers.append(center.addObserver(forName: NSView.frameDidChangeNotification, object: clipView, queue: .main) { [weak self] _ in
+                self?.adjustColumnWidth()
+            })
+        }
         observers.append(center.addObserver(forName: .arborPinsChanged, object: nil, queue: .main) { [weak self] _ in
             self?.buildRoots()
         })
@@ -148,11 +156,15 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
     }
 
     /// Keep the single column as wide as the pane so names use all the space.
-    override func viewDidLayout() {
-        super.viewDidLayout()
-        guard let scroll = view as? NSScrollView, let column = outlineView.tableColumns.first else { return }
-        let width = scroll.contentSize.width
-        if abs(column.width - width) > 0.5 { column.width = max(column.minWidth, width) }
+    private func adjustColumnWidth() {
+        guard !isAdjustingColumnWidth,
+              let scroll = view as? NSScrollView,
+              let column = outlineView.tableColumns.first else { return }
+        let width = max(column.minWidth, scroll.contentSize.width)
+        guard abs(column.width - width) > 0.5 else { return }
+        isAdjustingColumnWidth = true
+        defer { isAdjustingColumnWidth = false }
+        column.width = width
     }
 
     // MARK: Building

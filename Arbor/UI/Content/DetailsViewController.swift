@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 /// Explorer's Details view: sortable columns, inline rename, type-to-select, drag and drop.
 final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
@@ -99,6 +100,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
             tableColumn.title = column.title
             tableColumn.width = column.width
             tableColumn.minWidth = column == .name ? 120 : 50
+            tableColumn.maxWidth = 1200
             if let key = column.sortKey {
                 tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: key.rawValue, ascending: true)
             }
@@ -426,10 +428,16 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
     }
 
     func tableViewColumnDidResize(_ notification: Notification) {
+        tableView.enumerateAvailableRowViews { rowView, _ in
+            rowView.needsDisplay = true
+        }
         tableView.needsDisplay = true
     }
 
     func tableViewColumnDidMove(_ notification: Notification) {
+        tableView.enumerateAvailableRowViews { rowView, _ in
+            rowView.needsDisplay = true
+        }
         tableView.needsDisplay = true
     }
 
@@ -638,7 +646,7 @@ final class ExplorerTableView: NSTableView {
     private var slowClickRow = -1
     private var hoveredRow = -1
     private var hoverArea: NSTrackingArea?
-    private var marqueeRect: NSRect?
+    private let marqueeOverlay = MarqueeOverlayView()
 
     /// Right edge of the rightmost visible column; everything to the right is empty folder space.
     var contentRightEdge: CGFloat {
@@ -703,18 +711,6 @@ final class ExplorerTableView: NSTableView {
         super.drawRow(row, clipRect: clipRect)
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        if let marquee = marqueeRect {
-            NSColor.controlAccentColor.withAlphaComponent(0.14).setFill()
-            marquee.fill()
-            NSColor.controlAccentColor.withAlphaComponent(0.65).setStroke()
-            let border = NSBezierPath(rect: marquee.insetBy(dx: 0.5, dy: 0.5))
-            border.lineWidth = 1
-            border.stroke()
-        }
-    }
-
     override func menu(for event: NSEvent) -> NSMenu? {
         let point = convert(event.locationInWindow, from: nil)
         let hit = hitRow(at: point)
@@ -770,19 +766,40 @@ final class ExplorerTableView: NSTableView {
         let additive = event.modifierFlags.contains(.command) || event.modifierFlags.contains(.shift)
         let baseSelection = additive ? selectedRowIndexes : IndexSet()
         if !additive { deselectAll(nil) }
+        if hoveredRow >= 0 {
+            let previous = hoveredRow
+            hoveredRow = -1
+            setNeedsDisplay(rect(ofRow: previous))
+            onHover?(-1)
+        }
+        let clampedAnchor = NSPoint(
+            x: min(max(anchor.x, bounds.minX), bounds.maxX),
+            y: min(max(anchor.y, bounds.minY), bounds.maxY)
+        )
         var dragged = false
         while let next = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
             if next.type == .leftMouseUp { break }
-            let current = convert(next.locationInWindow, from: nil)
-            if !dragged, hypot(current.x - anchor.x, current.y - anchor.y) < 4 { continue }
-            dragged = true
-            let box = NSRect(
-                x: min(anchor.x, current.x),
-                y: min(anchor.y, current.y),
-                width: abs(current.x - anchor.x),
-                height: abs(current.y - anchor.y)
+            let rawPoint = convert(next.locationInWindow, from: nil)
+            let current = NSPoint(
+                x: min(max(rawPoint.x, bounds.minX), bounds.maxX),
+                y: min(max(rawPoint.y, bounds.minY), bounds.maxY)
             )
-            marqueeRect = box
+            if !dragged, hypot(current.x - clampedAnchor.x, current.y - clampedAnchor.y) < 4 { continue }
+            if !dragged {
+                dragged = true
+                addSubview(marqueeOverlay, positioned: .above, relativeTo: nil)
+            }
+            let box = NSRect(
+                x: min(clampedAnchor.x, current.x),
+                y: min(clampedAnchor.y, current.y),
+                width: abs(current.x - clampedAnchor.x),
+                height: abs(current.y - clampedAnchor.y)
+            )
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            marqueeOverlay.isHidden = false
+            marqueeOverlay.frame = box
+            CATransaction.commit()
             autoscroll(with: next)
             let range = rows(in: box)
             var matched = IndexSet()
@@ -793,11 +810,13 @@ final class ExplorerTableView: NSTableView {
                 }
             }
             selectRowIndexes(baseSelection.union(matched), byExtendingSelection: false)
-            needsDisplay = true
         }
-        if marqueeRect != nil {
-            marqueeRect = nil
-            needsDisplay = true
+        if dragged {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            marqueeOverlay.isHidden = true
+            marqueeOverlay.frame = .zero
+            CATransaction.commit()
         }
     }
 
@@ -818,6 +837,31 @@ final class ExplorerTableView: NSTableView {
     @objc private func fireSlowClick() {
         guard selectedRowIndexes == IndexSet(integer: slowClickRow) else { return }
         onSlowClick?(slowClickRow)
+    }
+}
+
+private final class MarqueeOverlayView: NSView {
+    override var wantsUpdateLayer: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func updateLayer() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.14).cgColor
+            layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.65).cgColor
+            layer?.borderWidth = 1
+        }
+        CATransaction.commit()
     }
 }
 
