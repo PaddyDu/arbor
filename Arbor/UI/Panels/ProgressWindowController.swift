@@ -95,8 +95,8 @@ final class ProgressWindowController: NSWindowController {
         bar.doubleValue = Double(snapshot.completed)
         guard !progress.isCancelled else { return }
         detailLabel.stringValue = snapshot.currentName.isEmpty
-            ? "\(snapshot.completed) of \(progress.total)"
-            : "\(snapshot.completed + 1) of \(progress.total): \(snapshot.currentName)"
+            ? String(localized: "\(snapshot.completed) of \(progress.total)")
+            : String(localized: "\(snapshot.completed + 1) of \(progress.total): \(snapshot.currentName)")
     }
 
     @objc func cancelPressed() {

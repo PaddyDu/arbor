@@ -123,6 +123,11 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
     }
 
     private func apply(_ mode: ViewMode) {
+        if renamingURL != nil {
+            renameCancelled = true
+            view.window?.makeFirstResponder(collectionView)
+        }
+        let previouslySelected = Set(selectedItems.map(\.url.pathKey))
         let metrics = Self.metrics(for: mode)
         let compact = context.display.compact
         if metrics.style == .grid {
@@ -141,6 +146,10 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         layout.headerReferenceSize = isGrouped ? NSSize(width: 0, height: 34) : .zero
         rebuildVisibleSections()
         collectionView.reloadData()
+        if !previouslySelected.isEmpty {
+            let paths = items.indices.filter { previouslySelected.contains(items[$0].url.pathKey) }.map { path($0) }
+            collectionView.selectionIndexPaths = Set(paths)
+        }
     }
 
     /// Content rows span the view, like Explorer's Content layout.
@@ -235,6 +244,9 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
     }
 
     private func toggleGroup(_ title: String) {
+        if renamingURL != nil {
+            view.window?.makeFirstResponder(collectionView)
+        }
         if collapsedGroups.contains(title) {
             collapsedGroups.remove(title)
         } else {
@@ -295,11 +307,17 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
     }
 
     @objc private func expandAllGroups() {
+        if renamingURL != nil {
+            view.window?.makeFirstResponder(collectionView)
+        }
         collapsedGroups = []
         reloadGroupsPreservingSelection()
     }
 
     @objc private func collapseAllGroups() {
+        if renamingURL != nil {
+            view.window?.makeFirstResponder(collectionView)
+        }
         collapsedGroups = Set(groups.map(\.title))
         reloadGroupsPreservingSelection()
     }
@@ -385,6 +403,11 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
     // MARK: Rename
 
     func beginRename(_ url: URL) {
+        guard let window = view.window else { return }
+        if let existing = renamingURL {
+            if existing.isSameItem(as: url) { return }
+            window.makeFirstResponder(collectionView)
+        }
         expandGroupsContaining([url.pathKey])
         guard let index = items.firstIndex(where: { $0.url.isSameItem(as: url) }) else { return }
         let target = path(index)
@@ -399,7 +422,12 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         field.stringValue = items[index].displayName(showExtensions: context.showExtensions)
         field.delegate = self
         item.itemView.setEditing(true)
-        view.window?.makeFirstResponder(field)
+        guard window.makeFirstResponder(field) else {
+            item.itemView.setEditing(false)
+            renamingURL = nil
+            delegate?.presenterDidCancelRename(self)
+            return
+        }
         selectBaseName(in: field, item: items[index], displayed: field.stringValue)
     }
 
@@ -472,6 +500,11 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
     private func configure(_ item: IconItem, with file: FileItem) {
         let metrics = Self.metrics(for: mode)
         let view = item.itemView
+        view.renderGeneration += 1
+        let gen = view.renderGeneration
+        if renamingURL?.isSameItem(as: file.url) != true {
+            view.setEditing(false)
+        }
         view.style = metrics.style
         view.iconSize = metrics.iconSize
         view.representedURL = file.url
@@ -492,7 +525,7 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         if !file.isArchiveEntry, IconCache.cachedIcon(for: file.url) == nil {
             let targetURL = file.url
             IconCache.loadIcon(for: targetURL) { [weak view] image in
-                guard let view, !view.hasThumbnail, view.representedURL?.isSameItem(as: targetURL) == true else { return }
+                guard let view, view.renderGeneration == gen, !view.hasThumbnail, view.representedURL?.isSameItem(as: targetURL) == true else { return }
                 view.imageView.image = image
             }
         }
@@ -522,7 +555,7 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
             view.badgeView.image = badge
         } else {
             ThumbnailProvider.shared.requestThumbnail(for: file.url, size: metrics.iconSize, scale: scale, modified: file.modified) { [weak view] image in
-                guard let view, view.representedURL?.isSameItem(as: file.url) == true else { return }
+                guard let view, view.renderGeneration == gen, view.representedURL?.isSameItem(as: file.url) == true else { return }
                 view.hasThumbnail = true
                 view.imageView.image = image
                 view.badgeView.image = badge
@@ -663,10 +696,9 @@ final class ExplorerCollectionView: NSCollectionView {
             return
         }
         let flags = event.modifierFlags.intersection([.command, .control, .option])
+        if Date().timeIntervalSince(lastTyped) > 1 { typed = "" }
         if flags.isEmpty, let characters = event.characters, let scalar = characters.unicodeScalars.first,
-           CharacterSet.alphanumerics.union(.punctuationCharacters).union(.whitespaces).contains(scalar),
-           !(scalar == " " && typed.isEmpty) {
-            if Date().timeIntervalSince(lastTyped) > 1 { typed = "" }
+           CharacterSet.alphanumerics.union(.punctuationCharacters).contains(scalar) || (scalar == " " && !typed.isEmpty) {
             typed += characters
             lastTyped = Date()
             typeSelectHandler?(typed)
@@ -704,6 +736,7 @@ final class IconItemView: NSView {
     var style: Style = .grid { didSet { applyStyle(); needsLayout = true } }
     var iconSize: CGFloat = 96 { didSet { needsLayout = true } }
     var representedURL: URL?
+    var renderGeneration = 0
     var isSelected = false { didSet { needsDisplay = true; updateDecorations() } }
     var isHighlighted = false { didSet { needsDisplay = true } }
     var isHovered = false { didSet { if oldValue != isHovered { needsDisplay = true; updateDecorations() } } }

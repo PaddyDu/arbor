@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "Vuoi sostituirlo?";
 "Invalid split volume size." = "Dimensione volume diviso non valida.";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Usa un numero seguito da b, k, m, g o t (ad esempio 100m).";
+"%lld of %lld" = "%lld di %lld";
+"%lld of %lld: %@" = "%lld di %lld: %@";

@@ -12,8 +12,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     private var draftHotKey: HotKeyChoice = .off
     private var draftLoginItem = false
     private let hotKeyPopup = NSPopUpButton()
-    private let languagePopup = NSPopUpButton()
-    private let loginBox = NSButton(checkboxWithTitle: String(localized: "Open Arbor at login"), target: nil, action: nil)
+    let languagePopup = NSPopUpButton()
+    let loginBox = NSButton(checkboxWithTitle: String(localized: "Open Arbor at login"), target: nil, action: nil)
     private var refreshers: [() -> Void] = []
     private let startPopup = NSPopUpButton()
     private let applyButton = NSButton(title: String(localized: "Apply"), target: nil, action: nil)
@@ -149,7 +149,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             buttons.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -18),
             buttons.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
             content.widthAnchor.constraint(equalToConstant: 480),
-            content.heightAnchor.constraint(equalToConstant: 740),
+            content.heightAnchor.constraint(greaterThanOrEqualToConstant: 740),
         ])
         window?.contentView = content
     }
@@ -163,16 +163,21 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         stack.translatesAutoresizingMaskIntoConstraints = false
         let restoreButton = NSButton(title: String(localized: "Restore Defaults"), target: self, action: restore)
         restoreButton.translatesAutoresizingMaskIntoConstraints = false
-        let view = NSView()
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 452, height: 700))
+        view.autoresizingMask = [.width, .height]
         view.addSubview(stack)
         view.addSubview(restoreButton)
+        let gap = restoreButton.topAnchor.constraint(greaterThanOrEqualTo: stack.bottomAnchor, constant: 12)
+        gap.priority = .defaultHigh
+        let bottom = restoreButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -14)
+        bottom.priority = .defaultHigh
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 14),
             stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 14),
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -14),
-            restoreButton.topAnchor.constraint(greaterThanOrEqualTo: stack.bottomAnchor, constant: 12),
+            gap,
             restoreButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -14),
-            restoreButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -14),
+            bottom,
         ])
         for row in rows { row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
         return view
@@ -280,11 +285,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         for language in AppLanguage.allCases { languagePopup.addItem(withTitle: language.title) }
         languagePopup.target = self
         languagePopup.action = #selector(languageChanged)
-        let startRow = NSStackView(views: [
-            NSTextField.label(String(localized: "Open Arbor to:")), startPopup,
-            NSTextField.label(String(localized: "Language:")), languagePopup,
+        let startGrid = NSGridView(views: [
+            [NSTextField.label(String(localized: "Open Arbor to:")), startPopup],
+            [NSTextField.label(String(localized: "Language:")), languagePopup],
         ])
-        startRow.spacing = 8
+        startGrid.column(at: 0).xPlacement = .leading
+        startGrid.rowAlignment = .firstBaseline
+        startGrid.rowSpacing = 8
+        startGrid.columnSpacing = 10
+        startGrid.translatesAutoresizingMaskIntoConstraints = false
 
         for choice in HotKeyChoice.allCases { hotKeyPopup.addItem(withTitle: choice.title) }
         hotKeyPopup.target = self
@@ -327,7 +336,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         let viewer = group(String(localized: "Default folder viewer"), symbol: "folder", [defaultButtons, defaultStatus])
 
         // The sandboxed store build can't change which app opens folders.
-        let groups = Edition.canSetDefaultFolderViewer ? [startRow, launch, browse, click, privacy, viewer] : [startRow, launch, browse, click, privacy]
+        let groups = Edition.canSetDefaultFolderViewer ? [startGrid, launch, browse, click, privacy, viewer] : [startGrid, launch, browse, click, privacy]
         return page(groups, restore: #selector(restoreGeneral))
     }
 
@@ -420,10 +429,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         refreshAll()
     }
 
-    @objc private func restoreGeneral() {
+    @objc func restoreGeneral() {
         draftStart = .home
         draftLanguage = .system
         draftHotKey = .off
+        draftLoginItem = false
         restore(FolderOption.generalTab)
     }
 

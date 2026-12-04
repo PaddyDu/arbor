@@ -179,7 +179,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         for url in urls {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
-            let isPackage = (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage ?? false
+            let resolvedForPackage: URL
+            if let cPath = realpath(url.path, nil) {
+                defer { free(cPath) }
+                resolvedForPackage = URL(fileURLWithPath: String(cString: cPath))
+            } else {
+                resolvedForPackage = url
+            }
+            let isPackage = (try? resolvedForPackage.resourceValues(forKeys: [.isPackageKey]))?.isPackage ?? false
             let controller: BrowserWindowController
             if isDirectory.boolValue && !isPackage {
                 controller = openTab(.folder(url), from: host)

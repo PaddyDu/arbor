@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "Değiştirmek istiyor musunuz?";
 "Invalid split volume size." = "Geçersiz bölünmüş birim boyutu.";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Ardından b, k, m, g veya t gelen bir sayı kullanın (örneğin 100m).";
+"%lld of %lld" = "%lld / %lld";
+"%lld of %lld: %@" = "%lld / %lld: %@";

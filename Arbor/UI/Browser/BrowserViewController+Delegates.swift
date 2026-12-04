@@ -224,6 +224,7 @@ extension BrowserViewController: NavigationPaneDelegate {
             guard !urls.isEmpty, urls.allSatisfy({ isRemovable($0) && !$0.parentFolder.isTrashFolder }) else { return [] }
             return .move
         }
+        if folder.isDescendant(of: TrashService.shared.trashURL) { return [] }
         return DragDrop.operation(for: info, destination: folder)
     }
 
@@ -236,6 +237,7 @@ extension BrowserViewController: NavigationPaneDelegate {
             }
             return true
         }
+        if folder.isDescendant(of: TrashService.shared.trashURL) { return false }
         return acceptDrop(info, into: folder)
     }
 }
@@ -275,9 +277,9 @@ extension BrowserViewController: AddressBarDelegate {
         // Explorer-style shell commands in the address bar: type `cmd`, `terminal`, `zsh`, `bash`, or `powershell`.
         let trimmed = path.trimmingCharacters(in: .whitespaces)
         if ["cmd", "terminal", "zsh", "bash", "powershell"].contains(trimmed.lowercased()),
-           location.folderURL != nil {
-            openInTerminal(nil)
-            presenter?.focusContent()
+           let currentFolder = location.folderURL {
+            openTerminal(at: currentFolder)
+            focusContent()
             return true
         }
         // \\server\share and smb://server/share connect to the server, as in Explorer.
@@ -289,7 +291,7 @@ extension BrowserViewController: AddressBarDelegate {
         switch PathResolver.resolve(path, relativeTo: location.folderURL) {
         case .location(let destination):
             navigate(to: destination)
-            presenter?.focusContent()
+            focusContent()
             return true
         case .file(let url):
             NSWorkspace.shared.open(url)
@@ -308,7 +310,7 @@ extension BrowserViewController: AddressBarDelegate {
     }
 
     func addressBarDidFinishEditing() {
-        presenter?.focusContent()
+        focusContent()
     }
 
     func addressBarSearch(_ query: String) {

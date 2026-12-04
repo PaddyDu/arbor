@@ -511,3 +511,5 @@
 "Do you want to replace it?" = "置き換えますか?";
 "Invalid split volume size." = "分割ボリュームのサイズが無効です。";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "数字の後に b、k、m、g、または t を付けてください (例: 100m)。";
+"%lld of %lld" = "%lld / %lld";
+"%lld of %lld: %@" = "%lld / %lld: %@";

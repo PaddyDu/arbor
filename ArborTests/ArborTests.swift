@@ -1919,3 +1919,465 @@ final class Pass6RegressionTests: XCTestCase {
         XCTAssertEqual(try fm.destinationOfSymbolicLink(atPath: outLink.path), "../hello.txt")
     }
 }
+
+final class Wave1CoreServicesReviewTests: XCTestCase {
+    func testSymlinkToTmpResolvesAsFolder() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-tmpsym-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let link = temp.appendingPathComponent("tmp-link")
+        try fm.createSymbolicLink(atPath: link.path, withDestinationPath: "/tmp")
+
+        let item = try XCTUnwrap(FileItem(url: link))
+        XCTAssertTrue(item.isFolder)
+        XCTAssertNotNil(item.folderURL)
+    }
+
+    func testPathResolverArchiveRootAndPackageSymlink() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-pathres-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        // 1. Archive root round-trips to `.location(.archive(...))` instead of `.file(...)`
+        let file = temp.appendingPathComponent("note.txt")
+        try Data("hi".utf8).write(to: file)
+        let zipURL = try ArchiveService.compress([file], format: .zip, into: temp)
+        let resolvedArchive = PathResolver.resolve(zipURL.path, relativeTo: nil)
+        XCTAssertEqual(resolvedArchive, .location(.archive(url: zipURL.resolvingSymlinksInPath(), innerPath: "")))
+
+        // 2. Symlink to a `.app` package resolves as `.file(...)`, not a browsable folder
+        let pkgDir = temp.appendingPathComponent("Dummy.app", isDirectory: true)
+        try fm.createDirectory(at: pkgDir.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+        let pkgLink = temp.appendingPathComponent("DummyLink")
+        try fm.createSymbolicLink(at: pkgLink, withDestinationURL: pkgDir)
+        let resolvedLink = PathResolver.resolve(pkgLink.path, relativeTo: nil)
+        guard case .file = resolvedLink else {
+            XCTFail("Expected package symlink to resolve as .file, got \(resolvedLink)")
+            return
+        }
+    }
+
+    func testNonFileURLNotDescendantOfRoot() {
+        let root = URL(fileURLWithPath: "/", isDirectory: true)
+        let archiveEntry = ArchiveService.entryURL(archive: URL(fileURLWithPath: "/tmp/a.zip"), innerPath: "file.txt", isDirectory: false)
+        let smb = URL(string: "smb://server/share")!
+        XCTAssertFalse(archiveEntry.isDescendant(of: root))
+        XCTAssertFalse(smb.isDescendant(of: root))
+    }
+
+    func testArchiveServiceDuplicateZipSymlinkTarParserZeroPermsSingleExtractAndExtensionlessCompress() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-wave1arch-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        // 1. Reject ZIP containing duplicate entry where second is an escaping symlink
+        let dupZip = temp.appendingPathComponent("dup.zip")
+        let py = Process()
+        py.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        py.arguments = ["-c", """
+        import sys, zipfile, stat
+        z = zipfile.ZipFile(sys.argv[1], 'w')
+        z.writestr('x', 'safe')
+        zi = zipfile.ZipInfo('x')
+        zi.create_system = 3
+        zi.external_attr = (stat.S_IFLNK | 0o777) << 16
+        z.writestr(zi, '/tmp')
+        z.close()
+        """, dupZip.path]
+        try py.run()
+        py.waitUntilExit()
+        XCTAssertEqual(py.terminationStatus, 0)
+        XCTAssertThrowsError(try ArchiveService.extract(dupZip, to: temp.appendingPathComponent("dup-out", isDirectory: true)))
+
+        // 2. parseTarListOutput handles multi-word group names and flags ambiguous links & device nodes
+        let tarSample = """
+        -rw-r--r--  0 john Domain Users      12 Dec  4 10:00 hello world.txt
+        lrwxr-xr-x  0 user staff              0 Dec  4 10:00 a -> b -> ../outside
+        hrw-r--r--  0 user staff              0 Dec  4 10:00 a link to b link to ../outside
+        crw-rw-rw-  0 root wheel           1, 3 Dec  4 10:00 null
+        """
+        let parsed = ArchiveService.parseTarListOutput(tarSample)
+        XCTAssertEqual(parsed.first?.path, "hello world.txt")
+        XCTAssertThrowsError(try ArchiveService.validateArchiveEntries(Array(parsed.dropFirst(1).prefix(1))))
+        XCTAssertThrowsError(try ArchiveService.validateArchiveEntries(Array(parsed.dropFirst(2).prefix(1))))
+        XCTAssertThrowsError(try ArchiveService.validateArchiveEntries(Array(parsed.dropFirst(3).prefix(1))))
+
+        // 3. extract rejects a tar archive with escaping symlink inside a 0o000 directory
+        let zeroTar = temp.appendingPathComponent("zero.tar")
+        let pyTar = Process()
+        pyTar.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        pyTar.arguments = ["-c", """
+        import sys, tarfile
+        with tarfile.open(sys.argv[1], 'w') as t:
+            d = tarfile.TarInfo('locked')
+            d.type = tarfile.DIRTYPE
+            d.mode = 0o000
+            t.addfile(d)
+            s = tarfile.TarInfo('locked/evil')
+            s.type = tarfile.SYMTYPE
+            s.linkname = '../../outside'
+            t.addfile(s)
+        """, zeroTar.path]
+        try pyTar.run()
+        pyTar.waitUntilExit()
+        XCTAssertEqual(pyTar.terminationStatus, 0)
+        let zeroOut = temp.appendingPathComponent("zero-out", isDirectory: true)
+        XCTAssertThrowsError(try ArchiveService.extract(zeroTar, to: zeroOut, createSubfolder: false))
+
+        // 4. extractSingleEntry preserves colliding user file & rejects destination symlink intermediate
+        let src = temp.appendingPathComponent("src", isDirectory: true)
+        let sub = src.appendingPathComponent("Sub", isDirectory: true)
+        try fm.createDirectory(at: sub, withIntermediateDirectories: true)
+        try Data("new-content".utf8).write(to: sub.appendingPathComponent("file.txt"))
+        let srcTar = try ArchiveService.compress([sub], format: .tar, into: temp)
+
+        let dest = temp.appendingPathComponent("dest", isDirectory: true)
+        try fm.createDirectory(at: dest.appendingPathComponent("Sub"), withIntermediateDirectories: true)
+        let existingFile = dest.appendingPathComponent("Sub/file.txt")
+        try Data("keep-me".utf8).write(to: existingFile)
+
+        let extractedSingle = try ArchiveService.extractSingleEntry(archive: srcTar, innerPath: "Sub/file.txt", to: dest)
+        XCTAssertNotEqual(extractedSingle.pathKey, existingFile.pathKey)
+        XCTAssertEqual(try Data(contentsOf: existingFile), Data("keep-me".utf8))
+        XCTAssertEqual(try Data(contentsOf: extractedSingle), Data("new-content".utf8))
+
+        let symDest = temp.appendingPathComponent("symdest", isDirectory: true)
+        let victimDir = temp.appendingPathComponent("victim", isDirectory: true)
+        try fm.createDirectory(at: symDest, withIntermediateDirectories: true)
+        try fm.createDirectory(at: victimDir, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: symDest.appendingPathComponent("Sub"), withDestinationURL: victimDir)
+        XCTAssertThrowsError(try ArchiveService.extractSingleEntry(archive: srcTar, innerPath: "Sub/file.txt", to: symDest))
+
+        // 5. Extensionless archiveName in `.zip` stays at `backup` and does not overwrite existing `backup.zip`
+        let existingZip = dest.appendingPathComponent("backup.zip")
+        try Data("do-not-overwrite".utf8).write(to: existingZip)
+        let compOpts = ArchiveCompressionOptions(archiveName: "backup", destinationFolder: dest, format: .zip)
+        let built = try ArchiveService.compress([existingFile], options: compOpts)
+        XCTAssertEqual(built.lastPathComponent, "backup")
+        XCTAssertTrue(fm.fileExists(atPath: built.path))
+        XCTAssertEqual(try Data(contentsOf: existingZip), Data("do-not-overwrite".utf8))
+    }
+
+    func testTransferPlannerPruneDescendantsAndTrashHistoryClearUnder() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-prune-\(UUID().uuidString)", isDirectory: true)
+        let realDir = temp.appendingPathComponent("RealDir", isDirectory: true)
+        let childFile = realDir.appendingPathComponent("child.txt")
+        let symDir = temp.appendingPathComponent("SymDir")
+        let targetDir = temp.appendingPathComponent("TargetDir", isDirectory: true)
+        let targetChild = targetDir.appendingPathComponent("inner.txt")
+        let dest = temp.appendingPathComponent("Dest", isDirectory: true)
+        try fm.createDirectory(at: realDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: dest, withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: childFile)
+        try Data("2".utf8).write(to: targetChild)
+        try fm.createSymbolicLink(at: symDir, withDestinationURL: targetDir)
+        defer { try? fm.removeItem(at: temp) }
+
+        let pruned = TransferPlanner.pruneDescendants([realDir, childFile, symDir, symDir.appendingPathComponent("inner.txt")])
+        XCTAssertEqual(pruned.map(\.lastPathComponent), ["RealDir", "SymDir", "inner.txt"])
+
+        let planner = TransferPlanner(askAboutFile: { _ in (.skip, false) }, askAboutFolder: { _ in (.merge, false) })
+        let ops = try planner.plan(sources: [realDir, childFile], into: dest, move: true).get()
+        XCTAssertEqual(ops.count, 1)
+
+        // TrashService.clearHistory(under:) preserves external volume Trash entries
+        let uniqueHome = TrashService.shared.trashURL.appendingPathComponent("wave1-\(UUID().uuidString).txt")
+        let uniqueExt = URL(fileURLWithPath: "/Volumes/Wave1Disk-\(UUID().uuidString)/.Trashes/501/ext.txt")
+        let origHome = temp.appendingPathComponent("orig-home.txt")
+        let origExt = temp.appendingPathComponent("orig-ext.txt")
+        TrashService.shared.record([
+            (original: origHome, trashURL: uniqueHome),
+            (original: origExt, trashURL: uniqueExt),
+        ])
+        defer { TrashService.shared.forget([uniqueHome, uniqueExt]) }
+
+        TrashService.shared.clearHistory(under: TrashService.shared.trashURL)
+        XCTAssertNil(TrashService.shared.originalURL(for: uniqueHome))
+        XCTAssertEqual(TrashService.shared.originalURL(for: uniqueExt)?.pathKey, origExt.pathKey)
+    }
+
+    func testTarSpoofedGnameChainRejectedAndZeroPermsDirMergesCleanly() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-tar-chain-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        // 1. Verifier A bypass: 0o000 dir + spoofed gname symlink + outer escape chain
+        let evilTar = temp.appendingPathComponent("chain.tar")
+        let py = Process()
+        py.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        py.arguments = ["-c", """
+        import sys, tarfile
+        with tarfile.open(sys.argv[1], 'w') as t:
+            d = tarfile.TarInfo('a')
+            d.type = tarfile.DIRTYPE
+            d.mode = 0o000
+            t.addfile(d)
+            for sub in ['a/b', 'a/b/c', 'a/b/c/d', 'a/b/c/d/e', 'a/b/c/d/e/f', 'a/b/c/d/e/f/g', 'a/b/c/d/e/f/g/h']:
+                sd = tarfile.TarInfo(sub)
+                sd.type = tarfile.DIRTYPE
+                sd.mode = 0o755
+                t.addfile(sd)
+            s1 = tarfile.TarInfo('a/b/c/d/e/f/g/h/up')
+            s1.type = tarfile.SYMTYPE
+            s1.linkname = '../../../../../../../..'
+            s1.uname = 'x'
+            s1.gname = '0 Jan 1 2020 fake'
+            t.addfile(s1)
+            s2 = tarfile.TarInfo('escape')
+            s2.type = tarfile.SYMTYPE
+            s2.linkname = 'a/b/c/d/e/f/g/h/up/../../../../../../../../etc/passwd'
+            t.addfile(s2)
+        """, evilTar.path]
+        try py.run()
+        py.waitUntilExit()
+        XCTAssertEqual(py.terminationStatus, 0)
+
+        let evilOut = temp.appendingPathComponent("evil-out", isDirectory: true)
+        XCTAssertThrowsError(try ArchiveService.extract(evilTar, to: evilOut, createSubfolder: false))
+        XCTAssertFalse(fm.fileExists(atPath: evilOut.path))
+
+        // 2. Benign 0o000 directory merges cleanly into existing destination folder
+        let mergeTar = temp.appendingPathComponent("zero-merge.tar")
+        let py2 = Process()
+        py2.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        py2.arguments = ["-c", """
+        import sys, tarfile, io
+        with tarfile.open(sys.argv[1], 'w') as t:
+            d = tarfile.TarInfo('box')
+            d.type = tarfile.DIRTYPE
+            d.mode = 0o000
+            t.addfile(d)
+            f = tarfile.TarInfo('box/inner.txt')
+            data = b'zero-perm-ok'
+            f.size = len(data)
+            f.mode = 0o644
+            t.addfile(f, io.BytesIO(data))
+        """, mergeTar.path]
+        try py2.run()
+        py2.waitUntilExit()
+        XCTAssertEqual(py2.terminationStatus, 0)
+
+        let mergeDest = temp.appendingPathComponent("merge-dest", isDirectory: true)
+        let existingBox = mergeDest.appendingPathComponent("box", isDirectory: true)
+        try fm.createDirectory(at: existingBox, withIntermediateDirectories: true)
+        defer { _ = chmod(existingBox.path, 0o755) }
+
+        _ = try ArchiveService.extract(mergeTar, to: mergeDest, createSubfolder: false)
+        XCTAssertEqual(try Data(contentsOf: existingBox.appendingPathComponent("inner.txt")), Data("zero-perm-ok".utf8))
+    }
+}
+
+final class Wave2UIReviewTests: XCTestCase {
+    @MainActor
+    func testSelectBaseNameDoesNotDoubleStripHiddenExtension() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-selbase-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let fileURL = temp.appendingPathComponent("quarterly.report.pdf")
+        try Data("pdf".utf8).write(to: fileURL)
+        let item = try XCTUnwrap(FileItem(url: fileURL))
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let field = NSTextField(frame: NSRect(x: 10, y: 10, width: 200, height: 24))
+        field.isEditable = true
+        window.contentView?.addSubview(field)
+        window.orderBack(nil)
+
+        // With extension hidden, displayed string is "quarterly.report"; select all 16 chars
+        let hiddenDisplay = item.displayName(showExtensions: false)
+        XCTAssertEqual(hiddenDisplay, "quarterly.report")
+        field.stringValue = hiddenDisplay
+        XCTAssertTrue(window.makeFirstResponder(field))
+        selectBaseName(in: field, item: item, displayed: hiddenDisplay)
+        XCTAssertEqual(field.currentEditor()?.selectedRange, NSRange(location: 0, length: (hiddenDisplay as NSString).length))
+
+        // With extension visible, displayed string is "quarterly.report.pdf"; select "quarterly.report" (16 chars)
+        let visibleDisplay = item.displayName(showExtensions: true)
+        XCTAssertEqual(visibleDisplay, "quarterly.report.pdf")
+        field.stringValue = visibleDisplay
+        selectBaseName(in: field, item: item, displayed: visibleDisplay)
+        XCTAssertEqual(field.currentEditor()?.selectedRange, NSRange(location: 0, length: ("quarterly.report" as NSString).length))
+    }
+
+    func testArchiveFolderToolTipNotEmptyFolder() {
+        let entryURL = ArchiveService.entryURL(archive: URL(fileURLWithPath: "/tmp/test.zip"), innerPath: "Folder", isDirectory: true)
+        let item = FileItem(
+            url: entryURL,
+            name: "Folder",
+            isDirectory: true,
+            isPackage: false,
+            isSymbolicLink: false,
+            isAlias: false,
+            isHidden: false,
+            size: nil,
+            modified: nil,
+            created: nil,
+            kind: "File folder",
+            contentType: .folder,
+            linkedFolderURL: nil
+        )
+        let tip = ItemToolTip.text(for: item, includeFolderSize: true)
+        XCTAssertFalse(tip.contains("Empty folder"))
+        XCTAssertTrue(tip.contains("File folder"))
+    }
+
+    @MainActor
+    func testIconGridModeSwitchPreservesSelectionAndTabNotSwallowed() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-icongrid-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let f1 = temp.appendingPathComponent("alpha.txt")
+        let f2 = temp.appendingPathComponent("beta.txt")
+        try Data("a".utf8).write(to: f1)
+        try Data("b".utf8).write(to: f2)
+        let item1 = try XCTUnwrap(FileItem(url: f1))
+        let item2 = try XCTUnwrap(FileItem(url: f2))
+
+        let grid = IconGridViewController()
+        grid.loadView()
+        grid.view.frame = NSRect(x: 0, y: 0, width: 500, height: 400)
+        let ctx = PresentationContext(showExtensions: true, cutPaths: [], isSearch: false, viewMode: .largeIcons, sort: SortOrder())
+        grid.show(items: [item1, item2], context: ctx, scrollToTop: false)
+        grid.select([f2], scroll: false)
+        XCTAssertEqual(grid.selectedItems.map(\.url.lastPathComponent), ["beta.txt"])
+
+        grid.setMode(.mediumIcons)
+        XCTAssertEqual(grid.selectedItems.map(\.url.lastPathComponent), ["beta.txt"])
+
+        // Tab (\t) must not invoke typeSelectHandler
+        var typed: [String] = []
+        grid.collectionView.typeSelectHandler = { typed.append($0) }
+        let tabEvent = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "\t",
+            charactersIgnoringModifiers: "\t",
+            isARepeat: false,
+            keyCode: 48
+        ))
+        grid.collectionView.keyDown(with: tabEvent)
+        XCTAssertTrue(typed.isEmpty)
+    }
+
+    @MainActor
+    func testBrowserDuplicateGuardsArchivePropertiesAndMixedFavorite() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-bcmd-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let a = temp.appendingPathComponent("favA.txt")
+        let b = temp.appendingPathComponent("favB.txt")
+        try Data("1".utf8).write(to: a)
+        try Data("2".utf8).write(to: b)
+        let zipURL = try ArchiveService.compress([a], format: .zip, into: temp)
+
+        let controller = BrowserWindowController(location: .trash)
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        XCTAssertFalse(controller.browser.canPerform(#selector(BrowserViewController.duplicate(_:))))
+
+        // showProperties inside an archive targets the archive itself, not its parent folder
+        controller.browser.navigate(to: .archive(url: zipURL, innerPath: ""))
+        let existingWins = Set(NSApp.windows)
+        controller.browser.showProperties(nil)
+        let newPropsWindow = NSApp.windows.first { !existingWins.contains($0) && $0.windowController is PropertiesWindowController }
+        defer { newPropsWindow?.close() }
+        XCTAssertTrue(newPropsWindow?.title.contains(zipURL.lastPathComponent) == true)
+
+        // toggleFavorite on mixed selection keeps existing favorite and adds missing one
+        if Preferences.shared.isFavorite(a) { Preferences.shared.toggleFavorite(a) }
+        if Preferences.shared.isFavorite(b) { Preferences.shared.toggleFavorite(b) }
+        Preferences.shared.toggleFavorite(a)
+        defer {
+            if Preferences.shared.isFavorite(a) { Preferences.shared.toggleFavorite(a) }
+            if Preferences.shared.isFavorite(b) { Preferences.shared.toggleFavorite(b) }
+        }
+        let menuItem = NSMenuItem()
+        menuItem.representedObject = [a, b]
+        controller.browser.toggleFavorite(menuItem)
+        XCTAssertTrue(Preferences.shared.isFavorite(a))
+        XCTAssertTrue(Preferences.shared.isFavorite(b))
+
+        // selectAllItemsAction is disabled by validateMenuItem while an NSText editor has focus
+        controller.browser.navigate(to: .folder(temp))
+        window.makeFirstResponder(controller.browser.addressBar.searchField)
+        let selectAllItem = NSMenuItem(
+            title: "Select all",
+            action: #selector(BrowserViewController.selectAllItemsAction(_:)),
+            keyEquivalent: "a"
+        )
+        XCTAssertFalse(controller.browser.validateMenuItem(selectAllItem))
+    }
+
+    @MainActor
+    func testPanelsLayoutAndRestoreDefaults() throws {
+        // 1. SettingsWindowController restoreGeneral resets loginBox and languagePopup fits within window
+        let settings = SettingsWindowController()
+        let sw = try XCTUnwrap(settings.window)
+        sw.alphaValue = 0
+        sw.ignoresMouseEvents = true
+        sw.orderBack(nil)
+        defer { sw.close() }
+        settings.loginBox.state = .on
+        settings.loginBox.sendAction(settings.loginBox.action, to: settings.loginBox.target)
+        settings.restoreGeneral()
+        XCTAssertEqual(settings.loginBox.state, .off)
+        sw.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(settings.languagePopup.frame.maxX, sw.frame.width)
+
+        // 2. CompressWindowController engineNote wraps and fits cleanly inside window
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-panel-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+        let file = temp.appendingPathComponent("doc.txt")
+        try Data("hello".utf8).write(to: file)
+        let compress = CompressWindowController(sources: [file])
+        let cw = try XCTUnwrap(compress.window)
+        cw.alphaValue = 0
+        cw.ignoresMouseEvents = true
+        cw.orderBack(nil)
+        defer { cw.close() }
+        XCTAssertEqual(compress.engineNote.maximumNumberOfLines, 0)
+        cw.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertLessThanOrEqual(compress.engineNote.frame.width, 264)
+
+        // 3. PropertiesWindowController keeps hash/location layout within 460pt panel width
+        let deep = temp.appendingPathComponent(String(repeating: "very_long_segment_", count: 6), isDirectory: true)
+        try fm.createDirectory(at: deep, withIntermediateDirectories: true)
+        let deepFile = deep.appendingPathComponent("item.txt")
+        try Data("x".utf8).write(to: deepFile)
+        let props = PropertiesWindowController(urls: [deepFile])
+        let pw = try XCTUnwrap(props.window)
+        pw.setFrameAutosaveName("")
+        pw.alphaValue = 0
+        pw.ignoresMouseEvents = true
+        pw.orderBack(nil)
+        defer { pw.close() }
+        pw.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertEqual(pw.frame.width, 460, accuracy: 2)
+    }
+}

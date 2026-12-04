@@ -125,8 +125,11 @@ extension FileItem {
         let target: URL?
         if isAlias {
             target = try? URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting])
+        } else if let cPath = realpath(url.path, nil) {
+            defer { free(cPath) }
+            target = URL(fileURLWithPath: String(cString: cPath))
         } else {
-            target = url.resolvingSymlinksInPath()
+            target = nil
         }
         guard let resolved = target,
               let values = try? resolved.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),

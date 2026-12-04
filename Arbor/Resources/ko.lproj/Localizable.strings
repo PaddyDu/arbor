@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "대체하시겠습니까?";
 "Invalid split volume size." = "잘못된 분할 볼륨 크기입니다.";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "숫자 뒤에 b, k, m, g 또는 t를 입력하세요 (예: 100m).";
+"%lld of %lld" = "%lld / %lld";
+"%lld of %lld: %@" = "%lld / %lld: %@";

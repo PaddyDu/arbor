@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "Заменить его?";
 "Invalid split volume size." = "Недопустимый размер тома.";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Укажите число с суффиксом b, k, m, g или t (например, 100m).";
+"%lld of %lld" = "%lld из %lld";
+"%lld of %lld: %@" = "%lld из %lld: %@";

@@ -95,6 +95,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             item.animator().isCollapsed = !willShow
             secondaryBrowser?.setWatchingPaused(!willShow)
             if willShow {
+                secondaryBrowser?.reload()
                 secondaryBrowser?.focusContent()
                 secondaryBrowser?.updateChrome()
             } else {

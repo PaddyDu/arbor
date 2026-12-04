@@ -97,7 +97,10 @@ final class ThisMacViewController: NSViewController {
             addSection(String(localized: "Favorites (\(favTiles.count))"), tiles: favTiles, tileSize: NSSize(width: Self.columnWidth, height: 58))
         }
 
-        if let selectedURL, !tiles.contains(where: { Self.same($0.url, selectedURL) }) { self.selectedURL = nil }
+        if let selectedURL, !tiles.contains(where: { Self.same($0.url, selectedURL) }) {
+            self.selectedURL = nil
+            delegate?.thisMacSelectionDidChange(self)
+        }
         for tile in tiles { tile.isSelected = selectedURL.map { Self.same(tile.url, $0) } ?? false }
     }
 

@@ -64,7 +64,7 @@ extension BrowserViewController: NSMenuItemValidation {
             if (sender as? NSMenuItem)?.representedObject == nil, navigationPane.hasFocus { return false }
             return !targets.isEmpty && targets.allSatisfy(isRemovable)
         case #selector(duplicate(_:)):
-            return location.folderURL != nil && !targets.isEmpty && targets.allSatisfy(isRemovable)
+            return !navigationPane.hasFocus && !location.isTrash && location.folderURL != nil && !targets.isEmpty && targets.allSatisfy(isRemovable)
         case #selector(paste(_:)):
             guard let dest = pasteDestination(sender), !dest.isTrashFolder else { return false }
             return FileClipboard.shared.hasFiles
@@ -72,7 +72,7 @@ extension BrowserViewController: NSMenuItemValidation {
             guard let dest = pasteDestination(sender), !dest.isTrashFolder else { return false }
             return FileClipboard.shared.hasFiles && !FileClipboard.shared.isCut
         case #selector(renameSelection(_:)):
-            return !navigationPane.hasFocus && !location.isTrash && presenter != nil && !(presenter?.selectedItems.isEmpty ?? true)
+            return !navigationPane.hasFocus && !location.isTrash && presenter != nil && !(presenter?.isRenaming ?? false) && !(presenter?.selectedItems.isEmpty ?? true)
                 && (presenter?.selectedItems.allSatisfy { isRemovable($0.url) } ?? false)
         case #selector(newFolder(_:)), #selector(newTextDocument(_:)), #selector(newFromTemplate(_:)):
             return location.folderURL != nil && !location.isTrash
@@ -124,7 +124,7 @@ extension BrowserViewController: NSMenuItemValidation {
             return history.canGoForward
         case #selector(goUpAction(_:)):
             return parentLocation(of: location) != nil
-        case #selector(selectNone(_:)), #selector(invertSelection(_:)):
+        case #selector(selectAllItemsAction(_:)), #selector(selectNone(_:)), #selector(invertSelection(_:)):
             return presenter != nil && !items.isEmpty
         case #selector(focusSearch(_:)):
             return location.scopeURL != nil
@@ -148,6 +148,7 @@ extension BrowserViewController: NSMenuItemValidation {
                 #selector(duplicate(_:)),
                 #selector(renameSelection(_:)),
                 #selector(quickLook(_:)),
+                #selector(selectAllItemsAction(_:)),
                 #selector(selectNone(_:)),
                 #selector(invertSelection(_:)),
             ]
@@ -329,7 +330,7 @@ extension BrowserViewController: NSMenuItemValidation {
     }
 
     @objc func duplicate(_ sender: Any?) {
-        guard let folder = location.folderURL else { return }
+        guard !navigationPane.hasFocus, !location.isTrash, let folder = location.folderURL else { return }
         FileOperationService.shared.transfer(targetURLs(sender), to: folder, move: false, window: view.window) { [weak self] created in
             self?.selectAfterOperation(created, in: folder)
         }
@@ -363,6 +364,8 @@ extension BrowserViewController: NSMenuItemValidation {
 
         let batch = renameBatch
         renameBatch = []
+        isCommittingLocalRename = true
+        defer { isCommittingLocalRename = false }
         if batch.count > 1, batch.contains(item) {
             let base = NameGenerator.split(newName, isFolder: item.isFolder).base
             let renamed = FileOperationService.shared.batchRename(batch.map(\.url), base: base, window: view.window)
@@ -603,8 +606,14 @@ extension BrowserViewController: NSMenuItemValidation {
     }
 
     @objc func toggleFavorite(_ sender: Any?) {
-        for url in targetURLs(sender) {
-            Preferences.shared.toggleFavorite(url)
+        let urls = targetURLs(sender)
+        guard !urls.isEmpty else { return }
+        if urls.allSatisfy(Preferences.shared.isFavorite) {
+            urls.forEach(Preferences.shared.toggleFavorite)
+        } else {
+            for url in urls where !Preferences.shared.isFavorite(url) {
+                Preferences.shared.toggleFavorite(url)
+            }
         }
     }
 
@@ -631,10 +640,14 @@ extension BrowserViewController: NSMenuItemValidation {
         return location.folderURL
     }
 
-    @objc func openInTerminal(_ sender: Any?) {
-        guard let folder = terminalFolder(sender),
-              let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
+    func openTerminal(at folder: URL) {
+        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
         NSWorkspace.shared.open([folder], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    @objc func openInTerminal(_ sender: Any?) {
+        guard let folder = terminalFolder(sender) else { return }
+        openTerminal(at: folder)
     }
 
     @objc func showInFinder(_ sender: Any?) {
@@ -644,7 +657,13 @@ extension BrowserViewController: NSMenuItemValidation {
 
     @objc func showProperties(_ sender: Any?) {
         var urls = targetURLs(sender).filter { $0.scheme != ArchiveService.entryScheme }
-        if urls.isEmpty, let folder = location.scopeURL { urls = [folder] }
+        if urls.isEmpty {
+            if case .archive(let archiveURL, _) = location {
+                urls = [archiveURL]
+            } else if let folder = location.scopeURL {
+                urls = [folder]
+            }
+        }
         guard !urls.isEmpty else { return }
         PropertiesWindowController.show(for: urls)
     }
@@ -719,6 +738,10 @@ extension BrowserViewController: NSMenuItemValidation {
     }
 
     // MARK: Selection
+
+    @objc func selectAllItemsAction(_ sender: Any?) {
+        presenter?.selectAllItems()
+    }
 
     @objc func selectNone(_ sender: Any?) {
         presenter?.selectNoItems()

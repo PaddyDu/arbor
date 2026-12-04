@@ -3,12 +3,21 @@ import Quartz
 
 /// Explorer's preview pane (⌥P), powered by Quick Look.
 final class PreviewPaneController: NSViewController {
+    private struct ShownKey: Equatable {
+        let urlKey: String
+        let modified: Date?
+        let size: Int64?
+        let handlers: Bool
+    }
+
     private var previewView: QLPreviewView?
     private let messageLabel = NSTextField(wrappingLabelWithString: String(localized: "Select a file to preview."))
     private let nameLabel = NSTextField.label("", size: 13, weight: .semibold)
     private let infoLabel = NSTextField(wrappingLabelWithString: "")
-    private var shownURL: URL?
+    private var shownKey: ShownKey?
     private var previewGeneration = 0
+    private var previewTempDir: URL?
+    private var currentExtractedDir: URL?
     /// Used instead of Quick Look when "Show preview handlers in preview pane" is off.
     private let iconView = NSImageView()
 
@@ -17,6 +26,7 @@ final class PreviewPaneController: NSViewController {
         let preview = QLPreviewView(frame: .zero, style: .normal)
         preview?.translatesAutoresizingMaskIntoConstraints = false
         preview?.autostarts = true
+        preview?.shouldCloseWithWindow = false
         previewView = preview
         messageLabel.font = .systemFont(ofSize: 13)
         messageLabel.textColor = .secondaryLabelColor
@@ -69,24 +79,41 @@ final class PreviewPaneController: NSViewController {
         show([])
     }
 
+    private func cleanupExtractedDir() {
+        if let dir = currentExtractedDir {
+            try? FileManager.default.removeItem(at: dir)
+            currentExtractedDir = nil
+        }
+    }
+
     private func clearPreviewItem() {
         if previewView?.previewItem != nil {
             previewView?.previewItem = nil
         }
-        shownURL = nil
+        shownKey = nil
+        cleanupExtractedDir()
     }
 
     func show(_ items: [FileItem]) {
         guard isViewLoaded else { return }
-        previewGeneration += 1
-        let generation = previewGeneration
         if items.count == 1, let item = items.first {
             let handlers = Preferences.shared[.previewHandlers]
+            let key = ShownKey(urlKey: item.url.pathKey, modified: item.modified, size: item.size, handlers: handlers)
             messageLabel.isHidden = true
             nameLabel.isHidden = false
             infoLabel.isHidden = false
+            nameLabel.stringValue = item.name
+            var info = [item.kind]
+            if let size = item.size { info.append(Format.bytes(size)) }
+            if let modified = item.modified { info.append(String(localized: "Modified \(Format.date(modified))")) }
+            infoLabel.stringValue = info.joined(separator: " · ")
+
             if item.isArchiveEntry {
+                if shownKey == key { return }
+                previewGeneration += 1
+                let generation = previewGeneration
                 clearPreviewItem()
+                shownKey = key
                 previewView?.isHidden = true
                 iconView.isHidden = false
                 iconView.image = item.isFolder
@@ -95,37 +122,60 @@ final class PreviewPaneController: NSViewController {
                 if handlers, !item.isFolder, let parsed = ArchiveService.parseEntryURL(item.url) {
                     let archive = parsed.archive
                     let innerPath = parsed.innerPath
-                    let entryURL = item.url
+                    let baseTemp = previewTempDir ?? FileManager.default.temporaryDirectory.appendingPathComponent("ArborPreviewPane-\(UUID().uuidString)", isDirectory: true)
+                    previewTempDir = baseTemp
+                    let genDir = baseTemp.appendingPathComponent("\(generation)", isDirectory: true)
                     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                        guard let extracted = try? ArchiveService.extractSingleEntry(archive: archive, innerPath: innerPath) else { return }
+                        guard let extracted = try? ArchiveService.extractSingleEntry(archive: archive, innerPath: innerPath, to: genDir) else {
+                            DispatchQueue.main.async {
+                                if self == nil {
+                                    try? FileManager.default.removeItem(at: baseTemp)
+                                } else {
+                                    try? FileManager.default.removeItem(at: genDir)
+                                }
+                            }
+                            return
+                        }
                         DispatchQueue.main.async {
-                            guard let self, self.previewGeneration == generation else { return }
+                            guard let self else {
+                                try? FileManager.default.removeItem(at: baseTemp)
+                                return
+                            }
+                            guard self.previewGeneration == generation, self.shownKey == key else {
+                                try? FileManager.default.removeItem(at: genDir)
+                                return
+                            }
+                            self.cleanupExtractedDir()
+                            self.currentExtractedDir = genDir
                             self.previewView?.previewItem = extracted as NSURL
-                            self.shownURL = entryURL
                             self.previewView?.isHidden = false
                             self.iconView.isHidden = true
                         }
                     }
                 }
             } else {
+                previewGeneration += 1
+                cleanupExtractedDir()
                 previewView?.isHidden = !handlers
                 iconView.isHidden = handlers
                 if handlers {
-                    if shownURL?.isSameItem(as: item.url) != true {
+                    if shownKey?.urlKey == key.urlKey && shownKey?.handlers == true {
+                        if shownKey != key {
+                            previewView?.refreshPreviewItem()
+                            shownKey = key
+                        }
+                    } else {
                         previewView?.previewItem = item.url as NSURL
-                        shownURL = item.url
+                        shownKey = key
                     }
                 } else {
                     clearPreviewItem()
                     iconView.image = IconCache.icon(for: item.url)
+                    shownKey = key
                 }
             }
-            nameLabel.stringValue = item.name
-            var info = [item.kind]
-            if let size = item.size { info.append(Format.bytes(size)) }
-            if let modified = item.modified { info.append(String(localized: "Modified \(Format.date(modified))")) }
-            infoLabel.stringValue = info.joined(separator: " · ")
         } else {
+            previewGeneration += 1
             clearPreviewItem()
             previewView?.isHidden = true
             iconView.isHidden = true
@@ -137,6 +187,12 @@ final class PreviewPaneController: NSViewController {
     }
 
     deinit {
+        if previewView?.previewItem != nil {
+            previewView?.previewItem = nil
+        }
         previewView?.close()
+        if let dir = previewTempDir {
+            try? FileManager.default.removeItem(at: dir)
+        }
     }
 }

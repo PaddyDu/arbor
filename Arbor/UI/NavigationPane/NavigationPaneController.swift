@@ -392,8 +392,11 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
             return
         }
         #endif
-        // Prefer showing the folder under Home or iCloud Drive; otherwise under This Mac › drive.
-        if let anchor = roots.first(where: { ($0.kind == .home || $0.kind == .iCloud) && $0.url.map(target.isDescendant(of:)) == true }), let anchorURL = anchor.url {
+        // Prefer showing the folder under iCloud Drive or Home; otherwise under This Mac › drive.
+        if let anchor = roots
+            .filter({ ($0.kind == .home || $0.kind == .iCloud) && $0.url.map(target.isDescendant(of:)) == true })
+            .max(by: { ($0.url?.pathKey.count ?? 0) < ($1.url?.pathKey.count ?? 0) }),
+           let anchorURL = anchor.url {
             expand(anchor, chain: ArraySlice(target.folderChain(below: anchorURL)), generation: generation)
         } else if roots.first(where: { $0.kind == .thisMac }) == nil {
             selectNothing()
@@ -533,7 +536,7 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
 final class NavigationOutlineView: NSOutlineView {
     var menuProvider: ((TreeNode?) -> NSMenu?)?
     var onMiddleClick: ((TreeNode?) -> Void)?
-    private var hoveredRow = -1
+    private weak var hoveredRowView: NavigationRowView?
     private var hoverArea: NSTrackingArea?
 
     override func updateTrackingAreas() {
@@ -544,17 +547,24 @@ final class NavigationOutlineView: NSOutlineView {
         hoverArea = area
     }
 
+    private func clearHover() {
+        hoveredRowView?.isHovered = false
+        hoveredRowView = nil
+    }
+
     private func setHoveredRow(_ next: Int) {
-        guard next != hoveredRow else { return }
-        if hoveredRow >= 0, hoveredRow < numberOfRows {
-            (rowView(atRow: hoveredRow, makeIfNecessary: false) as? NavigationRowView)?.isHovered = false
-        }
-        hoveredRow = next
-        if hoveredRow >= 0, hoveredRow < numberOfRows,
-           let node = item(atRow: hoveredRow) as? TreeNode,
+        let nextView: NavigationRowView?
+        if next >= 0, next < numberOfRows,
+           let node = item(atRow: next) as? TreeNode,
            node.kind != .separator && node.kind != .sectionHeader {
-            (rowView(atRow: hoveredRow, makeIfNecessary: false) as? NavigationRowView)?.isHovered = true
+            nextView = rowView(atRow: next, makeIfNecessary: false) as? NavigationRowView
+        } else {
+            nextView = nil
         }
+        guard nextView !== hoveredRowView else { return }
+        clearHover()
+        hoveredRowView = nextView
+        hoveredRowView?.isHovered = true
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -565,16 +575,26 @@ final class NavigationOutlineView: NSOutlineView {
 
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
-        setHoveredRow(-1)
+        clearHover()
     }
 
     override func reloadData() {
-        setHoveredRow(-1)
+        clearHover()
         super.reloadData()
     }
 
+    override func expandItem(_ item: Any?, expandChildren: Bool) {
+        clearHover()
+        super.expandItem(item, expandChildren: expandChildren)
+    }
+
+    override func collapseItem(_ item: Any?, collapseChildren: Bool) {
+        clearHover()
+        super.collapseItem(item, collapseChildren: collapseChildren)
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
-        setHoveredRow(-1)
+        clearHover()
         let point = convert(event.locationInWindow, from: nil)
         let row = row(at: point)
         return menuProvider?(row >= 0 ? item(atRow: row) as? TreeNode : nil)

@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "Vill du ersätta det?";
 "Invalid split volume size." = "Ogiltig storlek på delad volym.";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Använd ett tal följt av b, k, m, g eller t (till exempel 100m).";
+"%lld of %lld" = "%lld av %lld";
+"%lld of %lld: %@" = "%lld av %lld: %@";

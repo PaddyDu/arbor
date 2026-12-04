@@ -189,7 +189,15 @@ final class DetailsPaneController: NSViewController {
         if item.isFolder {
             liveSizeLabel = addRow(String(localized: "Size"), value: String(localized: "Calculating…"))
             liveContainsLabel = addRow(String(localized: "Contains"), value: String(localized: "Calculating…"))
-            calculateFolderSize(for: item.url)
+            let folderTarget = item.folderURL ?? item.url
+            let resolvedTarget: URL
+            if let cPath = realpath(folderTarget.path, nil) {
+                defer { free(cPath) }
+                resolvedTarget = URL(fileURLWithPath: String(cString: cPath), isDirectory: true)
+            } else {
+                resolvedTarget = folderTarget.resolvingSymlinksInPath()
+            }
+            calculateFolderSize(for: resolvedTarget)
         } else if let size = item.size {
             addRow(String(localized: "Size"), value: Format.bytesWithExact(size))
         }

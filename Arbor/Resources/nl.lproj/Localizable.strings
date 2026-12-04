@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "Wilt u het vervangen?";
 "Invalid split volume size." = "Ongeldige grootte voor gesplitst volume.";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Gebruik een getal gevolgd door b, k, m, g of t (bijvoorbeeld 100m).";
+"%lld of %lld" = "%lld van %lld";
+"%lld of %lld: %@" = "%lld van %lld: %@";

@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "Apakah Anda ingin menggantinya?";
 "Invalid split volume size." = "Ukuran volume pisah tidak valid.";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Gunakan angka yang diikuti b, k, m, g, atau t (misalnya 100m).";
+"%lld of %lld" = "%lld dari %lld";
+"%lld of %lld: %@" = "%lld dari %lld: %@";

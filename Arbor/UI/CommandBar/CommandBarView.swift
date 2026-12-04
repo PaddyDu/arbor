@@ -5,6 +5,7 @@ final class InWindowMenuBarView: NSView {
     private let stack = NSStackView()
     private var entries: [(title: String, build: () -> NSMenu)] = []
     private var stackLeading: NSLayoutConstraint!
+    var onWillOpenMenu: (() -> Void)?
 
     override var wantsUpdateLayer: Bool { true }
     override var mouseDownCanMoveWindow: Bool { true }
@@ -58,6 +59,7 @@ final class InWindowMenuBarView: NSView {
 
     @objc private func menuButtonClicked(_ sender: HoverButton) {
         guard entries.indices.contains(sender.tag) else { return }
+        onWillOpenMenu?()
         let menu = entries[sender.tag].build()
         menu.autoenablesItems = true
         sender.popUp(menu)

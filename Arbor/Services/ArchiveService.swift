@@ -465,6 +465,15 @@ enum ArchiveService {
 
         let produced = try fm.contentsOfDirectory(at: outStagingDir, includingPropertiesForKeys: nil, options: [])
         guard !produced.isEmpty else { throw CocoaError(.fileWriteUnknown) }
+        if options.splitVolumeSize.isEmpty, produced.count == 1 {
+            let destination = options.destinationURL
+            var st = stat()
+            if lstat(destination.path, &st) == 0 {
+                try fm.removeItem(at: destination)
+            }
+            try fm.moveItem(at: produced[0], to: destination)
+            return destination
+        }
         for item in produced {
             let finalURL = options.destinationFolder.appendingPathComponent(item.lastPathComponent)
             var st = stat()
@@ -580,11 +589,6 @@ enum ArchiveService {
         let resolvedRoot = root.resolvingSymlinksInPath()
         let rootParts = resolvedRoot.standardizedFileURL.pathComponents
 
-        func isSymlink(_ url: URL) -> Bool {
-            var st = stat()
-            return lstat(url.path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFLNK
-        }
-
         func resolveRelatively(_ currentParts: [String], target: String, hopsLeft: inout Int) -> [String]? {
             guard !target.isEmpty, !target.contains("\0"), !target.hasPrefix("/"), !target.hasPrefix("\\") else {
                 return nil
@@ -598,14 +602,19 @@ enum ArchiveService {
                 } else {
                     parts.append(String(component))
                     let candidate = NSURL.fileURL(withPathComponents: parts)!
-                    if isSymlink(candidate) {
-                        if hopsLeft <= 0 { return nil }
-                        hopsLeft -= 1
-                        guard let nextTarget = try? fm.destinationOfSymbolicLink(atPath: candidate.path),
-                              let resolved = resolveRelatively(Array(parts.dropLast()), target: nextTarget, hopsLeft: &hopsLeft) else {
-                            return nil
+                    var candSt = stat()
+                    if lstat(candidate.path, &candSt) == 0 {
+                        if (candSt.st_mode & S_IFMT) == S_IFLNK {
+                            if hopsLeft <= 0 { return nil }
+                            hopsLeft -= 1
+                            guard let nextTarget = try? fm.destinationOfSymbolicLink(atPath: candidate.path),
+                                  let resolved = resolveRelatively(Array(parts.dropLast()), target: nextTarget, hopsLeft: &hopsLeft) else {
+                                return nil
+                            }
+                            parts = resolved
                         }
-                        parts = resolved
+                    } else if errno != ENOENT && errno != ENOTDIR {
+                        return nil
                     }
                 }
             }
@@ -615,9 +624,48 @@ enum ArchiveService {
             return parts
         }
 
-        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil, options: []) else { return }
-        for case let url as URL in enumerator {
-            guard isSymlink(url) else { continue }
+        var lockedDirs: [(URL, mode_t)] = []
+        defer {
+            for (dir, mode) in lockedDirs.reversed() {
+                chmod(dir.path, mode)
+            }
+        }
+        var symlinks: [URL] = []
+
+        func collect(_ dir: URL) throws {
+            var dirSt = stat()
+            guard lstat(dir.path, &dirSt) == 0 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            if (dirSt.st_mode & 0o500) != 0o500 {
+                chmod(dir.path, dirSt.st_mode | 0o500)
+                lockedDirs.append((dir, dirSt.st_mode))
+            }
+            let children: [URL]
+            do {
+                children = try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [])
+            } catch {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            for url in children {
+                var st = stat()
+                guard lstat(url.path, &st) == 0 else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                let kind = st.st_mode & S_IFMT
+                if kind == S_IFLNK {
+                    symlinks.append(url)
+                } else if kind == S_IFDIR {
+                    try collect(url)
+                } else if kind != S_IFREG {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+            }
+        }
+
+        try collect(root)
+
+        for url in symlinks {
             let rawTarget = try fm.destinationOfSymbolicLink(atPath: url.path)
             let parentParts = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.pathComponents
             guard parentParts.count >= rootParts.count, Array(parentParts.prefix(rootParts.count)) == rootParts else {
@@ -655,8 +703,8 @@ enum ArchiveService {
     private static func moveMergedContents(from srcDir: URL, into dstDir: URL) throws {
         let fm = FileManager.default
         var parentSt = stat()
-        if lstat(srcDir.path, &parentSt) == 0, (parentSt.st_mode & 0o200) == 0 {
-            chmod(srcDir.path, parentSt.st_mode | 0o200)
+        if lstat(srcDir.path, &parentSt) == 0, (parentSt.st_mode & 0o700) != 0o700 {
+            chmod(srcDir.path, parentSt.st_mode | 0o700)
         }
         for item in try fm.contentsOfDirectory(at: srcDir, includingPropertiesForKeys: nil, options: []) {
             let dst = dstDir.appendingPathComponent(item.lastPathComponent)
@@ -666,15 +714,21 @@ enum ArchiveService {
                 let srcIsDir = lstat(item.path, &srcSt) == 0 && (srcSt.st_mode & S_IFMT) == S_IFDIR
                 let dstIsDir = lstat(dst.path, &dstSt) == 0 && (dstSt.st_mode & S_IFMT) == S_IFDIR
                 if srcIsDir && dstIsDir {
-                    let restoreSrcMode = (srcSt.st_mode & 0o200) == 0
-                    let restoreDstMode = (dstSt.st_mode & 0o200) == 0
-                    if restoreSrcMode { chmod(item.path, srcSt.st_mode | 0o200) }
-                    if restoreDstMode { chmod(dst.path, dstSt.st_mode | 0o200) }
+                    let restoreSrcMode = (srcSt.st_mode & 0o700) != 0o700
+                    let restoreDstMode = (dstSt.st_mode & 0o700) != 0o700
+                    if restoreSrcMode { chmod(item.path, srcSt.st_mode | 0o700) }
+                    if restoreDstMode { chmod(dst.path, dstSt.st_mode | 0o700) }
+                    defer {
+                        if restoreDstMode { chmod(dst.path, dstSt.st_mode) }
+                    }
                     try moveMergedContents(from: item, into: dst)
-                    if restoreDstMode { chmod(dst.path, dstSt.st_mode) }
                     try fm.removeItem(at: item)
                 } else {
-                    try fm.removeItem(at: dst)
+                    do {
+                        try fm.trashItem(at: dst, resultingItemURL: nil)
+                    } catch let err as CocoaError where err.code == .featureUnsupported {
+                        try fm.removeItem(at: dst)
+                    }
                     try fm.moveItem(at: item, to: dst)
                 }
             } else {
@@ -768,6 +822,16 @@ enum ArchiveService {
         guard extracted.isDescendant(of: standardizedBase) else {
             throw CocoaError(.fileReadInvalidFileName)
         }
+        if destinationFolder != nil {
+            var probe = workDir
+            for component in innerPath.split(separator: "/").dropLast() {
+                probe = probe.appendingPathComponent(String(component))
+                var st = stat()
+                if lstat(probe.path, &st) == 0 && (st.st_mode & S_IFMT) == S_IFLNK {
+                    throw CocoaError(.fileReadInvalidFileName)
+                }
+            }
+        }
 
         let entries = try rawEntryPathsAndSizes(archive: archive, format: format, includeZipLinkTargets: format == .zip)
         try validateArchiveEntries(entries)
@@ -833,11 +897,28 @@ enum ArchiveService {
             throw CocoaError(.fileReadNoSuchFile)
         }
         try fm.createDirectory(at: extracted.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if pathExists(extracted) {
-            try fm.removeItem(at: extracted)
+        if destinationFolder != nil {
+            let resolvedWorkDir = workDir.resolvingSymlinksInPath()
+            let resolvedParent = extracted.deletingLastPathComponent().resolvingSymlinksInPath()
+            guard resolvedParent.isSameItem(as: resolvedWorkDir) || resolvedParent.isDescendant(of: resolvedWorkDir) else {
+                throw CocoaError(.fileReadInvalidFileName)
+            }
         }
-        try fm.moveItem(at: stagedEntry, to: extracted)
-        return extracted
+        var finalDest = extracted
+        if pathExists(finalDest) {
+            if destinationFolder != nil {
+                let parent = finalDest.deletingLastPathComponent()
+                let (base, ext) = NameGenerator.split(finalDest.lastPathComponent, isFolder: isDirectory)
+                let unique = NameGenerator.uniqueName(base: base, ext: ext) {
+                    pathExists(parent.appendingPathComponent($0))
+                }
+                finalDest = parent.appendingPathComponent(unique)
+            } else {
+                try fm.removeItem(at: finalDest)
+            }
+        }
+        try fm.moveItem(at: stagedEntry, to: finalDest)
+        return finalDest
     }
 
     // MARK: Browse as virtual folder
@@ -944,7 +1025,8 @@ enum ArchiveService {
                 return []
             }
             guard result.status == 0 else { throw CocoaError(.fileReadCorruptFile) }
-            var entries: [ArchiveEntryMeta] = []
+            var rawEntries: [(first: Character, name: String, size: Int64, normKey: String?)] = []
+            var pathCounts: [String: Int] = [:]
             for line in result.stdout.split(separator: "\n") {
                 let s = String(line)
                 guard let first = s.first, "-dl?pbcs".contains(first) else { continue }
@@ -952,14 +1034,29 @@ enum ArchiveService {
                 guard parts.count >= 10 else { continue }
                 let size = Int64(parts[3]) ?? 0
                 var name = String(parts[9])
-                var linkTarget: String?
                 if first == "d" && !name.hasSuffix("/") {
                     name += "/"
-                } else if first == "l" && includeZipLinkTargets {
-                    if size > Int64(PATH_MAX) { throw CocoaError(.fileReadCorruptFile) }
+                }
+                let normKey = cleanRelativeComponents(name)?.joined(separator: "/").lowercased()
+                if let normKey {
+                    pathCounts[normKey, default: 0] += 1
+                }
+                rawEntries.append((first, name, size, normKey))
+            }
+            var entries: [ArchiveEntryMeta] = []
+            entries.reserveCapacity(rawEntries.count)
+            for item in rawEntries {
+                var linkTarget: String?
+                if item.first == "l" && includeZipLinkTargets {
+                    guard let normKey = item.normKey,
+                          pathCounts[normKey, default: 0] == 1,
+                          item.size > 0,
+                          item.size <= Int64(PATH_MAX) else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
                     var targetRes = try runOutputWithStatus(
                         "/usr/bin/unzip",
-                        ["-p", "-P", password ?? "", escapedArchive, escapeUnzipEntrySpec(name)]
+                        ["-p", "-P", password ?? "", escapedArchive, escapeUnzipEntrySpec(item.name)]
                     )
                     if targetRes.status != 0, let bin = sevenZipExecutablePath() {
                         var args = ["x", "-so", "-y"]
@@ -968,17 +1065,19 @@ enum ArchiveService {
                         } else {
                             args.append("-p")
                         }
-                        args.append("-i!\(name)")
+                        args.append("-i!\(item.name)")
                         args.append("--")
                         args.append(archive.path)
                         targetRes = try runOutputWithStatus(bin, args)
                     }
-                    guard targetRes.status == 0, targetRes.stdout.utf8.count <= Int(PATH_MAX) else {
+                    guard targetRes.status == 0,
+                          targetRes.stdoutData.count == Int(item.size),
+                          !targetRes.stdoutData.contains(0) else {
                         throw CocoaError(.fileReadCorruptFile)
                     }
-                    linkTarget = targetRes.stdout.trimmingCharacters(in: CharacterSet(charactersIn: "\0"))
+                    linkTarget = targetRes.stdout
                 }
-                entries.append((name, size, linkTarget, false))
+                entries.append((item.name, item.size, linkTarget, false))
             }
             return entries
         case .sevenZip:
@@ -992,28 +1091,61 @@ enum ArchiveService {
         }
     }
 
+    private static let tarListRegex = try! NSRegularExpression(
+        pattern: #"^([\-dlhcbps]\S+)\s+\d+\s+.+?\s+(\d+|\d+,\s*\d+)\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+(?:\d{1,2}:\d{2}|\d{4})\s(.*)$"#
+    )
+    private static let tarNumericListRegex = try! NSRegularExpression(
+        pattern: #"^([\-dlhcbps]\S+)\s+\d+\s+-?\d+\s+-?\d+\s+(\d+|\d+,\s*\d+)\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+(?:\d{1,2}:\d{2}|\d{4})\s(.*)$"#
+    )
+
     static func parseTarList(_ archive: URL) throws -> [ArchiveEntryMeta] {
-        let out = try runOutput("/usr/bin/tar", ["-tvf", archive.path])
-        return parseTarListOutput(out)
+        var env = ProcessInfo.processInfo.environment
+        env["LC_ALL"] = "C"
+        let out = try runOutput("/usr/bin/tar", ["--numeric-owner", "-tvf", archive.path], env: env)
+        return parseTarListOutput(out, numericOwner: true)
     }
 
-    static func parseTarListOutput(_ out: String) -> [ArchiveEntryMeta] {
+    static func parseTarListOutput(_ out: String, numericOwner: Bool = false) -> [ArchiveEntryMeta] {
+        let regex = numericOwner ? tarNumericListRegex : tarListRegex
         var entries: [ArchiveEntryMeta] = []
-        for line in out.split(separator: "\n") {
-            let parts = line.split(separator: " ", maxSplits: 8, omittingEmptySubsequences: true)
-            guard parts.count >= 9 else { continue }
-            let size = Int64(parts[4]) ?? 0
-            var name = String(parts[8])
+        for rawLine in out.split(separator: "\n") {
+            let line = String(rawLine)
+            let range = NSRange(line.startIndex..., in: line)
+            guard let match = regex.firstMatch(in: line, options: [], range: range),
+                  match.numberOfRanges == 4,
+                  let modeRange = Range(match.range(at: 1), in: line),
+                  let sizeRange = Range(match.range(at: 2), in: line),
+                  let nameRange = Range(match.range(at: 3), in: line) else {
+                entries.append(("/__invalid_line__", 0, nil, false))
+                continue
+            }
+            let mode = String(line[modeRange])
+            let size = Int64(line[sizeRange]) ?? 0
+            var name = String(line[nameRange])
+            if let first = mode.first, "cbps".contains(first) {
+                entries.append(("/__invalid_special__", 0, nil, false))
+                continue
+            }
             var linkTarget: String?
             var isHardLink = false
-            if parts[0].hasPrefix("l"), let arrow = name.range(of: " -> ") {
+            if mode.hasPrefix("l") {
+                guard let arrow = name.range(of: " -> "),
+                      !name[arrow.upperBound...].contains(" -> ") else {
+                    entries.append(("/__invalid_link__", 0, nil, false))
+                    continue
+                }
                 linkTarget = String(name[arrow.upperBound...])
                 name = String(name[..<arrow.lowerBound])
-            } else if parts[0].hasPrefix("h"), let linkRange = name.range(of: " link to ") {
+            } else if mode.hasPrefix("h") {
+                guard let linkRange = name.range(of: " link to "),
+                      !name[linkRange.upperBound...].contains(" link to ") else {
+                    entries.append(("/__invalid_link__", 0, nil, false))
+                    continue
+                }
                 linkTarget = String(name[linkRange.upperBound...])
                 name = String(name[..<linkRange.lowerBound])
                 isHardLink = true
-            } else if parts[0].hasPrefix("d") && !name.hasSuffix("/") {
+            } else if mode.hasPrefix("d") && !name.hasSuffix("/") {
                 name += "/"
             }
             entries.append((name, size, linkTarget, isHardLink))
@@ -1085,8 +1217,8 @@ enum ArchiveService {
         }
     }
 
-    private static func runOutput(_ executable: String, _ arguments: [String]) throws -> String {
-        let result = try runOutputWithStatus(executable, arguments)
+    private static func runOutput(_ executable: String, _ arguments: [String], env: [String: String]? = nil) throws -> String {
+        let result = try runOutputWithStatus(executable, arguments, env: env)
         guard result.status == 0 else { throw CocoaError(.fileReadCorruptFile) }
         return result.stdout
     }
@@ -1095,10 +1227,11 @@ enum ArchiveService {
         var data = Data()
     }
 
-    private static func runOutputWithStatus(_ executable: String, _ arguments: [String]) throws -> (stdout: String, stderr: String, status: Int32) {
+    private static func runOutputWithStatus(_ executable: String, _ arguments: [String], env: [String: String]? = nil) throws -> (stdout: String, stdoutData: Data, stderr: String, status: Int32) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
+        if let env { process.environment = env }
         let outPipe = Pipe()
         let errPipe = Pipe()
         process.standardInput = FileHandle.nullDevice
@@ -1115,6 +1248,6 @@ enum ArchiveService {
         let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
         group.wait()
         process.waitUntilExit()
-        return (String(decoding: outData, as: UTF8.self), String(decoding: errBox.data, as: UTF8.self), process.terminationStatus)
+        return (String(decoding: outData, as: UTF8.self), outData, String(decoding: errBox.data, as: UTF8.self), process.terminationStatus)
     }
 }

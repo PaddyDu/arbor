@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "هل تريد استبداله؟";
 "Invalid split volume size." = "حجم تقسيم الأجزاء غير صالح.";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "استخدم رقمًا متبوعًا بـ b أو k أو m أو g أو t (مثلاً 100m).";
+"%lld of %lld" = "%lld من %lld";
+"%lld of %lld: %@" = "%lld من %lld: %@";

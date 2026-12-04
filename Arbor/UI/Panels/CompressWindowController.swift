@@ -24,8 +24,15 @@ final class CompressWindowController: NSWindowController, NSWindowDelegate {
     private let confirmSecure = NSSecureTextField()
     private let confirmPlain = NSTextField()
     private let showPasswordCheck = NSButton(checkboxWithTitle: String(localized: "Show password"), target: nil, action: nil)
-    private let encryptNamesCheck = NSButton(checkboxWithTitle: String(localized: "Encrypt file names"), target: nil, action: nil)
-    private let engineNote = NSTextField.label("", size: 11, color: .secondaryLabelColor)
+    let encryptNamesCheck = NSButton(checkboxWithTitle: String(localized: "Encrypt file names"), target: nil, action: nil)
+    let engineNote: NSTextField = {
+        let label = NSTextField(wrappingLabelWithString: "")
+        label.font = .systemFont(ofSize: 11)
+        label.textColor = .secondaryLabelColor
+        label.maximumNumberOfLines = 0
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return label
+    }()
 
     private var availableMethods: [CompressionMethod] = []
     private var result: ArchiveCompressionOptions?
@@ -56,7 +63,7 @@ final class CompressWindowController: NSWindowController, NSWindowDelegate {
         return controller.result
     }
 
-    private init(sources: [URL], defaultFormat: ArchiveFormat) {
+    init(sources: [URL], defaultFormat: ArchiveFormat = .sevenZip) {
         self.sources = sources
         self.destinationFolder = sources[0].parentFolder
         let panel = NSPanel(
@@ -263,7 +270,7 @@ final class CompressWindowController: NSWindowController, NSWindowDelegate {
             stack.topAnchor.constraint(equalTo: container.topAnchor),
             stack.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
-        for v in views where !(v is NSButton) && !(v is NSTextField && (v as! NSTextField).isEditable == false) {
+        for v in views where !(v is NSButton) && (!(v is NSTextField && (v as! NSTextField).isEditable == false) || (v as? NSTextField)?.maximumNumberOfLines == 0) {
             v.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -20).isActive = true
         }
         return box

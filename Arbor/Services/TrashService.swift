@@ -69,6 +69,20 @@ final class TrashService {
         }
     }
 
+    func clearHistory(under folder: URL) {
+        let prefix = folder.pathKey + "/"
+        lock.withLock {
+            let keys = originals.keys.filter { $0.hasPrefix(prefix) }
+            guard !keys.isEmpty else { return }
+            for key in keys {
+                originals.removeValue(forKey: key)
+                timestamps.removeValue(forKey: key)
+            }
+            UserDefaults.standard.set(originals, forKey: defaultsKey)
+            UserDefaults.standard.set(timestamps, forKey: timestampsKey)
+        }
+    }
+
     func clearHistory() {
         lock.withLock {
             originals.removeAll()
@@ -210,7 +224,7 @@ final class TrashService {
             window: window
         ) { [weak self] _, error in
             if error == nil && self?.isEmpty == true {
-                self?.clearHistory()
+                self?.clearHistory(under: trash)
             } else {
                 var st = stat()
                 let removed = items.filter { lstat($0.path, &st) != 0 }

@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "คุณต้องการแทนที่หรือไม่?";
 "Invalid split volume size." = "ขนาดวอลุ่มแบ่งส่วนไม่ถูกต้อง";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "ใส่ตัวเลขตามด้วย b, k, m, g หรือ t (เช่น 100m)";
+"%lld of %lld" = "%lld จาก %lld";
+"%lld of %lld: %@" = "%lld จาก %lld: %@";

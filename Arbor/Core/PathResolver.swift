@@ -16,8 +16,14 @@ enum PathResolver {
         let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
         guard exists else { return (false, false) }
         if isDir.boolValue {
-            let url = URL(fileURLWithPath: path)
-            if (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true {
+            let resolvedURL: URL
+            if let cPath = realpath(path, nil) {
+                defer { free(cPath) }
+                resolvedURL = URL(fileURLWithPath: String(cString: cPath))
+            } else {
+                resolvedURL = URL(fileURLWithPath: path)
+            }
+            if (try? resolvedURL.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true {
                 return (true, false)
             }
         }
@@ -71,6 +77,9 @@ enum PathResolver {
                let vals = try? resolved.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
                vals.isDirectory == true, vals.isPackage != true {
                 return .location(.folder(resolved.normalizedFolder))
+            }
+            if !result.isDirectory, ArchiveService.isSupportedArchive(url) {
+                return .location(.archive(url: url, innerPath: ""))
             }
             return result.isDirectory ? .location(.folder(url.normalizedFolder)) : .file(url)
         }

@@ -408,9 +408,7 @@ extension BrowserViewController {
         menu.addItem(menuItem(String(localized: "Undo"), Selector(("undo:")), symbol: "arrow.uturn.backward", key: "z"))
         menu.items.last?.target = nil
         menu.addItem(.separator())
-        let selectAll = NSMenuItem(title: String(localized: "Select all"), action: #selector(NSResponder.selectAll(_:)), keyEquivalent: "a")
-        selectAll.image = NSImage.symbol("checkmark.circle")
-        menu.addItem(selectAll)
+        menu.addItem(menuItem(String(localized: "Select all"), #selector(selectAllItemsAction(_:)), symbol: "checkmark.circle", key: "a"))
         menu.addItem(menuItem(String(localized: "Select none"), #selector(selectNone(_:)), symbol: "circle"))
         menu.addItem(menuItem(String(localized: "Invert selection"), #selector(invertSelection(_:)), symbol: "circle.lefthalf.filled"))
         menu.addItem(.separator())

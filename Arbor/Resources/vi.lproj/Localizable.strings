@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "Bạn có muốn thay thế không?";
 "Invalid split volume size." = "Kích thước chia nhỏ không hợp lệ.";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Dùng một số theo sau bởi b, k, m, g hoặc t (ví dụ 100m).";
+"%lld of %lld" = "%lld / %lld";
+"%lld of %lld: %@" = "%lld / %lld: %@";

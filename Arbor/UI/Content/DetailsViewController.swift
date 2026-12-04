@@ -229,6 +229,9 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
     // MARK: Collapsible groups
 
     private func toggleGroup(_ title: String) {
+        if renamingURL != nil {
+            view.window?.makeFirstResponder(tableView)
+        }
         if collapsedGroups.contains(title) {
             collapsedGroups.remove(title)
         } else {
@@ -291,11 +294,17 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
     }
 
     @objc private func expandAllGroups() {
+        if renamingURL != nil {
+            view.window?.makeFirstResponder(tableView)
+        }
         collapsedGroups = []
         rebuildRowsPreservingSelection()
     }
 
     @objc private func collapseAllGroups() {
+        if renamingURL != nil {
+            view.window?.makeFirstResponder(tableView)
+        }
         collapsedGroups = Set(FileGrouping.groups(items, by: context.groupBy).map(\.title))
         rebuildRowsPreservingSelection()
     }
@@ -343,6 +352,11 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
     // MARK: Rename
 
     func beginRename(_ url: URL) {
+        guard let window = view.window else { return }
+        if let existing = renamingURL {
+            if existing.isSameItem(as: url) { return }
+            window.makeFirstResponder(tableView)
+        }
         expandGroupsContaining([url.pathKey])
         guard let row = row(of: url), let target = item(row),
               let columnIndex = tableView.tableColumns.firstIndex(where: { $0.identifier == Column.name.identifier }) else { return }
@@ -355,7 +369,12 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         pointToSelect.cancel()
         field.attributedStringValue = itemTitle(text(for: .name, item: target), underline: false, font: .systemFont(ofSize: 13))
         cell.setEditing(true)
-        view.window?.makeFirstResponder(field)
+        guard window.makeFirstResponder(field) else {
+            cell.setEditing(false)
+            renamingURL = nil
+            delegate?.presenterDidCancelRename(self)
+            return
+        }
         selectBaseName(in: field, item: target, displayed: field.stringValue)
     }
 
@@ -730,6 +749,11 @@ final class ExplorerTableView: NSTableView {
         onHover?(next)
     }
 
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(fireSlowClick), object: nil)
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     deinit {
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(fireSlowClick), object: nil)
     }
@@ -892,7 +916,7 @@ final class ExplorerTableView: NSTableView {
     }
 
     @objc private func fireSlowClick() {
-        guard selectedRowIndexes == IndexSet(integer: slowClickRow) else { return }
+        guard window != nil, selectedRowIndexes == IndexSet(integer: slowClickRow) else { return }
         onSlowClick?(slowClickRow)
     }
 }

@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "Czy chcesz go zastąpić?";
 "Invalid split volume size." = "Nieprawidłowy rozmiar części archiwum.";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Podaj liczbę i literę b, k, m, g lub t (np. 100m).";
+"%lld of %lld" = "%lld z %lld";
+"%lld of %lld: %@" = "%lld z %lld: %@";

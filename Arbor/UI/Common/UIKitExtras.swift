@@ -558,13 +558,22 @@ enum DragDrop {
     static func operation(for info: NSDraggingInfo, destination: URL) -> NSDragOperation {
         let urls = fileURLs(from: info)
         guard !urls.isEmpty else { return [] }
-        for url in urls where url.isSameItem(as: destination) || destination.isDescendant(of: url) {
-            return []
+        let resolvedDest = destination.resolvingSymlinksInPath()
+        for url in urls {
+            let resolvedURL = url.resolvingSymlinksInPath()
+            if resolvedURL.isSameItem(as: resolvedDest) || resolvedDest.isDescendant(of: resolvedURL) {
+                return []
+            }
         }
         let mask = info.draggingSourceOperationMask
-        let allInPlace = urls.allSatisfy { $0.parentFolder.isSameItem(as: destination) }
+        let allInPlace = urls.allSatisfy { $0.parentFolder.resolvingSymlinksInPath().isSameItem(as: resolvedDest) }
+        let home = FileManager.default.realHomeDirectory
+        let allRemovable = urls.allSatisfy { !$0.isVolumeRoot && !$0.isTrashFolder && !$0.isSameItem(as: home) }
         if mask == .copy { return .copy }
         if allInPlace { return [] }
+        if !allRemovable {
+            return mask.contains(.copy) ? .copy : []
+        }
         if mask == .generic { return .move }
         if sameVolume(urls, destination), mask.contains(.move) || mask.contains(.generic) { return .move }
         if mask.contains(.copy) { return .copy }

@@ -188,14 +188,6 @@ final class FileOperationService {
             completion?([])
             return
         }
-        let mergedInto: [URL] = sources.map { folder.appendingPathComponent($0.lastPathComponent) }.filter { target in
-            ops.contains { op in
-                switch op {
-                case .copy(_, let to), .move(_, let to): return to.isDescendant(of: target)
-                default: return false
-                }
-            }
-        }
         let title = move
             ? String(localized: "Moving \(Format.items(sources.count)) to “\(Location.displayName(of: folder))”")
             : String(localized: "Copying \(Format.items(sources.count)) to “\(Location.displayName(of: folder))”")
@@ -204,6 +196,16 @@ final class FileOperationService {
                 switch change {
                 case .copied(_, let to), .moved(_, let to): return to.parentFolder.isSameItem(as: folder) ? to : nil
                 default: return nil
+                }
+            }
+            let placedKeys = Set(placed.map(\.pathKey))
+            let mergedInto: [URL] = sources.map { folder.appendingPathComponent($0.lastPathComponent) }.filter { target in
+                guard !placedKeys.contains(target.pathKey) else { return false }
+                return changes.contains { change in
+                    switch change {
+                    case .copied(_, let to), .moved(_, let to): return to.isDescendant(of: target)
+                    default: return false
+                    }
                 }
             }
             completion?(placed + mergedInto)
@@ -260,6 +262,7 @@ final class FileOperationService {
     // MARK: - Delete
 
     func trash(_ urls: [URL], window: NSWindow?) {
+        let urls = TransferPlanner.pruneDescendants(urls)
         guard !urls.isEmpty else { return }
         let title = "Moving \(Format.items(urls.count)) to the Trash"
         run(urls.map { .trash($0) }, actionName: "Delete", progressTitle: title, window: window, presentErrors: false) { [weak self] changes, error in
@@ -293,6 +296,7 @@ final class FileOperationService {
 
     /// Shift+Delete: no Trash, no Undo, so Explorer asks first.
     func deletePermanently(_ urls: [URL], window: NSWindow?, confirm: Bool = true) {
+        let urls = TransferPlanner.pruneDescendants(urls)
         guard let first = urls.first else { return }
         if confirm {
             let alert = NSAlert()

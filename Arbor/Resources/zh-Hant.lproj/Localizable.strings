@@ -510,3 +510,5 @@
 "Do you want to replace it?" = "要取代它嗎？";
 "Invalid split volume size." = "分割磁碟區大小無效。";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "請使用數字後接 b、k、m、g 或 t（例如 100m）。";
+"%lld of %lld" = "第 %lld 項，共 %lld 項";
+"%lld of %lld: %@" = "第 %lld 項，共 %lld 項：%@";

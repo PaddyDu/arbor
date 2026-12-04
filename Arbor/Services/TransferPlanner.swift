@@ -39,7 +39,29 @@ struct TransferPlanner {
         var plannedFolderSources: [String: [String: [URL]]] = [:]
     }
 
+    static func pruneDescendants(_ urls: [URL]) -> [URL] {
+        var unique: [URL] = []
+        var seenKeys = Set<String>()
+        for url in urls where seenKeys.insert(url.pathKey).inserted {
+            unique.append(url)
+        }
+        let realDirAncestors: [(raw: URL, resolved: URL)] = unique.compactMap { url in
+            var st = stat()
+            guard lstat(url.path, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return nil }
+            return (url, url.resolvingSymlinksInPath())
+        }
+        guard !realDirAncestors.isEmpty else { return unique }
+        return unique.filter { url in
+            let resolvedParent = url.parentFolder.resolvingSymlinksInPath()
+            return !realDirAncestors.contains { ancestor in
+                guard !ancestor.raw.isSameItem(as: url) else { return false }
+                return resolvedParent.isSameItem(as: ancestor.resolved) || resolvedParent.isDescendant(of: ancestor.resolved)
+            }
+        }
+    }
+
     func plan(sources: [URL], into folder: URL, move: Bool) -> Result<[FileOp], Failure> {
+        let sources = move ? Self.pruneDescendants(sources) : sources
         for source in sources where isSameFileSystemItem(source, folder) || isDescendantItem(folder, of: source) {
             return .failure(.intoItself(name: source.lastPathComponent))
         }

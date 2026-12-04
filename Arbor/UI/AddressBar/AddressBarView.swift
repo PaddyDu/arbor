@@ -268,7 +268,11 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
         } else {
             searchField.stringValue = ""
             if let editor = searchField.currentEditor(), window?.firstResponder === editor {
-                window?.makeFirstResponder(nil)
+                if let delegate {
+                    delegate.addressBarDidFinishEditing()
+                } else {
+                    window?.makeFirstResponder(nil)
+                }
             }
         }
         searchField.isEnabled = location.scopeURL != nil
@@ -578,6 +582,7 @@ final class BreadcrumbView: NSView {
     }
 
     @objc private func overflowItemChosen(_ sender: NSMenuItem) {
+        guard segments.indices.contains(sender.tag) else { return }
         onNavigate?(segments[sender.tag].location)
     }
 }

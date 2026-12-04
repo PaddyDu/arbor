@@ -214,7 +214,13 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
             let value = NSTextField.label(text)
             value.isSelectable = true
             value.lineBreakMode = .byTruncatingMiddle
+            value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             return value
+        }
+
+        for label in [sizeLabel, diskSizeLabel, containsLabel] {
+            label.lineBreakMode = .byTruncatingMiddle
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         }
 
         var typePairs: [(String, NSView)] = []
@@ -290,17 +296,20 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 14, left: 18, bottom: 14, right: 18)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        for section in sections where section === header || section is NSBox {
+        for section in sections where section === header || section is NSBox || section is NSGridView {
             section.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -36).isActive = true
         }
 
-        let container = NSView()
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 432, height: 360))
+        container.autoresizingMask = [.width, .height]
         container.addSubview(stack)
+        let bottom = stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor)
+        bottom.priority = .defaultHigh
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             stack.topAnchor.constraint(equalTo: container.topAnchor),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor),
+            bottom,
         ])
         return container
     }
@@ -314,6 +323,7 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
             let body = NSTextField.label(value)
             body.isSelectable = true
             body.lineBreakMode = .byTruncatingMiddle
+            body.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             return [caption, body]
         }
 
@@ -341,7 +351,9 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         metadataSection.translatesAutoresizingMaskIntoConstraints = false
 
         if let typeID = item.contentType?.identifier {
-            metadataSection.addArrangedSubview(makeMetadataGrid([makeCaptionBodyRow(String(localized: "Content Type"), typeID)]))
+            let typeGrid = makeMetadataGrid([makeCaptionBodyRow(String(localized: "Content Type"), typeID)])
+            metadataSection.addArrangedSubview(typeGrid)
+            typeGrid.widthAnchor.constraint(equalTo: metadataSection.widthAnchor).isActive = true
         }
         if !item.isFolder {
             let asyncContainer = NSStackView()
@@ -350,6 +362,7 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
             asyncContainer.translatesAutoresizingMaskIntoConstraints = false
             asyncContainer.isHidden = true
             metadataSection.addArrangedSubview(asyncContainer)
+            asyncContainer.widthAnchor.constraint(equalTo: metadataSection.widthAnchor).isActive = true
 
             let flag = cancelFlag
             DispatchQueue.global(qos: .userInitiated).async { [weak asyncContainer] in
@@ -359,13 +372,16 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
                 DispatchQueue.main.async {
                     guard !flag.isCancelled, let asyncContainer else { return }
                     let rows = pairs.map { makeCaptionBodyRow($0.0, $0.1) }
-                    asyncContainer.addArrangedSubview(makeMetadataGrid(rows))
+                    let asyncGrid = makeMetadataGrid(rows)
+                    asyncContainer.addArrangedSubview(asyncGrid)
+                    asyncGrid.widthAnchor.constraint(equalTo: asyncContainer.widthAnchor).isActive = true
                     asyncContainer.isHidden = false
                 }
             }
         }
         if !metadataSection.arrangedSubviews.isEmpty {
             stack.addArrangedSubview(metadataSection)
+            metadataSection.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -36).isActive = true
         }
 
         if !item.isFolder {
@@ -427,13 +443,16 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
             stack.addArrangedSubview(hashButton)
         }
 
-        let container = NSView()
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 432, height: 360))
+        container.autoresizingMask = [.width, .height]
         container.addSubview(stack)
+        let bottom = stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor)
+        bottom.priority = .defaultHigh
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             stack.topAnchor.constraint(equalTo: container.topAnchor),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor),
+            bottom,
         ])
         return container
     }
@@ -502,7 +521,7 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
                 handle = try FileHandle(forReadingFrom: url)
             } catch {
                 DispatchQueue.main.async {
-                    guard let self else { return }
+                    guard !flag.isCancelled, let self else { return }
                     self.sha256Field.stringValue = String(localized: "Unavailable")
                     self.md5Field.stringValue = String(localized: "Unavailable")
                     self.hashButton.isEnabled = true
@@ -520,7 +539,7 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
                     md5.update(data: chunk)
                 } catch {
                     DispatchQueue.main.async {
-                        guard let self else { return }
+                        guard !flag.isCancelled, let self else { return }
                         self.sha256Field.stringValue = String(localized: "Unavailable")
                         self.md5Field.stringValue = String(localized: "Unavailable")
                         self.copyShaButton.isEnabled = false
@@ -535,11 +554,12 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
             let shaHex = sha.finalize().map { String(format: "%02x", $0) }.joined()
             let md5Hex = md5.finalize().map { String(format: "%02x", $0) }.joined()
             DispatchQueue.main.async {
-                self?.sha256Field.stringValue = shaHex
-                self?.md5Field.stringValue = md5Hex
-                self?.copyShaButton.isEnabled = true
-                self?.copyMd5Button.isEnabled = true
-                self?.hashButton.isEnabled = true
+                guard !flag.isCancelled, let self else { return }
+                self.sha256Field.stringValue = shaHex
+                self.md5Field.stringValue = md5Hex
+                self.copyShaButton.isEnabled = true
+                self.copyMd5Button.isEnabled = true
+                self.hashButton.isEnabled = true
             }
         }
     }
@@ -597,13 +617,16 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 18, bottom: 16, right: 18)
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        let container = NSView()
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 432, height: 360))
+        container.autoresizingMask = [.width, .height]
         container.addSubview(stack)
+        let bottom = stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor)
+        bottom.priority = .defaultHigh
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             stack.topAnchor.constraint(equalTo: container.topAnchor),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor),
+            bottom,
         ])
         return container
     }
@@ -665,6 +688,7 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
             }
 
             for url in urls {
+                if flag.isCancelled { return }
                 let isFolder = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
                 if !isFolder {
                     add(url)
@@ -677,12 +701,19 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
                     if Date().timeIntervalSince(lastUpdate) > 0.2 {
                         lastUpdate = Date()
                         let snapshot = (bytes, allocated, fileCount, folderCount)
-                        DispatchQueue.main.async { self?.showSize(snapshot, done: false) }
+                        DispatchQueue.main.async {
+                            guard !flag.isCancelled, let self else { return }
+                            self.showSize(snapshot, done: false)
+                        }
                     }
                 }
             }
+            guard !flag.isCancelled else { return }
             let snapshot = (bytes, allocated, fileCount, folderCount)
-            DispatchQueue.main.async { self?.showSize(snapshot, done: true) }
+            DispatchQueue.main.async {
+                guard !flag.isCancelled, let self else { return }
+                self.showSize(snapshot, done: true)
+            }
         }
     }
 

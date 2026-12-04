@@ -511,3 +511,5 @@
 "Do you want to replace it?" = "是否要替换它？";
 "Invalid split volume size." = "分卷大小无效。";
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "请使用数字后跟 b、k、m、g 或 t（例如 100m）。";
+"%lld of %lld" = "第 %lld 项，共 %lld 项";
+"%lld of %lld: %@" = "第 %lld 项，共 %lld 项：%@";

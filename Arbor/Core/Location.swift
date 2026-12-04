@@ -125,6 +125,7 @@ extension URL {
 
     /// True when `self` is strictly inside `ancestor`.
     func isDescendant(of ancestor: URL) -> Bool {
+        guard isFileURL, ancestor.isFileURL else { return false }
         let base = ancestor.pathKey
         let path = pathKey
         if base == "/" { return path != "/" }

@@ -21,6 +21,7 @@ final class BrowserViewController: NSViewController {
     var pendingRename: URL?
     var renameBatch: [FileItem] = []
     var isStartingBatchRename = false
+    var isCommittingLocalRename = false
     var lastTypeSelect = Date.distantPast
     var quickLookURLs: [URL] = []
     var quickLookGeneration = 0
@@ -225,6 +226,13 @@ final class BrowserViewController: NSViewController {
         addressBar.delegate = self
         commandBar.delegate = self
         navigationPane.delegate = self
+        menuBar.onWillOpenMenu = { [weak self] in
+            guard let self else { return }
+            if let responder = self.view.window?.firstResponder as? NSView, responder.isDescendant(of: self.view) {
+                return
+            }
+            self.focusContent()
+        }
         statusBar.onViewModeSelected = { [weak self] mode in self?.setViewMode(mode) }
         applyMenuBarVisibility()
         applyStatusBarVisibility()
@@ -241,6 +249,7 @@ final class BrowserViewController: NSViewController {
             case .folder(let current):
                 if folders.contains(where: { $0.isSameItem(as: current) }) { self.reload() }
             case .search(let root, _):
+                guard !self.isCommittingLocalRename else { return }
                 let folderKeys = Set(folders.map(\.pathKey))
                 let relevant = folders.contains(where: { $0.isSameItem(as: root) || $0.isDescendant(of: root) })
                     || self.rawItems.contains(where: { folderKeys.contains($0.url.parentFolder.pathKey) })
@@ -424,7 +433,6 @@ final class BrowserViewController: NSViewController {
         rawItems = []
         items = []
         viewSettings = FolderViewStore.shared.settings(for: location)
-        updateChrome()
         navigationPane.reveal(location)
 
         switch location {
@@ -454,6 +462,7 @@ final class BrowserViewController: NSViewController {
             presenter?.show(items: [], context: presentationContext(), scrollToTop: true)
             reload(scrollToTop: true)
         }
+        updateChrome()
         selectionDidChange()
     }
 
@@ -801,6 +810,8 @@ final class BrowserViewController: NSViewController {
             watcher.watch(nil)
         } else if case .folder(let url) = location {
             watcher.watch(url)
+        } else if location.isTrash {
+            watcher.watch(TrashService.shared.trashURL)
         }
     }
 

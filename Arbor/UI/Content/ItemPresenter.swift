@@ -78,6 +78,10 @@ enum ItemToolTip {
     private static let cacheTTL: TimeInterval = 30
 
     static func text(for item: FileItem, includeFolderSize: Bool) -> String {
+        if item.isArchiveEntry {
+            if item.isFolder { return String(localized: "Type: \(item.kind)") }
+            return [String(localized: "Type: \(item.kind)"), String(localized: "Size: \(Format.bytes(item.size ?? 0))")].joined(separator: "\n")
+        }
         guard let folder = item.folderURL else {
             return [String(localized: "Type: \(item.kind)"), String(localized: "Size: \(Format.bytes(item.size ?? 0))"), String(localized: "Date modified: \(Format.date(item.modified))")].joined(separator: "\n")
         }
@@ -245,7 +249,7 @@ func selectBaseName(in field: NSTextField, item: FileItem, displayed: String) {
     guard let editor = field.currentEditor() else { return }
     let ns = displayed as NSString
     var length = ns.length
-    if !item.isFolder, !ns.pathExtension.isEmpty, !ns.deletingPathExtension.isEmpty {
+    if !item.isFolder, displayed == item.name, !ns.pathExtension.isEmpty, !ns.deletingPathExtension.isEmpty {
         length = (ns.deletingPathExtension as NSString).length
     }
     editor.selectedRange = NSRange(location: 0, length: length)
