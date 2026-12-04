@@ -43,6 +43,7 @@ final class GlobalHotKey {
     /// Registers the shortcut chosen in Folder Options. Returns false if another app already owns it.
     @discardableResult
     func apply(_ choice: HotKeyChoice) -> Bool {
+        if choice == currentChoice && (choice == .off || hotKey != nil) { return true }
         let previous = currentChoice
         if let hotKey {
             UnregisterEventHotKey(hotKey)

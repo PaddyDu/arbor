@@ -283,9 +283,9 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
 
     var isEditingPath: Bool { !pathField.isHidden }
 
-    func beginEditing() {
+    func beginEditing(initialText: String? = nil) {
         autocompleteGeneration += 1
-        pathField.stringValue = location.editablePath
+        pathField.stringValue = initialText ?? location.editablePath
         lastTypedLength = (pathField.stringValue as NSString).length
         pathField.isHidden = false
         breadcrumbs.isHidden = true
@@ -331,8 +331,7 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
             if delegate?.addressBarSubmit(path: text) == false {
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
-                    self.beginEditing()
-                    self.pathField.stringValue = text
+                    self.beginEditing(initialText: text)
                 }
             }
             return

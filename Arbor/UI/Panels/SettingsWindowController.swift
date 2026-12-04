@@ -56,7 +56,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func loadDraft() {
-        draft = Dictionary(uniqueKeysWithValues: FolderOption.allCases.map { ($0, Preferences.shared[$0]) })
+        draft = Dictionary(uniqueKeysWithValues: FolderOption.dialogOptions.map { ($0, Preferences.shared[$0]) })
         draftStart = Preferences.shared.startLocation
         draftLanguage = Preferences.shared.appLanguage
         draftHotKey = Preferences.shared.hotKey
@@ -108,7 +108,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         card.boxType = .custom
         card.cornerRadius = 10
         card.borderWidth = 0.75
-        card.borderColor = .separatorColor.withAlphaComponent(0.45)
+        card.borderColor = NSColor(name: nil) { appearance in
+            var resolved = NSColor.separatorColor
+            appearance.performAsCurrentDrawingAppearance {
+                resolved = NSColor.separatorColor.withAlphaComponent(0.45)
+            }
+            return resolved
+        }
         card.fillColor = .clear
         card.contentViewMargins = .zero
         card.translatesAutoresizingMaskIntoConstraints = false

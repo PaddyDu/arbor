@@ -31,8 +31,8 @@ struct NewItemTemplate: Hashable {
 enum NewItemTemplates {
     /// User-customizable templates folder: drop any file here to add it to "New ▸".
     static var templatesFolderURL: URL {
-        FileManager.default.realHomeDirectory
-            .appendingPathComponent("Library/Application Support/Arbor/Templates", isDirectory: true)
+        FileManager.default.appSupportDirectory
+            .appendingPathComponent("Arbor/Templates", isDirectory: true)
     }
 
     static func availableTemplates(

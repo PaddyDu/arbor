@@ -464,10 +464,12 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
             deferredShow = nil
             show(items: deferred.items, context: deferred.context, scrollToTop: false)
         }
-        // Return focus to the grid unless the user clicked into another text field.
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !(self.view.window?.firstResponder is NSTextView) else { return }
-            self.view.window?.makeFirstResponder(self.collectionView)
+        // Return focus to the grid only if focus stayed on the closed editor/window.
+        DispatchQueue.main.async { [weak self, weak field] in
+            guard let self, let window = self.view.window else { return }
+            let fr = window.firstResponder
+            guard fr == nil || fr === window || fr === field else { return }
+            window.makeFirstResponder(self.collectionView)
         }
     }
 
@@ -628,11 +630,12 @@ final class ExplorerCollectionView: NSCollectionView {
 
     override func mouseDown(with event: NSEvent) {
         let singleClickMode = isSingleClickMode()
+        let wasEditing = window?.firstResponder is NSText
         let start = NSEvent.mouseLocation
         let path = indexPathForItem(at: convert(event.locationInWindow, from: nil))
         super.mouseDown(with: event)
         let plain = event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty
-        if singleClickMode {
+        if singleClickMode, !wasEditing {
             let end = NSEvent.mouseLocation
             if plain, event.clickCount == 1, let path, hypot(end.x - start.x, end.y - start.y) < 4 { onSingleClickOpen?(path) }
         } else if event.clickCount == 2, let path {
@@ -669,6 +672,7 @@ final class ExplorerCollectionView: NSCollectionView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
         let hitPath = indexPathForItem(at: point)
         if let path = hitPath {
@@ -681,7 +685,6 @@ final class ExplorerCollectionView: NSCollectionView {
             deselectAll(nil)
             delegate?.collectionView?(self, didDeselectItemsAt: old)
         }
-        window?.makeFirstResponder(self)
         return menuProvider?(hitPath != nil)
     }
 
@@ -810,6 +813,10 @@ final class IconItemView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     private func applyStyle() {
+        let singleLine = style != .grid
+        titleField.usesSingleLineMode = singleLine
+        titleField.cell?.wraps = !singleLine
+        titleField.cell?.isScrollable = singleLine
         switch style {
         case .grid:
             titleField.alignment = .center
@@ -827,11 +834,16 @@ final class IconItemView: NSView {
     }
 
     func setEditing(_ editing: Bool) {
+        let singleLine = style != .grid
+        titleField.usesSingleLineMode = singleLine
+        titleField.cell?.wraps = !singleLine
         titleField.isEditable = editing
         titleField.isSelectable = editing
         titleField.drawsBackground = editing
         titleField.backgroundColor = editing ? .textBackgroundColor : .clear
         titleField.isBordered = editing
+        titleField.lineBreakMode = editing && singleLine ? .byClipping : (singleLine ? .byTruncatingTail : .byWordWrapping)
+        titleField.cell?.isScrollable = editing && singleLine
         tagDotsView.isHidden = editing || (tagDotsView.image == nil)
         if !editing { updateDecorations() }
     }

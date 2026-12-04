@@ -104,7 +104,13 @@ final class PropertiesWindowController: NSWindowController, NSWindowDelegate {
         card.boxType = .custom
         card.cornerRadius = 10
         card.borderWidth = 0.75
-        card.borderColor = .separatorColor.withAlphaComponent(0.45)
+        card.borderColor = NSColor(name: nil) { appearance in
+            var resolved = NSColor.separatorColor
+            appearance.performAsCurrentDrawingAppearance {
+                resolved = NSColor.separatorColor.withAlphaComponent(0.45)
+            }
+            return resolved
+        }
         card.fillColor = .clear
         card.contentViewMargins = .zero
         card.translatesAutoresizingMaskIntoConstraints = false

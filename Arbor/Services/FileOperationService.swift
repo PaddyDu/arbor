@@ -264,8 +264,8 @@ final class FileOperationService {
     func trash(_ urls: [URL], window: NSWindow?) {
         let urls = TransferPlanner.pruneDescendants(urls)
         guard !urls.isEmpty else { return }
-        let title = "Moving \(Format.items(urls.count)) to the Trash"
-        run(urls.map { .trash($0) }, actionName: "Delete", progressTitle: title, window: window, presentErrors: false) { [weak self] changes, error in
+        let title = String(localized: "Moving \(Format.items(urls.count)) to the Trash")
+        run(urls.map { .trash($0) }, actionName: String(localized: "Delete"), progressTitle: title, window: window, presentErrors: false) { [weak self] changes, error in
             guard let self, let error else { return }
             let done = Set(changes.compactMap { change -> String? in
                 if case .trashed(let original, _) = change { return original.pathKey }
@@ -301,15 +301,15 @@ final class FileOperationService {
         if confirm {
             let alert = NSAlert()
             alert.messageText = urls.count == 1
-                ? "Are you sure you want to permanently delete “\(first.lastPathComponent)”?"
-                : "Are you sure you want to permanently delete these \(urls.count) items?"
+                ? String(localized: "Are you sure you want to permanently delete “\(first.lastPathComponent)”?")
+                : String(localized: "Are you sure you want to permanently delete these \(urls.count) items?")
             alert.informativeText = String(localized: "You can't undo this action.")
             alert.alertStyle = .warning
             alert.addButton(withTitle: String(localized: "Delete"))
             alert.addButton(withTitle: String(localized: "Cancel"))
             guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
-        run(urls.map { .remove($0) }, actionName: "Delete", progressTitle: "Deleting \(Format.items(urls.count))", window: window) { _, _ in
+        run(urls.map { .remove($0) }, actionName: String(localized: "Delete"), progressTitle: String(localized: "Deleting \(Format.items(urls.count))"), window: window) { _, _ in
             let removed = urls.filter { !Self.pathExists($0) }
             if removed.contains(where: { $0.parentFolder.isAnyTrashFolder }) {
                 TrashService.shared.forget(removed)
@@ -365,7 +365,7 @@ final class FileOperationService {
         } else {
             ops = [.move(url, destination)]
         }
-        let changes = runAtomicRenames(ops, actionName: "Rename", window: window)
+        let changes = runAtomicRenames(ops, actionName: String(localized: "Rename"), window: window)
         return changes.count == ops.count ? destination : nil
     }
 
@@ -403,24 +403,24 @@ final class FileOperationService {
             secondPass.append(.move(temp, candidate.to))
             results.append(candidate)
         }
-        let changes = runAtomicRenames(firstPass + secondPass, actionName: "Rename", window: window)
+        let changes = runAtomicRenames(firstPass + secondPass, actionName: String(localized: "Rename"), window: window)
         return changes.count == firstPass.count * 2 ? results : []
     }
 
     func newFolder(in folder: URL, window: NSWindow?) -> URL? {
-        let name = NameGenerator.uniqueName(base: "New folder", ext: nil) {
+        let name = NameGenerator.uniqueName(base: String(localized: "New Folder"), ext: nil) {
             Self.pathExists(folder.appendingPathComponent($0))
         }
         let url = folder.appendingPathComponent(name, isDirectory: true)
-        return runNow([.createFolder(url)], actionName: "New Folder", window: window).isEmpty ? nil : url
+        return runNow([.createFolder(url)], actionName: String(localized: "New Folder"), window: window).isEmpty ? nil : url
     }
 
     func newTextDocument(in folder: URL, window: NSWindow?) -> URL? {
-        let name = NameGenerator.uniqueName(base: "New Text Document", ext: "txt") {
+        let name = NameGenerator.uniqueName(base: String(localized: "New Text Document"), ext: "txt") {
             Self.pathExists(folder.appendingPathComponent($0))
         }
         let url = folder.appendingPathComponent(name)
-        return runNow([.createFile(url)], actionName: "New Text Document", window: window).isEmpty ? nil : url
+        return runNow([.createFile(url)], actionName: String(localized: "New Text Document"), window: window).isEmpty ? nil : url
     }
 
     func newFile(from template: NewItemTemplate, in folder: URL, window: NSWindow?) -> URL? {
@@ -506,10 +506,8 @@ final class FileOperationService {
                 case .success(let destination):
                     service.didApply([.created(destination)], actionName: String(localized: "Compress"))
                     if options.deleteAfterCompression {
-                        let resolvedDest = destination.resolvingSymlinksInPath()
                         let toTrash = urls.filter {
-                            let resolvedSource = $0.resolvingSymlinksInPath()
-                            return !resolvedSource.isSameItem(as: resolvedDest) && !resolvedDest.isDescendant(of: resolvedSource)
+                            !$0.isSameFileSystemItem(as: destination) && !destination.isFileSystemDescendant(of: $0)
                         }
                         if !toTrash.isEmpty { service.trash(toTrash, window: window) }
                     }

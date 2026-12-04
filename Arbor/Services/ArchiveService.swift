@@ -341,10 +341,8 @@ enum ArchiveService {
 
         // Write archive to a temporary staging directory first so existing destination files aren't lost if compression fails.
         // When compressing into a source folder or descendant, stage in system temp to avoid self-archiving recursion.
-        let resolvedDestFolder = options.destinationFolder.resolvingSymlinksInPath()
         let stagesInsideSource = sources.contains {
-            let resolvedSource = $0.resolvingSymlinksInPath()
-            return resolvedDestFolder.isSameItem(as: resolvedSource) || resolvedDestFolder.isDescendant(of: resolvedSource)
+            options.destinationFolder.isSameFileSystemItem(as: $0) || options.destinationFolder.isFileSystemDescendant(of: $0)
         }
         let outStagingDir = (stagesInsideSource ? fm.temporaryDirectory : options.destinationFolder)
             .appendingPathComponent(".arbor-tmp-\(UUID().uuidString)", isDirectory: true)
@@ -363,7 +361,7 @@ enum ArchiveService {
                 if options.level != .store && options.method != .copy {
                     args.append("-m0=\(options.method.rawValue)")
                     if !options.dictionarySize.isEmpty, [.lzma2, .lzma, .ppmd].contains(options.method) {
-                        args.append("-md=\(options.dictionarySize)")
+                        args.append(options.method == .ppmd ? "-mmem=\(options.dictionarySize)" : "-md=\(options.dictionarySize)")
                     }
                     args.append(options.solidArchive ? "-ms=on" : "-ms=off")
                 } else if options.method == .copy {
@@ -742,7 +740,7 @@ enum ArchiveService {
         guard let format = ArchiveFormat.detect(for: archive) else { throw CocoaError(.fileReadCorruptFile) }
         let listedEntries: [ArchiveEntryMeta]?
         do {
-            listedEntries = try rawEntryPathsAndSizes(archive: archive, format: format, password: password, includeZipLinkTargets: true)
+            listedEntries = try rawEntryPathsAndSizes(archive: archive, format: format, password: password, includeLinkTargets: true)
         } catch let error as CocoaError where error.code == .fileReadCorruptFile {
             // Encrypted 7z headers fail listing without a password; allow `extract` to trigger the password prompt only in that case.
             let allowEncryptedHeaderRetry = format == .sevenZip && (password == nil || password?.isEmpty == true)
@@ -833,7 +831,7 @@ enum ArchiveService {
             }
         }
 
-        let entries = try rawEntryPathsAndSizes(archive: archive, format: format, includeZipLinkTargets: format == .zip)
+        let entries = try rawEntryPathsAndSizes(archive: archive, format: format, includeLinkTargets: format == .zip || format == .sevenZip)
         try validateArchiveEntries(entries)
 
         // Preserve `./` prefixes (including implicit directories synthesized from `./Sub/file.txt`).
@@ -1010,11 +1008,24 @@ enum ArchiveService {
         path.split(separator: "/").filter { !$0.isEmpty && $0 != "." && $0 != ".." }.joined(separator: "/")
     }
 
+    private static let zipInfoHeaderRegex = try! NSRegularExpression(
+        pattern: #"^Zip file size:\s+\d+\s+bytes,\s+number of entries:\s+(\d+)\s*$"#
+    )
+    private static let zipInfoFooterRegex = try! NSRegularExpression(
+        pattern: #"^\d+\s+files?,\s+\d+\s+bytes uncompressed,\s+\d+\s+bytes compressed:"#
+    )
+    private static let zipInfoEntryRegex = try! NSRegularExpression(
+        pattern: #"^(.+?)\s+\d+\.\d+\s+(\S+)\s+(\d+)\s+\S+\s+\d+\s+\S+\s+(?:\d{2}-(?:[A-Za-z]{3}|\d{3})-\d{2}|\?\?-\?\?\?-\?\?)\s+(?:\d{2}:\d{2}|\?\?:\?\?)\s(.*)$"#
+    )
+    private static let posixModeRegex = try! NSRegularExpression(
+        pattern: #"(?:^|\s)([-dlcbps][rwxstST-]{9})(?:\s|$)"#
+    )
+
     static func rawEntryPathsAndSizes(
         archive: URL,
         format: ArchiveFormat,
         password: String? = nil,
-        includeZipLinkTargets: Bool = false
+        includeLinkTargets: Bool = false
     ) throws -> [ArchiveEntryMeta] {
         switch format {
         case .zip:
@@ -1025,29 +1036,64 @@ enum ArchiveService {
                 return []
             }
             guard result.status == 0 else { throw CocoaError(.fileReadCorruptFile) }
-            var rawEntries: [(first: Character, name: String, size: Int64, normKey: String?)] = []
+            var expectedCount: Int?
+            var reachedFooter = false
+            var rawEntries: [(isSymlink: Bool, name: String, size: Int64, normKey: String?)] = []
             var pathCounts: [String: Int] = [:]
-            for line in result.stdout.split(separator: "\n") {
-                let s = String(line)
-                guard let first = s.first, "-dl?pbcs".contains(first) else { continue }
-                let parts = s.split(separator: " ", maxSplits: 9, omittingEmptySubsequences: true)
-                guard parts.count >= 10 else { continue }
-                let size = Int64(parts[3]) ?? 0
-                var name = String(parts[9])
-                if first == "d" && !name.hasSuffix("/") {
+            for rawLine in result.stdout.split(separator: "\n", omittingEmptySubsequences: false) {
+                let s = String(rawLine)
+                if s.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+                let fullRange = NSRange(s.startIndex..., in: s)
+                if expectedCount == nil {
+                    if let hMatch = zipInfoHeaderRegex.firstMatch(in: s, options: [], range: fullRange),
+                       hMatch.numberOfRanges == 2,
+                       let cRange = Range(hMatch.range(at: 1), in: s),
+                       let parsedCount = Int(s[cRange]) {
+                        expectedCount = parsedCount
+                    }
+                    continue
+                }
+                if reachedFooter { continue }
+                if zipInfoFooterRegex.firstMatch(in: s, options: [], range: fullRange) != nil {
+                    reachedFooter = true
+                    continue
+                }
+                guard let match = zipInfoEntryRegex.firstMatch(in: s, options: [], range: fullRange),
+                      match.numberOfRanges == 5,
+                      let attrRange = Range(match.range(at: 1), in: s),
+                      let osRange = Range(match.range(at: 2), in: s),
+                      let sizeRange = Range(match.range(at: 3), in: s),
+                      let nameRange = Range(match.range(at: 4), in: s),
+                      let size = Int64(s[sizeRange]) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                let attr = String(s[attrRange]).trimmingCharacters(in: .whitespaces)
+                let os = String(s[osRange]).lowercased()
+                var name = String(s[nameRange])
+                let attrNSRange = NSRange(attr.startIndex..., in: attr)
+                let isPosixMode = posixModeRegex.firstMatch(in: attr, options: [], range: attrNSRange) != nil
+                if isPosixMode, let first = attr.first, "cbps".contains(first) {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                let isSymlink = isPosixMode && attr.hasPrefix("l")
+                let isDir = name.hasSuffix("/") || (isPosixMode && attr.hasPrefix("d")) || (os == "fat" && attr.hasPrefix("d"))
+                if isDir && !name.hasSuffix("/") {
                     name += "/"
                 }
                 let normKey = cleanRelativeComponents(name)?.joined(separator: "/").lowercased()
                 if let normKey {
                     pathCounts[normKey, default: 0] += 1
                 }
-                rawEntries.append((first, name, size, normKey))
+                rawEntries.append((isSymlink, name, size, normKey))
+            }
+            guard let expectedCount, rawEntries.count == expectedCount else {
+                throw CocoaError(.fileReadCorruptFile)
             }
             var entries: [ArchiveEntryMeta] = []
             entries.reserveCapacity(rawEntries.count)
             for item in rawEntries {
                 var linkTarget: String?
-                if item.first == "l" && includeZipLinkTargets {
+                if item.isSymlink && includeLinkTargets {
                     guard let normKey = item.normKey,
                           pathCounts[normKey, default: 0] == 1,
                           item.size > 0,
@@ -1082,8 +1128,40 @@ enum ArchiveService {
             return entries
         case .sevenZip:
             let passArg = "-p\(password ?? "")"
-            if let bin = sevenZipExecutablePath(), let slt = try? runOutput(bin, ["l", "-slt", passArg, archive.path]) {
-                return parseSevenZipSLT(slt)
+            if let bin = sevenZipExecutablePath(), let slt = try? runOutput(bin, ["l", "-slt", passArg, "--", archive.path]) {
+                let parsed = parseSevenZipSLTEntries(slt)
+                guard includeLinkTargets else { return parsed.map(\.meta) }
+                var pathCounts: [String: Int] = [:]
+                for item in parsed {
+                    if let key = cleanRelativeComponents(item.meta.path)?.joined(separator: "/").lowercased() {
+                        pathCounts[key, default: 0] += 1
+                    }
+                }
+                var result: [ArchiveEntryMeta] = []
+                result.reserveCapacity(parsed.count)
+                for item in parsed {
+                    var meta = item.meta
+                    if item.invalidSpecial {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    if item.needsTarget {
+                        guard let key = cleanRelativeComponents(meta.path)?.joined(separator: "/").lowercased(),
+                              pathCounts[key, default: 0] == 1,
+                              meta.size > 0,
+                              meta.size <= Int64(PATH_MAX) else {
+                            throw CocoaError(.fileReadCorruptFile)
+                        }
+                        let targetRes = try runOutputWithStatus(bin, ["x", "-so", "-y", passArg, "-i!\(meta.path)", "--", archive.path])
+                        guard targetRes.status == 0,
+                              targetRes.stdoutData.count == Int(meta.size),
+                              !targetRes.stdoutData.contains(0) else {
+                            throw CocoaError(.fileReadCorruptFile)
+                        }
+                        meta.linkTarget = targetRes.stdout
+                    }
+                    result.append(meta)
+                }
+                return result
             }
             return try parseTarList(archive)
         case .tar, .tarGz, .tarBz2, .tarXz:
@@ -1100,7 +1178,10 @@ enum ArchiveService {
 
     static func parseTarList(_ archive: URL) throws -> [ArchiveEntryMeta] {
         var env = ProcessInfo.processInfo.environment
-        env["LC_ALL"] = "C"
+        env.removeValue(forKey: "LC_ALL")
+        env["LC_TIME"] = "C"
+        env["LC_MESSAGES"] = "C"
+        env["LC_CTYPE"] = "UTF-8"
         let out = try runOutput("/usr/bin/tar", ["--numeric-owner", "-tvf", archive.path], env: env)
         return parseTarListOutput(out, numericOwner: true)
     }
@@ -1154,21 +1235,46 @@ enum ArchiveService {
     }
 
     private static func parseSevenZipSLT(_ output: String) -> [ArchiveEntryMeta] {
-        var entries: [ArchiveEntryMeta] = []
+        parseSevenZipSLTEntries(output).map(\.meta)
+    }
+
+    private static func parseSevenZipSLTEntries(_ output: String) -> [(meta: ArchiveEntryMeta, needsTarget: Bool, invalidSpecial: Bool)] {
+        var entries: [(meta: ArchiveEntryMeta, needsTarget: Bool, invalidSpecial: Bool)] = []
         var inBody = false
         var currentPath: String?
         var currentSize: Int64 = 0
         var isFolder = false
+        var isSymlinkMode = false
+        var invalidSpecial = false
         var linkTarget: String?
         var isHardLink = false
 
+        func inspectPosixMode(in rawValue: String) {
+            let range = NSRange(rawValue.startIndex..., in: rawValue)
+            if let match = posixModeRegex.firstMatch(in: rawValue, options: [], range: range),
+               let tokenRange = Range(match.range(at: 1), in: rawValue) {
+                let first = rawValue[tokenRange].first
+                if let first, "cbps".contains(first) {
+                    invalidSpecial = true
+                } else if first == "l" {
+                    isSymlinkMode = true
+                } else if first == "d" {
+                    isFolder = true
+                }
+            }
+        }
+
         func flush() {
             if let p = currentPath, !p.isEmpty {
-                entries.append((isFolder && !p.hasSuffix("/") ? p + "/" : p, currentSize, linkTarget, isHardLink))
+                let path = isFolder && !p.hasSuffix("/") ? p + "/" : p
+                let needsTarget = isSymlinkMode && linkTarget == nil && !isHardLink
+                entries.append(((path, currentSize, linkTarget, isHardLink), needsTarget, invalidSpecial))
             }
             currentPath = nil
             currentSize = 0
             isFolder = false
+            isSymlinkMode = false
+            invalidSpecial = false
             linkTarget = nil
             isHardLink = false
         }
@@ -1190,6 +1296,10 @@ enum ArchiveService {
                 currentSize = Int64(line.dropFirst(7).trimmingCharacters(in: .whitespaces)) ?? 0
             } else if line.hasPrefix("Folder = +") {
                 isFolder = true
+            } else if line.hasPrefix("Attributes = ") {
+                inspectPosixMode(in: String(line.dropFirst(13)))
+            } else if line.hasPrefix("Mode = ") {
+                inspectPosixMode(in: String(line.dropFirst(7)))
             } else if line.hasPrefix("Symbolic Link = ") {
                 linkTarget = String(line.dropFirst(16))
             } else if line.hasPrefix("Hard Link = ") {

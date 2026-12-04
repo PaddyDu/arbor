@@ -10,7 +10,7 @@ protocol ThisMacDelegate: AnyObject {
 final class ThisMacViewController: NSViewController {
     weak var delegate: ThisMacDelegate?
     private let stack = NSStackView()
-    private var tiles: [TileView] = []
+    private(set) var tiles: [TileView] = []
     private var documentView: ThisMacDocumentView?
     private(set) var selectedURL: URL?
 
@@ -135,6 +135,7 @@ final class ThisMacViewController: NSViewController {
                 self.select(tile.url)
                 return self.delegate?.thisMac(self, menuFor: tile.url, isVolume: tile.volume != nil)
             }
+            tile.frame = NSRect(origin: .zero, size: tileSize)
             flow.addSubview(tile)
         }
         stack.addArrangedSubview(flow)
@@ -197,7 +198,6 @@ final class FlowView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func layout() {
-        super.layout()
         var x: CGFloat = 0
         var y: CGFloat = 0
         for view in subviews {
@@ -210,6 +210,7 @@ final class FlowView: NSView {
         }
         let height = subviews.isEmpty ? 0 : y + tileSize.height
         if heightConstraint.constant != height { heightConstraint.constant = height }
+        super.layout()
     }
 }
 
@@ -228,7 +229,11 @@ final class TileView: NSView {
     init(url: URL, title: String, subtitle: String?, volume: VolumeInfo?, icon customIcon: NSImage? = nil) {
         self.url = url
         self.volume = volume
-        super.init(frame: .zero)
+        let initialSize = NSSize(
+            width: ThisMacViewController.columnWidth,
+            height: (volume != nil || subtitle != nil) ? 68 : 58
+        )
+        super.init(frame: NSRect(origin: .zero, size: initialSize))
         let icon = NSImageView(image: customIcon ?? IconCache.icon(for: url))
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.translatesAutoresizingMaskIntoConstraints = false

@@ -513,3 +513,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "请使用数字后跟 b、k、m、g 或 t（例如 100m）。";
 "%lld of %lld" = "第 %lld 项，共 %lld 项";
 "%lld of %lld: %@" = "第 %lld 项，共 %lld 项：%@";
+"Moving %@ to the Trash" = "正在将 %@ 移到废纸篓";
+"Are you sure you want to permanently delete “%@”?" = "确定要永久删除“%@”吗？";
+"Are you sure you want to permanently delete these %lld items?" = "确定要永久删除这 %lld 个项目吗？";
+"Deleting %@" = "正在删除 %@";

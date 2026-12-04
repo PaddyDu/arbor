@@ -614,7 +614,14 @@ private final class SectionHeaderCellView: NSTableCellView {
     init(identifier: NSUserInterfaceItemIdentifier) {
         super.init(frame: .zero)
         self.identifier = identifier
-        let label = NSTextField.label("", size: 11, weight: .semibold, color: NSColor.secondaryLabelColor.withAlphaComponent(0.78))
+        let headerColor = NSColor(name: nil) { appearance in
+            var resolved = NSColor.secondaryLabelColor
+            appearance.performAsCurrentDrawingAppearance {
+                resolved = NSColor.secondaryLabelColor.withAlphaComponent(0.78)
+            }
+            return resolved
+        }
+        let label = NSTextField.label("", size: 11, weight: .semibold, color: headerColor)
         addSubview(label)
         textField = label
         NSLayoutConstraint.activate([

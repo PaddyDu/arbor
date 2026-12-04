@@ -268,9 +268,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         openTab(location, from: targetTabHost())
     }
 
+    private var activeBrowserWindow: NSWindow? {
+        if let key = NSApp.keyWindow, key.windowController is BrowserWindowController { return key }
+        if let main = NSApp.mainWindow, main.windowController is BrowserWindowController { return main }
+        return nil
+    }
+
     /// Close all other tabs in the current window's tab group.
     @objc func closeOtherTabs(_ sender: Any?) {
-        guard let current = NSApp.keyWindow, let tabs = current.tabbedWindows else { return }
+        guard let current = activeBrowserWindow, let tabs = current.tabbedWindows else { return }
         for tab in tabs where tab !== current {
             tab.performClose(nil)
         }
@@ -278,7 +284,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// ⌥⌘2: toggle Dual-Pane split view in the active window.
     @objc func toggleDualPane(_ sender: Any?) {
-        guard let controller = (NSApp.keyWindow ?? NSApp.mainWindow)?.windowController as? BrowserWindowController else { return }
+        guard let controller = activeBrowserWindow?.windowController as? BrowserWindowController else { return }
         controller.toggleDualPane()
     }
 
@@ -292,9 +298,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case #selector(duplicateTab(_:)):
             return tabsOn && frontmostBrowser != nil
         case #selector(closeOtherTabs(_:)):
-            return tabsOn && (NSApp.keyWindow?.tabbedWindows?.count ?? 0) > 1
+            return tabsOn && (activeBrowserWindow?.tabbedWindows?.count ?? 0) > 1
         case #selector(toggleDualPane(_:)):
-            let controller = (NSApp.keyWindow ?? NSApp.mainWindow)?.windowController as? BrowserWindowController
+            let controller = activeBrowserWindow?.windowController as? BrowserWindowController
             menuItem.state = controller?.isDualPaneVisible == true ? .on : .off
             return controller != nil
         default:

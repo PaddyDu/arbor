@@ -512,3 +512,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "請使用數字後接 b、k、m、g 或 t（例如 100m）。";
 "%lld of %lld" = "第 %lld 項，共 %lld 項";
 "%lld of %lld: %@" = "第 %lld 項，共 %lld 項：%@";
+"Moving %@ to the Trash" = "正在將 %@ 移至垃圾桶";
+"Are you sure you want to permanently delete “%@”?" = "確定要永久刪除「%@」嗎？";
+"Are you sure you want to permanently delete these %lld items?" = "確定要永久刪除這 %lld 個項目嗎？";
+"Deleting %@" = "正在刪除 %@";

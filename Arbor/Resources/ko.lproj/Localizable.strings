@@ -512,3 +512,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "숫자 뒤에 b, k, m, g 또는 t를 입력하세요 (예: 100m).";
 "%lld of %lld" = "%lld / %lld";
 "%lld of %lld: %@" = "%lld / %lld: %@";
+"Moving %@ to the Trash" = "%@을(를) 휴지통으로 이동하는 중";
+"Are you sure you want to permanently delete “%@”?" = "“%@”을(를) 영구적으로 삭제하시겠습니까?";
+"Are you sure you want to permanently delete these %lld items?" = "이 %lld개의 항목을 영구적으로 삭제하시겠습니까?";
+"Deleting %@" = "%@ 삭제 중";

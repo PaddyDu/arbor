@@ -512,3 +512,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Usa un número seguido de b, k, m, g o t (por ejemplo, 100m).";
 "%lld of %lld" = "%lld de %lld";
 "%lld of %lld: %@" = "%lld de %lld: %@";
+"Moving %@ to the Trash" = "Moviendo %@ a la Papelera";
+"Are you sure you want to permanently delete “%@”?" = "¿Está seguro de que desea eliminar “%@” de forma permanente?";
+"Are you sure you want to permanently delete these %lld items?" = "¿Está seguro de que desea eliminar estos %lld elementos de forma permanente?";
+"Deleting %@" = "Eliminando %@";

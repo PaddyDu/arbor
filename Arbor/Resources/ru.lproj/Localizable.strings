@@ -512,3 +512,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Укажите число с суффиксом b, k, m, g или t (например, 100m).";
 "%lld of %lld" = "%lld из %lld";
 "%lld of %lld: %@" = "%lld из %lld: %@";
+"Moving %@ to the Trash" = "Перемещение «%@» в Корзину";
+"Are you sure you want to permanently delete “%@”?" = "Вы действительно хотите безвозвратно удалить «%@»?";
+"Are you sure you want to permanently delete these %lld items?" = "Вы действительно хотите безвозвратно удалить эти элементы (%lld)?";
+"Deleting %@" = "Удаление %@";

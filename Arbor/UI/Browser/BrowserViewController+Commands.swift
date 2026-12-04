@@ -686,6 +686,7 @@ extension BrowserViewController: NSMenuItemValidation {
         guard let volume = targetURLs(sender).first else { return }
         do {
             try NSWorkspace.shared.unmountAndEjectDevice(at: volume)
+            VolumeService.invalidateCache()
             NotificationCenter.default.post(name: .arborVolumesChanged, object: nil)
         } catch {
             FileOperationService.shared.present(error, window: view.window)

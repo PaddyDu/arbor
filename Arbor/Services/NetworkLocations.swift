@@ -118,6 +118,7 @@ enum NetworkLocations {
         let status = NetFSMountURLAsync(url as CFURL, nil, nil, nil, nil, nil, &request, DispatchQueue.main) { status, _, mountpoints in
             let points = (mountpoints as? [String]) ?? []
             if status == 0, let first = points.first {
+                VolumeService.invalidateCache()
                 NotificationCenter.default.post(name: .arborVolumesChanged, object: nil)
                 completion(.success(URL(fileURLWithPath: first, isDirectory: true).normalizedFolder))
             } else if status == Int32(ECANCELED) || status == Int32(userCanceledErr) {

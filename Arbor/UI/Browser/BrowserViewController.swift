@@ -15,6 +15,8 @@ final class BrowserViewController: NSViewController {
     private var loadGeneration = 0
     private var loadTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
+    private var isWatchingPaused = false
+    private var needsPreferencesRefreshOnResume = false
     private(set) var isBusy = false { didSet { statusBar.setBusy(isBusy) } }
     private var pendingSelection: Set<URL> = []
     private var pendingSelectionDeadline = Date.distantPast
@@ -243,7 +245,7 @@ final class BrowserViewController: NSViewController {
             self?.preferencesChanged()
         })
         observers.append(center.addObserver(forName: .arborFoldersChanged, object: nil, queue: .main) { [weak self] note in
-            guard let self else { return }
+            guard let self, !self.isWatchingPaused else { return }
             let folders = note.userInfo?["folders"] as? [URL] ?? []
             switch self.location {
             case .folder(let current):
@@ -300,6 +302,16 @@ final class BrowserViewController: NSViewController {
                 Preferences.shared.showDetailsPane = false
                 if previous == .preview { self.previewPane.show([]) }
                 if previous == .details { self.detailsPane.cancelPendingWork() }
+            } else if !self.previewSplitItem.isCollapsed, previous == .none {
+                let restored: SidePaneMode = self.sidePaneHost.current === self.detailsPane ? .details : .preview
+                if self.sidePaneHost.current == nil {
+                    self.sidePaneHost.show(restored == .details ? self.detailsPane : self.previewPane)
+                }
+                self.sidePaneMode = restored
+                Preferences.shared.showPreviewPane = restored == .preview
+                Preferences.shared.showDetailsPane = restored == .details
+                let count = self.location.isThisMac ? self.thisMacController.itemCount : self.items.count
+                self.updateSidePane(selection: self.selectedContentItems, totalCount: count)
             }
             self.updateCommandStates()
         })
@@ -434,6 +446,8 @@ final class BrowserViewController: NSViewController {
         items = []
         viewSettings = FolderViewStore.shared.settings(for: location)
         navigationPane.reveal(location)
+        let hadContentFocus = presenter?.containsFirstResponder == true
+            || (view.window?.firstResponder as? NSView)?.isDescendant(of: contentHost.view) == true
 
         switch location {
         case .thisMac:
@@ -444,6 +458,9 @@ final class BrowserViewController: NSViewController {
             thisMacController.reload()
             if let selected = pendingSelection.first { thisMacController.select(selected) }
             pendingSelection = []
+            if hadContentFocus || view.window?.firstResponder === view.window {
+                thisMacController.focusContent()
+            }
         case .folder(let url):
             // Start watching only after DirectoryLoader.load succeeds so TCC-protected folders
             // (Desktop, Documents, Downloads) prompt cleanly on the background load thread.
@@ -566,7 +583,7 @@ final class BrowserViewController: NSViewController {
                 self.isBusy = false
                 switch result {
                 case .success(let loaded):
-                    self.watcher.watch(url)
+                    if !self.isWatchingPaused { self.watcher.watch(url) }
                     self.rawItems = loaded
                     self.contentHost.setMessage(nil)
                     self.applyItems(scrollToTop: scrollToTop)
@@ -785,14 +802,32 @@ final class BrowserViewController: NSViewController {
 
     private func preferencesChanged() {
         IconCache.invalidate()
-        viewSettings = FolderViewStore.shared.settings(for: location)
-        if !location.isThisMac { installPresenter() }
         applyMenuBarVisibility()
         applyStatusBarVisibility()
+        guard !isWatchingPaused else {
+            needsPreferencesRefreshOnResume = true
+            return
+        }
+        needsPreferencesRefreshOnResume = false
+        viewSettings = FolderViewStore.shared.settings(for: location)
+        if !location.isThisMac { installPresenter() }
         updateChrome()
         let count = location.isThisMac ? thisMacController.itemCount : items.count
         updateSidePane(selection: selectedContentItems, totalCount: count)
         reload()
+    }
+
+    func resumeFromPause() {
+        setWatchingPaused(false)
+        if needsPreferencesRefreshOnResume {
+            needsPreferencesRefreshOnResume = false
+            viewSettings = FolderViewStore.shared.settings(for: location)
+            if !location.isThisMac { installPresenter() }
+            let count = location.isThisMac ? thisMacController.itemCount : items.count
+            updateSidePane(selection: selectedContentItems, totalCount: count)
+        }
+        reload()
+        updateChrome()
     }
 
     // MARK: Panes
@@ -806,7 +841,10 @@ final class BrowserViewController: NSViewController {
     }
 
     func setWatchingPaused(_ paused: Bool) {
+        isWatchingPaused = paused
         if paused {
+            loadTask?.cancel()
+            searchTask?.cancel()
             watcher.watch(nil)
         } else if case .folder(let url) = location {
             watcher.watch(url)

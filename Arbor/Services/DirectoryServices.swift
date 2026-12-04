@@ -149,6 +149,10 @@ final class CancellationFlag: @unchecked Sendable {
         if alreadyCancelled { handler() }
     }
 
+    func clearCancelHandler() {
+        lock.withLock { cancelHandler = nil }
+    }
+
     func cancel() {
         let handler = lock.withLock { () -> (() -> Void)? in
             cancelled = true
@@ -531,10 +535,16 @@ enum SearchService {
         seen: inout Set<String>,
         yield: ([FileItem]) -> Void
     ) -> Bool {
+        guard !flag.isCancelled else { return false }
         guard let mdQuery = MDQueryCreate(kCFAllocatorDefault, predicate as CFString, nil, nil) else { return false }
         MDQuerySetSearchScope(mdQuery, [root.path] as CFArray, 0)
         flag.onCancel { MDQueryStop(mdQuery) }
+        defer { flag.clearCancelHandler() }
+        guard !flag.isCancelled else { return false }
         guard MDQueryExecute(mdQuery, CFOptionFlags(kMDQuerySynchronous.rawValue)) else { return false }
+        flag.clearCancelHandler()
+        MDQueryDisableUpdates(mdQuery)
+        defer { MDQueryEnableUpdates(mdQuery) }
         let count = MDQueryGetResultCount(mdQuery)
         var batch: [FileItem] = []
         var lastFlush = Date()

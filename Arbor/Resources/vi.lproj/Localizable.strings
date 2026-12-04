@@ -512,3 +512,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Dùng một số theo sau bởi b, k, m, g hoặc t (ví dụ 100m).";
 "%lld of %lld" = "%lld / %lld";
 "%lld of %lld: %@" = "%lld / %lld: %@";
+"Moving %@ to the Trash" = "Đang chuyển %@ vào Thùng rác";
+"Are you sure you want to permanently delete “%@”?" = "Bạn có chắc chắn muốn xóa vĩnh viễn “%@” không?";
+"Are you sure you want to permanently delete these %lld items?" = "Bạn có chắc chắn muốn xóa vĩnh viễn %lld mục này không?";
+"Deleting %@" = "Đang xóa %@";

@@ -512,3 +512,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Använd ett tal följt av b, k, m, g eller t (till exempel 100m).";
 "%lld of %lld" = "%lld av %lld";
 "%lld of %lld: %@" = "%lld av %lld: %@";
+"Moving %@ to the Trash" = "Flyttar %@ till Papperskorgen";
+"Are you sure you want to permanently delete “%@”?" = "Är du säker på att du vill ta bort ”%@” permanent?";
+"Are you sure you want to permanently delete these %lld items?" = "Är du säker på att du vill ta bort dessa %lld objekt permanent?";
+"Deleting %@" = "Tar bort %@";

@@ -512,3 +512,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "استخدم رقمًا متبوعًا بـ b أو k أو m أو g أو t (مثلاً 100m).";
 "%lld of %lld" = "%lld من %lld";
 "%lld of %lld: %@" = "%lld من %lld: %@";
+"Moving %@ to the Trash" = "جارٍ نقل %@ إلى سلة المهملات";
+"Are you sure you want to permanently delete “%@”?" = "هل أنت متأكد من أنك تريد حذف “%@” نهائياً؟";
+"Are you sure you want to permanently delete these %lld items?" = "هل أنت متأكد من أنك تريد حذف هذه العناصر (%lld) نهائياً؟";
+"Deleting %@" = "جارٍ حذف %@";

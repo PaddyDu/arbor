@@ -512,3 +512,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "ใส่ตัวเลขตามด้วย b, k, m, g หรือ t (เช่น 100m)";
 "%lld of %lld" = "%lld จาก %lld";
 "%lld of %lld: %@" = "%lld จาก %lld: %@";
+"Moving %@ to the Trash" = "กำลังย้าย %@ ไปยังถังขยะ";
+"Are you sure you want to permanently delete “%@”?" = "คุณแน่ใจหรือไม่ว่าต้องการลบ “%@” อย่างถาวร";
+"Are you sure you want to permanently delete these %lld items?" = "คุณแน่ใจหรือไม่ว่าต้องการลบ %lld รายการนี้อย่างถาวร";
+"Deleting %@" = "กำลังลบ %@";

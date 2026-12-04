@@ -512,3 +512,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Gunakan angka yang diikuti b, k, m, g, atau t (misalnya 100m).";
 "%lld of %lld" = "%lld dari %lld";
 "%lld of %lld: %@" = "%lld dari %lld: %@";
+"Moving %@ to the Trash" = "Memindahkan %@ ke Sampah";
+"Are you sure you want to permanently delete “%@”?" = "Apakah Anda yakin ingin menghapus “%@” secara permanen?";
+"Are you sure you want to permanently delete these %lld items?" = "Apakah Anda yakin ingin menghapus %lld item ini secara permanen?";
+"Deleting %@" = "Menghapus %@";

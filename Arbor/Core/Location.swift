@@ -134,6 +134,59 @@ extension URL {
 
     func isSameItem(as other: URL) -> Bool { pathKey == other.pathKey }
 
+    private func canonicalFileSystemPath() -> String {
+        var cursor = standardizedFileURL
+        var trailing: [String] = []
+        while cursor.path != "/" {
+            if let cPath = realpath(cursor.path, nil) {
+                defer { free(cPath) }
+                let base = String(cString: cPath)
+                if trailing.isEmpty { return base }
+                return (base == "/" ? "" : base) + "/" + trailing.joined(separator: "/")
+            }
+            trailing.insert(cursor.lastPathComponent, at: 0)
+            cursor = cursor.deletingLastPathComponent()
+        }
+        if let cRoot = realpath("/", nil) {
+            defer { free(cRoot) }
+            let base = String(cString: cRoot)
+            if trailing.isEmpty { return base }
+            return (base == "/" ? "" : base) + "/" + trailing.joined(separator: "/")
+        }
+        return standardizedFileURL.path
+    }
+
+    /// Case-insensitive-volume and symlink aware equality check for file URLs.
+    func isSameFileSystemItem(as other: URL) -> Bool {
+        guard isFileURL, other.isFileURL else { return isSameItem(as: other) }
+        let a = canonicalFileSystemPath()
+        let b = other.canonicalFileSystemPath()
+        let resolvedSelf = URL(fileURLWithPath: a)
+        let resolvedOther = URL(fileURLWithPath: b)
+        if let idA = (try? resolvedSelf.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier as? NSObject,
+           let idB = (try? resolvedOther.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier as? NSObject {
+            return idA.isEqual(idB)
+        }
+        let caseSensitive = (try? resolvedSelf.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames
+            ?? (try? resolvedOther.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames
+            ?? false
+        return caseSensitive ? (a == b) : (a.lowercased() == b.lowercased())
+    }
+
+    /// Case-insensitive-volume and symlink aware descendant check for file URLs.
+    func isFileSystemDescendant(of ancestor: URL) -> Bool {
+        guard isFileURL, ancestor.isFileURL else { return false }
+        let child = canonicalFileSystemPath()
+        let base = ancestor.canonicalFileSystemPath()
+        let caseSensitive = (try? ancestor.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames
+            ?? (try? resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames
+            ?? false
+        let c = caseSensitive ? child : child.lowercased()
+        let a = caseSensitive ? base : base.lowercased()
+        if a == "/" { return c != "/" }
+        return c.hasPrefix(a.hasSuffix("/") ? a : a + "/")
+    }
+
     var isTrashFolder: Bool { pathKey == FileManager.default.userTrashURL.pathKey }
 
     /// True for the user's home `~/.Trash` or per-volume `/.Trashes/<uid>` directories.
@@ -189,5 +242,15 @@ extension FileManager {
     func userFolderURL(_ directory: SearchPathDirectory) -> URL? {
         guard let containerURL = urls(for: directory, in: .userDomainMask).first else { return nil }
         return realHomeDirectory.appendingPathComponent(containerURL.lastPathComponent, isDirectory: true)
+    }
+
+    /// Writable Application Support directory (sandbox container on App Store, ~/Library/Application Support otherwise).
+    var appSupportDirectory: URL {
+        #if APPSTORE
+        if let container = urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            return container
+        }
+        #endif
+        return realHomeDirectory.appendingPathComponent("Library/Application Support", isDirectory: true)
     }
 }

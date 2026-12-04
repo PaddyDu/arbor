@@ -404,10 +404,12 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
             deferredShow = nil
             show(items: deferred.items, context: deferred.context, scrollToTop: false)
         }
-        // Return focus to the list unless the user clicked into another text field.
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !(self.view.window?.firstResponder is NSTextView) else { return }
-            self.view.window?.makeFirstResponder(self.tableView)
+        // Return focus to the list only if focus stayed on the closed editor/window.
+        DispatchQueue.main.async { [weak self, weak field] in
+            guard let self, let window = self.view.window else { return }
+            let fr = window.firstResponder
+            guard fr == nil || fr === window || fr === field else { return }
+            window.makeFirstResponder(self.tableView)
         }
     }
 
@@ -787,6 +789,7 @@ final class ExplorerTableView: NSTableView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        window?.makeFirstResponder(self)
         let point = convert(event.locationInWindow, from: nil)
         let hit = hitRow(at: point)
         if hit >= 0, delegate?.tableView?(self, isGroupRow: hit) == true {
@@ -797,7 +800,6 @@ final class ExplorerTableView: NSTableView {
         } else {
             deselectAll(nil)
         }
-        window?.makeFirstResponder(self)
         return menuProvider?(hit)
     }
 
@@ -820,13 +822,14 @@ final class ExplorerTableView: NSTableView {
         let onName = column >= 0 && tableColumns[column].identifier.rawValue == DetailsViewController.Column.name.rawValue
         let plainClick = event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty
         let singleClickMode = isSingleClickMode()
+        let wasEditing = window?.firstResponder is NSText
         let startLocation = NSEvent.mouseLocation
-        let eligible = !singleClickMode && event.clickCount == 1 && plainClick && onName && hit >= 0
+        let eligible = !singleClickMode && !wasEditing && event.clickCount == 1 && plainClick && onName && hit >= 0
             && selectedRowIndexes == IndexSet(integer: hit) && window?.firstResponder === self
         let started = Date()
         super.mouseDown(with: event)
-        if singleClickMode, plainClick, event.clickCount == 1, hit >= 0 {
-            // Open on click, but not when the click turned into a drag.
+        if singleClickMode, !wasEditing, plainClick, event.clickCount == 1, hit >= 0 {
+            // Open on click, but not when the click turned into a drag or only finished an inline rename.
             let end = NSEvent.mouseLocation
             if hypot(end.x - startLocation.x, end.y - startLocation.y) < 4 { onSingleClickOpen?(hit) }
             return

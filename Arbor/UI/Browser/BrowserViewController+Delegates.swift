@@ -10,8 +10,11 @@ extension BrowserViewController {
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let responder = view.window?.firstResponder
         let editingText = responder is NSText
-        let inContent = presenter?.containsFirstResponder == true || (location.isThisMac && !navigationPane.hasFocus && !editingText)
+        let inSidePane = (responder as? NSView)?.isDescendant(of: sidePaneHost.view) == true
+        let inContent = presenter?.containsFirstResponder == true || (location.isThisMac && !navigationPane.hasFocus && !editingText && !inSidePane)
         let code = event.keyCode
+        let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        let isASCII = chars.unicodeScalars.first?.isASCII == true
 
         // Keys that work everywhere, even while typing.
         switch (code, flags) {
@@ -30,25 +33,16 @@ extension BrowserViewController {
         default:
             break
         }
-        guard !editingText else { return false }
+        guard !editingText, !inSidePane else { return false }
 
         switch (code, flags) {
-        case (KeyCode.x, [.command]):
-            guard canPerform(#selector(cut(_:))) else { return false }
-            cut(nil)
-        case (KeyCode.c, [.command]):
-            guard canPerform(#selector(copy(_:))) else { return false }
-            copy(nil)
-        case (KeyCode.v, [.command]):
-            guard canPerform(#selector(paste(_:))) else { return false }
-            paste(nil)
         case (KeyCode.escape, []):
             guard FileClipboard.shared.isCut else { return false }
             FileClipboard.shared.cancelCut()
         case (KeyCode.f2, []):
             guard canPerform(#selector(renameSelection(_:))) else { return false }
             renameSelection(nil)
-        case (KeyCode.d, [.option]), (KeyCode.f4, [.option]):
+        case (_, [.option]) where chars == "d" || (!isASCII && code == KeyCode.d), (KeyCode.f4, [.option]):
             focusAddressBar(nil)
         case (KeyCode.left, [.option]):
             goBack()
@@ -78,17 +72,17 @@ extension BrowserViewController {
             } else if inContent {
                 open(selectedContentItems)
             } else if navigationPane.hasFocus {
-                presenter?.focusContent()
+                focusContent()
             } else {
                 return false
             }
         case (KeyCode.returnKey, [.option]):
             showProperties(nil)
-        case (KeyCode.p, [.option]):
+        case (_, [.option]) where chars == "p" || (!isASCII && code == KeyCode.p):
             togglePreviewPane(nil)
-        case (KeyCode.p, [.option, .shift]):
+        case (_, [.option, .shift]) where chars == "p" || (!isASCII && code == KeyCode.p):
             toggleDetailsPane(nil)
-        case (KeyCode.n, [.control, .shift]):
+        case (_, [.control, .shift]) where chars == "n" || (!isASCII && code == KeyCode.n):
             guard canPerform(#selector(newFolder(_:))) else { return false }
             newFolder(nil)
         case (KeyCode.space, []):
@@ -99,9 +93,14 @@ extension BrowserViewController {
             presenter?.selectEdge(last: false)
         case (KeyCode.end, []) where inContent:
             presenter?.selectEdge(last: true)
-        case (KeyCode.equal, [.command]), (KeyCode.equal, [.command, .shift]), (KeyCode.numpadPlus, [.command]):
+        case (KeyCode.numpadPlus, [.command]):
             zoomInLayout(nil)
-        case (KeyCode.minus, [.command]), (KeyCode.numpadMinus, [.command]):
+        case (_, [.command]) where chars == "=" || chars == "+",
+             (_, [.command, .shift]) where chars == "=" || chars == "+":
+            zoomInLayout(nil)
+        case (KeyCode.numpadMinus, [.command]):
+            zoomOutLayout(nil)
+        case (_, [.command]) where chars == "-":
             zoomOutLayout(nil)
         default:
             if flags == [.control, .shift], let index = KeyCode.digits.firstIndex(of: code) {

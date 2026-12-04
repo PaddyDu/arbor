@@ -513,3 +513,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "数字の後に b、k、m、g、または t を付けてください (例: 100m)。";
 "%lld of %lld" = "%lld / %lld";
 "%lld of %lld: %@" = "%lld / %lld: %@";
+"Moving %@ to the Trash" = "%@ をゴミ箱に移動中";
+"Are you sure you want to permanently delete “%@”?" = "“%@” を完全に削除してもよろしいですか？";
+"Are you sure you want to permanently delete these %lld items?" = "これら %lld 個の項目を完全に削除してもよろしいですか？";
+"Deleting %@" = "%@ を削除中";

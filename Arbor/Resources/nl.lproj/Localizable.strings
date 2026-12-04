@@ -512,3 +512,7 @@
 "Use a number followed by b, k, m, g, or t (for example 100m)." = "Gebruik een getal gevolgd door b, k, m, g of t (bijvoorbeeld 100m).";
 "%lld of %lld" = "%lld van %lld";
 "%lld of %lld: %@" = "%lld van %lld: %@";
+"Moving %@ to the Trash" = "%@ verplaatsen naar de prullenmand";
+"Are you sure you want to permanently delete “%@”?" = "Weet u zeker dat u ‘%@’ definitief wilt verwijderen?";
+"Are you sure you want to permanently delete these %lld items?" = "Weet u zeker dat u deze %lld items definitief wilt verwijderen?";
+"Deleting %@" = "%@ verwijderen";

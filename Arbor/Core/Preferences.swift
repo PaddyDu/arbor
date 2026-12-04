@@ -162,6 +162,7 @@ enum FolderOption: String, CaseIterable {
         .showStatusBar, .itemCheckBoxes, .backspaceGoesBack, .typeIntoSearchBox, .expandToOpenFolder, .showThisMac,
     ]
     static let searchTab: [FolderOption] = [.searchSystemDirectories, .searchCompressedFiles, .searchFileContents]
+    static let dialogOptions: [FolderOption] = generalTab + viewTab + searchTab
 }
 
 /// App-wide settings, the equivalent of Explorer's "Folder Options".
@@ -242,7 +243,11 @@ final class Preferences {
     /// because a global shortcut takes the key away from every other app.
     var hotKey: HotKeyChoice {
         get { HotKeyChoice(rawValue: defaults.string(forKey: "GlobalHotKey") ?? "") ?? .off }
-        set { defaults.set(newValue.rawValue, forKey: "GlobalHotKey"); changed() }
+        set {
+            guard newValue != hotKey else { return }
+            defaults.set(newValue.rawValue, forKey: "GlobalHotKey")
+            changed()
+        }
     }
 
     var startLocation: StartLocation {

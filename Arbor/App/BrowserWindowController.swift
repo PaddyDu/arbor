@@ -6,8 +6,10 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     static let tabbingIdentifier = "ArborBrowser"
     let browser: BrowserViewController
     private(set) var secondaryBrowser: BrowserViewController?
-    private let splitController = NSSplitViewController()
-    private var secondaryItem: NSSplitViewItem?
+    let splitController = NSSplitViewController()
+    private(set) var secondaryItem: NSSplitViewItem?
+    private var splitObserver: NSObjectProtocol?
+    private var lastSecondaryCollapsed = false
 
     var isDualPaneVisible: Bool {
         secondaryItem != nil && secondaryItem?.isCollapsed == false
@@ -89,16 +91,21 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    deinit {
+        if let splitObserver { NotificationCenter.default.removeObserver(splitObserver) }
+    }
+
     func toggleDualPane() {
         if let item = secondaryItem {
             let willShow = item.isCollapsed
+            lastSecondaryCollapsed = !willShow
             item.animator().isCollapsed = !willShow
-            secondaryBrowser?.setWatchingPaused(!willShow)
             if willShow {
-                secondaryBrowser?.reload()
+                secondaryBrowser?.resumeFromPause()
                 secondaryBrowser?.focusContent()
                 secondaryBrowser?.updateChrome()
             } else {
+                secondaryBrowser?.setWatchingPaused(true)
                 browser.focusContent()
                 browser.updateChrome()
             }
@@ -112,7 +119,36 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         item.minimumThickness = 360
         item.canCollapse = true
         secondaryItem = item
+        lastSecondaryCollapsed = false
         splitController.addSplitViewItem(item)
+        if let splitObserver { NotificationCenter.default.removeObserver(splitObserver) }
+        splitObserver = NotificationCenter.default.addObserver(
+            forName: NSSplitView.didResizeSubviewsNotification,
+            object: splitController.splitView,
+            queue: .main
+        ) { [weak self, weak item] _ in
+            guard let self, let item else { return }
+            let collapsed = item.isCollapsed
+            guard collapsed != self.lastSecondaryCollapsed else { return }
+            self.lastSecondaryCollapsed = collapsed
+            if collapsed {
+                self.secondaryBrowser?.setWatchingPaused(true)
+                let responder = self.window?.firstResponder
+                let inPrimary: Bool = {
+                    if responder === self.browser { return true }
+                    if let view = responder as? NSView, view.isDescendant(of: self.browser.view) { return true }
+                    return false
+                }()
+                if !inPrimary {
+                    self.browser.focusContent()
+                }
+                self.browser.updateChrome()
+            } else {
+                self.secondaryBrowser?.resumeFromPause()
+            }
+            self.browser.refreshTitlebarInsets()
+            self.secondaryBrowser?.refreshTitlebarInsets()
+        }
         // Hide the right pane's redundant navigation sidebar by default so both file lists have room.
         right.setNavigationPaneVisible(false, persist: false)
         if let width = window?.contentView?.bounds.width, width > 720 {

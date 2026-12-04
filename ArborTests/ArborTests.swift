@@ -658,12 +658,22 @@ final class ArchiveAndTemplateTests: XCTestCase {
 final class WindowLayoutTests: XCTestCase {
     @MainActor
     func testWindowShrinksAndIgnoresLongAddressOrSearchText() throws {
+        let prevPreview = Preferences.shared.showPreviewPane
+        let prevDetails = Preferences.shared.showDetailsPane
+        Preferences.shared.showPreviewPane = false
+        Preferences.shared.showDetailsPane = false
+        defer {
+            Preferences.shared.showPreviewPane = prevPreview
+            Preferences.shared.showDetailsPane = prevDetails
+        }
+
         let controller = BrowserWindowController(location: .home)
         let window = try XCTUnwrap(controller.window)
         window.setFrameAutosaveName("")
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         window.orderBack(nil)
+        defer { window.close() }
         window.setFrame(NSRect(x: 100, y: 100, width: 1180, height: 720), display: true)
         window.layoutIfNeeded()
 
@@ -2379,5 +2389,330 @@ final class Wave2UIReviewTests: XCTestCase {
         defer { pw.close() }
         pw.contentView?.layoutSubtreeIfNeeded()
         XCTAssertEqual(pw.frame.width, 460, accuracy: 2)
+    }
+}
+
+final class WaveAReviewTests: XCTestCase {
+    func testUtf8TarGzCompressListExtractAndSingleEntry() async throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-utf8tar-\(UUID().uuidString)", isDirectory: true)
+        let src = temp.appendingPathComponent("src", isDirectory: true)
+        try fm.createDirectory(at: src, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let names = ["报告.txt", "café.txt", "🎉.txt"]
+        var srcFiles: [URL] = []
+        for name in names {
+            let file = src.appendingPathComponent(name)
+            try Data("payload-\(name)".utf8).write(to: file)
+            srcFiles.append(file)
+        }
+
+        let tarURL = try ArchiveService.compress(srcFiles, format: .tarGz, into: temp)
+        let listed = try await ArchiveService.listItems(in: tarURL, at: "")
+        XCTAssertEqual(Set(listed.map(\.name)), Set(names))
+
+        let singleOut = temp.appendingPathComponent("single", isDirectory: true)
+        let extractedOne = try ArchiveService.extractSingleEntry(archive: tarURL, innerPath: "报告.txt", to: singleOut)
+        XCTAssertEqual(try Data(contentsOf: extractedOne), Data("payload-报告.txt".utf8))
+
+        let fullOut = temp.appendingPathComponent("full", isDirectory: true)
+        _ = try ArchiveService.extract(tarURL, to: fullOut, createSubfolder: false)
+        for name in names {
+            XCTAssertEqual(try Data(contentsOf: fullOut.appendingPathComponent(name)), Data("payload-\(name)".utf8))
+        }
+    }
+
+    func testZipNonUnixVMSEntryValidationAndListing() async throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-vmszip-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        // 1. Malicious VMS entry `../../evil.txt` must not be silently skipped — extract must throw
+        let evilZip = temp.appendingPathComponent("evil-vms.zip")
+        let pyEvil = Process()
+        pyEvil.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        pyEvil.arguments = ["-c", """
+        import sys, zipfile
+        z = zipfile.ZipFile(sys.argv[1], 'w')
+        zi = zipfile.ZipInfo('../../evil.txt')
+        zi.create_system = 2
+        z.writestr(zi, 'bad')
+        z.close()
+        """, evilZip.path]
+        try pyEvil.run()
+        pyEvil.waitUntilExit()
+        XCTAssertEqual(pyEvil.terminationStatus, 0)
+        XCTAssertThrowsError(try ArchiveService.extract(evilZip, to: temp.appendingPathComponent("evil-out", isDirectory: true)))
+
+        // 2. Benign VMS entry is listed and extracted cleanly
+        let okZip = temp.appendingPathComponent("ok-vms.zip")
+        let pyOk = Process()
+        pyOk.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        pyOk.arguments = ["-c", """
+        import sys, zipfile
+        z = zipfile.ZipFile(sys.argv[1], 'w')
+        zi = zipfile.ZipInfo('vms.txt')
+        zi.create_system = 2
+        z.writestr(zi, 'vms-ok')
+        z.close()
+        """, okZip.path]
+        try pyOk.run()
+        pyOk.waitUntilExit()
+        XCTAssertEqual(pyOk.terminationStatus, 0)
+
+        let listed = try await ArchiveService.listItems(in: okZip, at: "")
+        XCTAssertEqual(listed.map(\.name), ["vms.txt"])
+        let okOut = temp.appendingPathComponent("ok-out", isDirectory: true)
+        _ = try ArchiveService.extract(okZip, to: okOut, createSubfolder: false)
+        XCTAssertEqual(try Data(contentsOf: okOut.appendingPathComponent("vms.txt")), Data("vms-ok".utf8))
+
+        // 3. Zeroed DOS date (80-000-00) ZIP parses and extracts cleanly
+        let zeroDateZip = temp.appendingPathComponent("zerodate.zip")
+        let pyZero = Process()
+        pyZero.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        pyZero.arguments = ["-c", """
+        import sys, zipfile
+        z = zipfile.ZipFile(sys.argv[1], 'w')
+        zi = zipfile.ZipInfo('f0.txt', date_time=(1980, 1, 1, 0, 0, 0))
+        z.writestr(zi, 'zdate')
+        z.close()
+        raw = bytearray(open(sys.argv[1], 'rb').read())
+        # Zero DOS date/time fields in local header (bytes 10..13) and central dir (look for 'PK\\x01\\x02')
+        raw[10:14] = b'\\x00\\x00\\x00\\x00'
+        cd = raw.index(b'PK\\x01\\x02')
+        raw[cd+12:cd+16] = b'\\x00\\x00\\x00\\x00'
+        open(sys.argv[1], 'wb').write(raw)
+        """, zeroDateZip.path]
+        try pyZero.run()
+        pyZero.waitUntilExit()
+        XCTAssertEqual(pyZero.terminationStatus, 0)
+        let listedZero = try await ArchiveService.listItems(in: zeroDateZip, at: "")
+        XCTAssertEqual(listedZero.map(\.name), ["f0.txt"])
+        let zeroOut = temp.appendingPathComponent("zero-out", isDirectory: true)
+        _ = try ArchiveService.extract(zeroDateZip, to: zeroOut, createSubfolder: false)
+        XCTAssertEqual(try Data(contentsOf: zeroOut.appendingPathComponent("f0.txt")), Data("zdate".utf8))
+
+        // 4. BeOS (create_system = 16) POSIX escaping symlink ZIP is rejected by extract
+        let beZip = temp.appendingPathComponent("be-sym.zip")
+        let pyBe = Process()
+        pyBe.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        pyBe.arguments = ["-c", """
+        import sys, zipfile, stat
+        z = zipfile.ZipFile(sys.argv[1], 'w')
+        zi = zipfile.ZipInfo('be-evil')
+        zi.create_system = 16
+        zi.external_attr = (stat.S_IFLNK | 0o777) << 16
+        z.writestr(zi, '../../outside')
+        z.close()
+        """, beZip.path]
+        try pyBe.run()
+        pyBe.waitUntilExit()
+        XCTAssertEqual(pyBe.terminationStatus, 0)
+        XCTAssertThrowsError(try ArchiveService.extract(beZip, to: temp.appendingPathComponent("be-out", isDirectory: true)))
+    }
+
+    func testCaseInsensitiveFileSystemEqualityCancellationClearAndDialogOptions() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-ci-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let caseSensitive = (try? temp.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames ?? false
+        if !caseSensitive {
+            let lower = temp.appendingPathComponent("archive.zip")
+            try Data("x".utf8).write(to: lower)
+            let upper = temp.appendingPathComponent("ARCHIVE.ZIP")
+            XCTAssertTrue(lower.isSameFileSystemItem(as: upper))
+            let subLower = temp.appendingPathComponent("sub/file.txt")
+            let dirUpper = temp.appendingPathComponent("SUB", isDirectory: true)
+            try fm.createDirectory(at: dirUpper, withIntermediateDirectories: true)
+            XCTAssertTrue(subLower.isFileSystemDescendant(of: dirUpper))
+        }
+
+        let flag = CancellationFlag()
+        var invoked = 0
+        flag.onCancel { invoked += 1 }
+        flag.clearCancelHandler()
+        flag.cancel()
+        XCTAssertEqual(invoked, 0)
+
+        XCTAssertFalse(FolderOption.dialogOptions.contains(.compactView))
+        XCTAssertFalse(FolderOption.dialogOptions.contains(.showNavigationPane))
+        XCTAssertFalse(FolderOption.dialogOptions.contains(.showPreviewPane))
+        XCTAssertFalse(FolderOption.dialogOptions.contains(.showDetailsPane))
+
+        // Final symlink equality and descendant checks across /tmp vs /private/tmp
+        let tmp = URL(fileURLWithPath: "/tmp", isDirectory: true)
+        let privateTmp = URL(fileURLWithPath: "/private/tmp", isDirectory: true)
+        XCTAssertTrue(tmp.isSameFileSystemItem(as: privateTmp))
+        XCTAssertTrue(tmp.appendingPathComponent("out.zip").isFileSystemDescendant(of: tmp))
+    }
+}
+
+final class WaveBReviewTests: XCTestCase {
+    @MainActor
+    func testHandleKeyDownDvorakLayoutSafeAndSidePaneIsolated() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-keys-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+        let f = temp.appendingPathComponent("sample.txt")
+        try Data("x".utf8).write(to: f)
+
+        let controller = BrowserWindowController(location: .folder(temp), select: [f])
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        controller.browser.focusContent()
+        controller.browser.presenter?.select([f], scroll: false)
+
+        // 1. Physical KeyCode.x (7) with Dvorak character "q" must NOT fire Cut or consume ⌘Q
+        FileClipboard.shared.write([f], cut: false)
+        let dvorakCmdQ = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [.command],
+            timestamp: 0,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: "q",
+            charactersIgnoringModifiers: "q",
+            isARepeat: false,
+            keyCode: 7
+        ))
+        XCTAssertFalse(controller.browser.handleKeyDown(dvorakCmdQ))
+        XCTAssertFalse(FileClipboard.shared.isCut)
+
+        // 2. While firstResponder is inside sidePaneHost, Space/F2/shortcut handling returns false
+        let prevPreview = Preferences.shared.showPreviewPane
+        let prevDetails = Preferences.shared.showDetailsPane
+        defer {
+            Preferences.shared.showPreviewPane = prevPreview
+            Preferences.shared.showDetailsPane = prevDetails
+        }
+        controller.browser.setSidePane(.details)
+        let focusView = NSView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+        final class ResponderSubview: NSView { override var acceptsFirstResponder: Bool { true } }
+        let sideResponder = ResponderSubview(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+        focusView.addSubview(sideResponder)
+        controller.browser.sidePaneHost.view.addSubview(focusView)
+        defer { focusView.removeFromSuperview() }
+        XCTAssertTrue(window.makeFirstResponder(sideResponder))
+
+        let spaceEvent = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: " ",
+            charactersIgnoringModifiers: " ",
+            isARepeat: false,
+            keyCode: 49
+        ))
+        XCTAssertFalse(controller.browser.handleKeyDown(spaceEvent))
+    }
+
+    @MainActor
+    func testIconItemViewSingleLineInlineEditForNonGridStyles() {
+        for style in [IconItemView.Style.row, .tile, .content] {
+            let view = IconItemView(frame: NSRect(x: 0, y: 0, width: 220, height: 48))
+            view.style = style
+            XCTAssertTrue(view.titleField.usesSingleLineMode)
+            XCTAssertFalse(view.titleField.cell?.wraps ?? true)
+            view.setEditing(true)
+            XCTAssertTrue(view.titleField.cell?.isScrollable ?? false)
+            XCTAssertEqual(view.titleField.lineBreakMode, .byClipping)
+            view.setEditing(false)
+            XCTAssertEqual(view.titleField.lineBreakMode, .byTruncatingTail)
+        }
+    }
+
+    @MainActor
+    func testAddressBarBeginEditingInitialTextAndThisMacTilesInitialFrame() throws {
+        let controller = BrowserWindowController(location: .thisMac)
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        // 1. ThisMacViewController initializes every TileView with non-zero width/height and lays out cleanly
+        controller.browser.thisMacController.view.layoutSubtreeIfNeeded()
+        let tile = try XCTUnwrap(controller.browser.thisMacController.tiles.first)
+        XCTAssertGreaterThan(tile.frame.width, 0)
+        XCTAssertGreaterThan(tile.frame.height, 0)
+
+        // 2. beginEditing(initialText:) populates and selects all of the invalid typed text
+        let typed = "/Users/nonexistent/path/with/typo"
+        controller.browser.addressBar.beginEditing(initialText: typed)
+        XCTAssertEqual(controller.browser.addressBar.pathField.stringValue, typed)
+        XCTAssertEqual(
+            controller.browser.addressBar.pathField.currentEditor()?.selectedRange,
+            NSRange(location: 0, length: (typed as NSString).length)
+        )
+
+        // 3. Navigating to This Mac while navigationPane has focus keeps focus in navigationPane
+        XCTAssertTrue(window.makeFirstResponder(controller.browser.navigationPane.outlineView))
+        controller.browser.displayLocation()
+        XCTAssertTrue(controller.browser.navigationPane.hasFocus)
+    }
+
+    @MainActor
+    func testDualPaneToggleAndDragCollapseKeepWindowTitleInSync() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-dualpane-\(UUID().uuidString)", isDirectory: true)
+        let alpha = temp.appendingPathComponent("AlphaPane", isDirectory: true)
+        let beta = temp.appendingPathComponent("BetaPane", isDirectory: true)
+        try fm.createDirectory(at: alpha, withIntermediateDirectories: true)
+        try fm.createDirectory(at: beta, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let prevFullPath = Preferences.shared[.fullPathInTitleBar]
+        Preferences.shared[.fullPathInTitleBar] = false
+        defer { Preferences.shared[.fullPathInTitleBar] = prevFullPath }
+
+        let controller = BrowserWindowController(location: .folder(alpha))
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        controller.toggleDualPane()
+        let secondary = try XCTUnwrap(controller.secondaryBrowser)
+        let secondaryItem = try XCTUnwrap(controller.secondaryItem)
+
+        secondary.navigate(to: .folder(beta))
+        secondary.focusContent()
+        secondary.updateChrome()
+        XCTAssertEqual(window.title, "BetaPane")
+        XCTAssertEqual(window.tab.title, "BetaPane")
+
+        // Collapse via toggleDualPane() -> focus & title return to primary pane
+        controller.toggleDualPane()
+        XCTAssertEqual(window.title, "AlphaPane")
+        XCTAssertEqual(window.tab.title, "AlphaPane")
+
+        // Expand via toggleDualPane() -> focus & title restore to secondary pane
+        controller.toggleDualPane()
+        XCTAssertEqual(window.title, "BetaPane")
+        XCTAssertEqual(window.tab.title, "BetaPane")
+
+        // Simulate divider drag-collapse while secondary has focus -> focus & title return to primary pane
+        secondaryItem.isCollapsed = true
+        controller.splitController.splitView.layoutSubtreeIfNeeded()
+        NotificationCenter.default.post(name: NSSplitView.didResizeSubviewsNotification, object: controller.splitController.splitView)
+        XCTAssertEqual(window.title, "AlphaPane")
+        XCTAssertEqual(window.tab.title, "AlphaPane")
     }
 }
