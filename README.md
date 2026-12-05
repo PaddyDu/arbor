@@ -4,7 +4,7 @@
 
 **The Windows File Explorer experience, built natively for macOS.**
 
-[![CI](https://github.com/iebb/arbor/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/iebb/arbor/actions/workflows/ci.yml)
+[![CI](https://github.com/PaddyDu/arbor/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/PaddyDu/arbor/actions/workflows/ci.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)
 ![Swift + AppKit](https://img.shields.io/badge/Swift-AppKit-F05138?logo=swift&logoColor=white)
 ![Languages: 20](https://img.shields.io/badge/languages-20-2EA44F)
@@ -15,9 +15,10 @@ Real Cut & Paste (`⌘X` / `⌘V`) · `Enter` to open · `F2` to rename · Direc
 
 <br/>
 
-**[Download Latest Release](https://github.com/iebb/arbor/releases/latest)** · **[Website](https://arbor.ieb.app)** · **[TestFlight Beta](https://testflight.apple.com/join/hhZMEqaN)**
+**[Upstream Project (`iebb/arbor`)](https://github.com/iebb/arbor)** · **[Upstream Releases](https://github.com/iebb/arbor/releases/latest)** · **[Original Website](https://arbor.ieb.app)** · **[Building This Fork](#building-from-source)**
 
 ```bash
+# Install the original upstream release via Homebrew:
 brew install --cask iebb/tap/arbor
 ```
 
@@ -26,6 +27,20 @@ brew install --cask iebb/tap/arbor
 ![Arbor Details view with Details pane](docs/screenshots/details-en.png)
 
 </div>
+
+---
+
+## About This Fork
+
+This repository ([`PaddyDu/arbor`](https://github.com/PaddyDu/arbor)) is an open-source fork of **[`iebb/arbor`](https://github.com/iebb/arbor)**, originally designed and created by **[ieb](https://github.com/iebb)**. Huge thanks to `ieb` for building Arbor from scratch in Swift & AppKit!
+
+> 本仓库 ([`PaddyDu/arbor`](https://github.com/PaddyDu/arbor)) 是基于 **[ieb](https://github.com/iebb)** 原创项目 **[`iebb/arbor`](https://github.com/iebb/arbor)** 的开源衍生版本。衷心感谢原作者 `ieb` 使用纯原生 Swift & AppKit 打造出如此优秀的 macOS 文件管理器！
+
+Key additions and refinements in this fork:
+- **Finder-inspired UI polish**: refined sidebar and toolbar chrome, removing redundant inline file-action buttons (`New` / `Cut` / `Copy` / `Paste` / `Rename` / `Share` / `Delete`) in favor of right-click context menus and keyboard shortcuts.
+- **Cleaner Quick Access & Sidebar**: deduplicated Favorites / iCloud Drive entries, opt-in frequent folders (disabled by default), and persistent remembering of unpinned removals.
+- **Keyboard ergonomics**: added `⌘Delete` shortcut support, keyboard-layout-safe shortcut dispatch (e.g. Dvorak), and native shortcut passthrough while focused in side panes.
+- **Reliability, security & layout hardening**: hardened `.zip`/`.7z`/`.tar` parsing and symlink/special-file validation, canonical POSIX path & case-insensitive APFS checks, Spotlight search cancellation safety, Dual-Pane pause/resume & title sync, dynamic Light/Dark appearance colors, zero Auto Layout constraint conflicts, and expanded unit test coverage (`108` tests).
 
 ---
 
@@ -80,7 +95,7 @@ Switching from Windows to macOS often means relearning decades of file-managemen
 - **Direct-input breadcrumb address bar** — Back, Forward, Up, and Refresh buttons; clickable path segments with subfolder dropdowns; automatic `«` overflow menu; right-click Back/Forward for history. Click empty space (or press `⌘L` / `⌥D` / `F4`) to type paths with inline folder autocomplete (`~`, relative paths, quoted paths, `This Mac`, `Trash`, `\\server\share`, `smb://…`) or run `cmd` / `zsh` to open Terminal in the current folder.
 - **Spotlight-backed search & filters** — Searches the current folder and subfolders as you type using Spotlight (`MDQuery`) with automatic filesystem fallback for unindexed volumes, hidden items, and ZIP archives. Supports wildcards (`*.pdf`, `IMG_????.jpg`) and filter syntax (`kind:image`, `ext:pdf`, `tag:Red`, `size:>10MB`, `modified:week`).
 - **Navigation pane & Trash** — Home, iCloud Drive, pinned Quick access folders, frequent folders, This Mac › drives › folders, and **Trash** (browse deleted items, **Put Back** to original folder, drag-and-drop to trash, and **Empty Trash…**).
-- **Command bar & status bar** — `New ▾` · Cut · Copy · Paste · Rename · Share · Delete · `Sort ▾` · `View ▾` · `⋯` · Preview · Details, plus live item count, selection count/size, and quick Details / Large Icons toggles.
+- **Streamlined toolbar & status bar** — `Sort ▾` · `View ▾` · `⋯` · Preview · Details (with file actions via right-click context menu and keyboard shortcuts), plus live item count, selection count/size, and quick Details / Large Icons toggles.
 
 ### Views & Panes
 - **All 8 Explorer layouts** (`⌃⇧1`…`8`, smooth zoom with `⌘+` / `⌘−`) — Extra large, Large, Medium, and Small icons, List, **Details**, Tiles, and **Content**. Every folder remembers its own layout, sort order, and grouping.
@@ -160,7 +175,7 @@ Arbor builds two editions from the same codebase:
 
 ```bash
 make run      # generate Arbor.xcodeproj, build Debug, and launch Arbor
-make test     # run all 47 unit tests
+make test     # run all 108 unit tests
 make app      # build Release Arbor.app into build/
 ```
 
@@ -192,6 +207,14 @@ Arbor/
   Resources/      Assets, Info plists, 20 localizations (*.lproj)
 ArborTests/       Unit tests for Core, Search, Grouping, Folder Merge, Network, and Clipboard
 ```
+
+---
+
+## Acknowledgments / 致谢
+
+Arbor was originally created by **[ieb](https://github.com/iebb)** at **[`iebb/arbor`](https://github.com/iebb/arbor)** ([arbor.ieb.app](https://arbor.ieb.app)). Sincere thanks to the original author for open-sourcing such a clean, fast, native Swift/AppKit foundation under the MIT License — none of this fork's refinements would exist without that original work.
+
+衷心感谢原作者 **[ieb](https://github.com/iebb)** 开源了 **[`iebb/arbor`](https://github.com/iebb/arbor)**（[arbor.ieb.app](https://arbor.ieb.app)），奠定了扎实且纯粹的原生 Swift + AppKit 架构基础。
 
 ---
 
