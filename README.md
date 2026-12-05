@@ -212,9 +212,8 @@ ArborTests/       覆盖核心逻辑、搜索、分组、文件夹合并、网�
 
 ## 致谢
 
-Arbor 原创项目由 **[ieb](https://github.com/iebb)** 开发并开源于 **[`iebb/arbor`](https://github.com/iebb/arbor)**（[arbor.ieb.app](https://arbor.ieb.app)）。
-
-衷心感谢原作者 **[ieb](https://github.com/iebb)** 以 MIT 协议开源了如此干净、极速且纯正的原生 Swift + AppKit 架构基础 —— 本衍生分支的所有界面打磨与功能加固均建立在原作者卓越的底层工作之上。
+- Arbor 原创项目由 **[ieb](https://github.com/iebb)** 开发并开源于 **[`iebb/arbor`](https://github.com/iebb/arbor)**（[arbor.ieb.app](https://arbor.ieb.app)）。衷心感谢原作者 **[ieb](https://github.com/iebb)** 以 MIT 协议开源了如此干净、极速且纯正的原生 Swift + AppKit 架构基础 —— 本衍生分支的所有界面打磨与功能加固均建立在原作者卓越的底层工作之上。
+- 感谢 [LINUX DO](https://linux.do) 社区 —— 新的理想型社区，提供优质的开源交流氛围与展示平台；本项目认可并支持 LINUX DO 社区的开源分享精神。
 
 ---
 

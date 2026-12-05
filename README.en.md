@@ -212,7 +212,8 @@ ArborTests/       Unit tests for Core, Search, Grouping, Folder Merge, Network, 
 
 ## Acknowledgments
 
-Arbor was originally created by **[ieb](https://github.com/iebb)** at **[`iebb/arbor`](https://github.com/iebb/arbor)** ([arbor.ieb.app](https://arbor.ieb.app)). Sincere thanks to the original author for open-sourcing such a clean, fast, native Swift/AppKit foundation under the MIT License — none of this fork's refinements would exist without that original work.
+- Arbor was originally created by **[ieb](https://github.com/iebb)** at **[`iebb/arbor`](https://github.com/iebb/arbor)** ([arbor.ieb.app](https://arbor.ieb.app)). Sincere thanks to the original author for open-sourcing such a clean, fast, native Swift/AppKit foundation under the MIT License — none of this fork's refinements would exist without that original work.
+- Special thanks to the [LINUX DO](https://linux.do) community — *the new ideal community* — for open-source inspiration, technical discussions, and a welcoming space for developers.
 
 ---
 
