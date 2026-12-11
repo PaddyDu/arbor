@@ -2895,4 +2895,47 @@ final class UXImprovementsReviewTests: XCTestCase {
         XCTAssertEqual(controller.browser.addressBar.backButton.accessibilityLabel(), String(localized: "Back"))
         XCTAssertTrue(controller.browser.commandBar.newButton.accessibilityLabel()?.isEmpty == false)
     }
+
+    @MainActor
+    func testTrashFinderFallbackPermissionActionsAndMoreMenuEmptyTrash() async throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-trash-fb-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        let mockTrashed = temp.appendingPathComponent("mock-trashed.txt")
+        try Data("trashed".utf8).write(to: mockTrashed)
+        defer {
+            TrashService.shared.finderTrashURLProvider = nil
+            try? fm.removeItem(at: temp)
+        }
+
+        // 1. Finder Trash URL provider populates TrashService state and DirectoryLoader fallback when ~/.Trash is restricted
+        TrashService.shared.finderTrashURLProvider = { [mockTrashed] }
+        let viaFinder = try TrashService.shared.listTrashURLsViaFinder()
+        XCTAssertEqual(viaFinder.map(\.lastPathComponent), ["mock-trashed.txt"])
+        XCTAssertTrue(TrashService.shared.canEmpty)
+
+        // 2. ContentHostViewController renders interactive permission buttons and clears them cleanly
+        let host = ContentHostViewController()
+        _ = host.view
+        var tapped = false
+        host.setMessage("Permission required", actions: [("Open Settings", { tapped = true })])
+        XCTAssertTrue(host.hasActions)
+        host.setMessage(nil)
+        XCTAssertFalse(host.hasActions)
+        XCTAssertFalse(tapped)
+
+        // 3. Trash view includes Put Back & Empty Trash in moreMenu (`⋯`) and enables Empty Trash
+        let controller = BrowserWindowController(location: .trash)
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        let more = controller.browser.moreMenu()
+        XCTAssertTrue(more.items.contains { $0.action == #selector(BrowserViewController.emptyTrash(_:)) })
+        XCTAssertTrue(more.items.contains { $0.action == #selector(BrowserViewController.putBackSelection(_:)) })
+        XCTAssertTrue(controller.browser.canPerform(#selector(BrowserViewController.emptyTrash(_:))))
+    }
 }

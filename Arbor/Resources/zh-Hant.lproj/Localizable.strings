@@ -574,3 +574,10 @@
 "Remove from Recent" = "從最近項目移除";
 "Extract Selected…" = "解壓縮所選項目…";
 "Create alias here" = "在此製作替身";
+"Couldn't empty the Trash." = "無法清空垃圾桶。";
+"Arbor needs permission to empty the Trash." = "Arbor 需要權限才能清空垃圾桶。";
+"Allow Arbor to control Finder in System Settings › Privacy & Security › Automation, or grant Full Disk Access." = "請在「系統設定 › 隱私權與安全性 › 自動化」中允許 Arbor 控制 Finder，或授予「完全取用磁碟」權限。";
+"Arbor needs permission to view the Trash.\n\nAllow Arbor to control Finder in System Settings › Privacy & Security › Automation, or grant Full Disk Access." = "Arbor 需要權限才能檢視垃圾桶。\n\n請在「系統設定 › 隱私權與安全性 › 自動化」中允許 Arbor 控制 Finder，或授予「完全取用磁碟」權限。";
+"Open Privacy Settings…" = "打開隱私權設定…";
+"Open Automation Settings…" = "打開「自動化」權限設定…";
+"Full Disk Access…" = "完全取用磁碟…";

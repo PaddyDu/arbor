@@ -575,3 +575,10 @@
 "Remove from Recent" = "最近使った項目から削除";
 "Extract Selected…" = "選択項目を展開…";
 "Create alias here" = "ここにエイリアスを作成";
+"Couldn't empty the Trash." = "ゴミ箱を空にできませんでした。";
+"Arbor needs permission to empty the Trash." = "ゴミ箱を空にするには権限が必要です。";
+"Allow Arbor to control Finder in System Settings › Privacy & Security › Automation, or grant Full Disk Access." = "「システム設定 › プライバシーとセキュリティ › オートメーション」で Arbor に Finder の制御を許可するか、「フルディスクアクセス」を付与してください。";
+"Arbor needs permission to view the Trash.\n\nAllow Arbor to control Finder in System Settings › Privacy & Security › Automation, or grant Full Disk Access." = "ゴミ箱を表示するには権限が必要です。\n\n「システム設定 › プライバシーとセキュリティ › オートメーション」で Arbor に Finder の制御を許可するか、「フルディスクアクセス」を付与してください。";
+"Open Privacy Settings…" = "プライバシー設定を開く…";
+"Open Automation Settings…" = "オートメーション設定を開く…";
+"Full Disk Access…" = "フルディスクアクセス…";

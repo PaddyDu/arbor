@@ -6,15 +6,38 @@ import UniformTypeIdentifiers
 enum DirectoryLoader {
     static func load(_ url: URL, showHidden: Bool) async throws -> [FileItem] {
         let hideProtected = Preferences.shared[.hideProtectedSystemFiles]
+        let isTrash = url.isTrashFolder
         return try await Task.detached(priority: .userInitiated) {
-            let urls = try FileManager().contentsOfDirectory(
-                at: url,
-                includingPropertiesForKeys: FileItem.resourceKeys,
-                options: showHidden ? [] : [.skipsHiddenFiles]
-            )
-            return urls
-                .filter { !(showHidden && hideProtected && ProtectedFiles.isProtected($0)) }
-                .compactMap { FileItem(url: $0) }
+            do {
+                let urls = try FileManager().contentsOfDirectory(
+                    at: url,
+                    includingPropertiesForKeys: FileItem.resourceKeys,
+                    options: showHidden ? [] : [.skipsHiddenFiles]
+                )
+                let items = urls
+                    .filter { !(showHidden && hideProtected && ProtectedFiles.isProtected($0)) }
+                    .compactMap { FileItem(url: $0) }
+                if isTrash {
+                    TrashService.shared.updateKnownHasItems(!items.isEmpty)
+                }
+                return items
+            } catch {
+                // `~/.Trash` requires Full Disk Access for direct `opendir`, whereas Finder can list Trash items
+                // after a one-time native macOS Automation permission prompt ("Arbor wants access to control Finder").
+                if isTrash, TrashService.isPermissionError(error), !Edition.isAppStore {
+                    let trashURLs = try TrashService.shared.listTrashURLsViaFinder()
+                    return trashURLs
+                        .filter { entry in
+                            let name = entry.lastPathComponent
+                            if name == ".DS_Store" || name == ".localized" { return false }
+                            if !showHidden && name.hasPrefix(".") { return false }
+                            if showHidden && hideProtected && ProtectedFiles.isProtected(entry) { return false }
+                            return true
+                        }
+                        .compactMap { FileItem(url: $0) }
+                }
+                throw error
+            }
         }.value
     }
 

@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.7.0"
+    MARKETING_VERSION: "0.7.1"
     CURRENT_PROJECT_VERSION: "1"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
 packages:
@@ -62,6 +62,7 @@ targets:
           NSDownloadsFolderUsageDescription: Arbor shows the files in your Downloads folder.
           NSRemovableVolumesUsageDescription: Arbor shows the files on removable drives.
           NSNetworkVolumesUsageDescription: Arbor shows the files on network drives.
+          NSAppleEventsUsageDescription: Arbor interacts with Finder to display and empty the Trash.
           CFBundleDocumentTypes:
             - CFBundleTypeName: Folder
               CFBundleTypeRole: Viewer
@@ -76,6 +77,7 @@ targets:
     settings:
       base:
         SPARKLE_PUBLIC_KEY: ""
+        CODE_SIGN_ENTITLEMENTS: Arbor/Resources/Arbor.entitlements
         ENABLE_APP_SANDBOX: NO
         # Ad-hoc builds (CODE_SIGN_IDENTITY = "-") have no Team ID and cannot pass Hardened Runtime
         # library validation against embedded Sparkle.framework; sign-and-notarize.sh adds `--options runtime`

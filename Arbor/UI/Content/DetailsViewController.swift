@@ -71,9 +71,11 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         var width: CGFloat {
             switch self {
             case .name: return 240
-            case .folder, .originalLocation: return 240
-            case .dateModified, .dateCreated, .dateDeleted: return 145
-            case .type: return 140
+            case .folder: return 240
+            case .originalLocation: return 190
+            case .dateModified, .dateCreated: return 145
+            case .dateDeleted: return 135
+            case .type: return 135
             case .size: return 85
             case .tags: return 120
             }

@@ -28,7 +28,12 @@ if [[ -d "$SPARKLE" ]]; then
   sign "$SPARKLE/Versions/B/Updater.app"
   sign "$SPARKLE"
 fi
-sign "$APP"
+ENTITLEMENTS="$(dirname "$0")/../Arbor/Resources/Arbor.entitlements"
+if [[ -f "$ENTITLEMENTS" ]]; then
+  sign --entitlements "$ENTITLEMENTS" "$APP"
+else
+  sign "$APP"
+fi
 codesign --verify --deep --strict --verbose=2 "$APP"
 
 if [[ -n "${NOTARY_KEY_PATH:-}" ]]; then

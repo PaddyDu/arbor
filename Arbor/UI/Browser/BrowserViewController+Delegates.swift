@@ -167,7 +167,7 @@ extension BrowserViewController: ItemPresenterDelegate {
         guard let destination = folder?.folderURL ?? location.folderURL, destination.isFileURL else { return [] }
         if destination.isTrashFolder {
             let urls = DragDrop.fileURLs(from: info)
-            guard !urls.isEmpty, urls.allSatisfy({ isRemovable($0) && !$0.parentFolder.isTrashFolder }) else { return [] }
+            guard !urls.isEmpty, urls.allSatisfy({ isRemovable($0) && !$0.parentFolder.isAnyTrashFolder }) else { return [] }
             return .move
         }
         if destination.isDescendant(of: TrashService.shared.trashURL) { return [] }
@@ -177,7 +177,7 @@ extension BrowserViewController: ItemPresenterDelegate {
     func presenter(_ presenter: ItemPresenter, acceptDrop info: NSDraggingInfo, onto folder: FileItem?) -> Bool {
         guard let destination = folder?.folderURL ?? location.folderURL, destination.isFileURL else { return false }
         if destination.isTrashFolder {
-            let urls = DragDrop.fileURLs(from: info).filter { isRemovable($0) && !$0.parentFolder.isTrashFolder }
+            let urls = DragDrop.fileURLs(from: info).filter { isRemovable($0) && !$0.parentFolder.isAnyTrashFolder }
             guard !urls.isEmpty else { return false }
             DispatchQueue.main.async { [weak self] in
                 FileOperationService.shared.trash(urls, window: self?.view.window)
@@ -230,7 +230,7 @@ extension BrowserViewController: NavigationPaneDelegate {
     func navigationPane(_ pane: NavigationPaneController, dropOperationFor info: NSDraggingInfo, into folder: URL) -> NSDragOperation {
         if folder.isTrashFolder {
             let urls = DragDrop.fileURLs(from: info)
-            guard !urls.isEmpty, urls.allSatisfy({ isRemovable($0) && !$0.parentFolder.isTrashFolder }) else { return [] }
+            guard !urls.isEmpty, urls.allSatisfy({ isRemovable($0) && !$0.parentFolder.isAnyTrashFolder }) else { return [] }
             return .move
         }
         if folder.isDescendant(of: TrashService.shared.trashURL) { return [] }
@@ -239,7 +239,7 @@ extension BrowserViewController: NavigationPaneDelegate {
 
     func navigationPane(_ pane: NavigationPaneController, acceptDrop info: NSDraggingInfo, into folder: URL) -> Bool {
         if folder.isTrashFolder {
-            let urls = DragDrop.fileURLs(from: info).filter { isRemovable($0) && !$0.parentFolder.isTrashFolder }
+            let urls = DragDrop.fileURLs(from: info).filter { isRemovable($0) && !$0.parentFolder.isAnyTrashFolder }
             guard !urls.isEmpty else { return false }
             DispatchQueue.main.async { [weak self] in
                 FileOperationService.shared.trash(urls, window: self?.view.window)

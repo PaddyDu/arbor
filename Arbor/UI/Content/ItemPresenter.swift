@@ -260,8 +260,11 @@ func selectBaseName(in field: NSTextField, item: FileItem, displayed: String) {
 final class ContentHostViewController: NSViewController {
     private(set) var current: NSViewController?
     private let messageLabel = PassthroughLabel(wrappingLabelWithString: "")
+    private let actionStack = NSStackView()
+    private var actionHandlers: [() -> Void] = []
 
     var message: String? { messageLabel.isHidden ? nil : messageLabel.stringValue }
+    var hasActions: Bool { !actionStack.isHidden && !actionHandlers.isEmpty }
 
     override func loadView() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
@@ -270,11 +273,21 @@ final class ContentHostViewController: NSViewController {
         messageLabel.font = .systemFont(ofSize: 13)
         messageLabel.alignment = .center
         messageLabel.lineBreakMode = .byWordWrapping
-        messageLabel.maximumNumberOfLines = 4
+        messageLabel.maximumNumberOfLines = 6
         messageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         messageLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
         messageLabel.isHidden = true
+
+        actionStack.orientation = .horizontal
+        actionStack.alignment = .centerY
+        actionStack.spacing = 8
+        actionStack.translatesAutoresizingMaskIntoConstraints = false
+        actionStack.setClippingResistancePriority(.defaultLow, for: .horizontal)
+        actionStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        actionStack.isHidden = true
+
         root.addSubview(messageLabel)
+        root.addSubview(actionStack)
         let maxWidth = messageLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 520)
         maxWidth.priority = NSLayoutConstraint.Priority(490)
         NSLayoutConstraint.activate([
@@ -283,6 +296,10 @@ final class ContentHostViewController: NSViewController {
             messageLabel.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: 30),
             messageLabel.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -30),
             maxWidth,
+            actionStack.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 14),
+            actionStack.centerXAnchor.constraint(equalTo: root.centerXAnchor),
+            actionStack.leadingAnchor.constraint(greaterThanOrEqualTo: root.leadingAnchor, constant: 20),
+            actionStack.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -20),
         ])
         view = root
     }
@@ -298,8 +315,38 @@ final class ContentHostViewController: NSViewController {
         current = controller
     }
 
-    func setMessage(_ text: String?) {
+    func setMessage(_ text: String?, actions: [(title: String, action: () -> Void)] = []) {
         messageLabel.stringValue = text ?? ""
         messageLabel.isHidden = text == nil
+
+        for sub in actionStack.arrangedSubviews {
+            actionStack.removeArrangedSubview(sub)
+            sub.removeFromSuperview()
+        }
+        actionHandlers = actions.map(\.action)
+        if text != nil, !actions.isEmpty {
+            for (idx, item) in actions.enumerated() {
+                let button = HoverButton(
+                    symbol: idx == 0 ? "lock.open" : "gearshape",
+                    title: item.title,
+                    toolTip: item.title,
+                    target: self,
+                    action: #selector(actionButtonClicked(_:)),
+                    pillStyle: idx == 0 ? .accent : .subtle,
+                    height: 28
+                )
+                button.tag = idx
+                button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+                actionStack.addArrangedSubview(button)
+            }
+            actionStack.isHidden = false
+        } else {
+            actionStack.isHidden = true
+        }
+    }
+
+    @objc private func actionButtonClicked(_ sender: NSButton) {
+        guard actionHandlers.indices.contains(sender.tag) else { return }
+        actionHandlers[sender.tag]()
     }
 }

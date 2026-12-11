@@ -35,7 +35,7 @@ extension BrowserViewController {
         }
 
         // Items inside the Trash / Recycle Bin
-        if location.isTrash || urls.allSatisfy({ $0.parentFolder.isTrashFolder }) {
+        if location.isTrash || urls.allSatisfy({ $0.parentFolder.isAnyTrashFolder }) {
             let putBack = menuItem(String(localized: "Put Back"), #selector(putBackSelection(_:)), symbol: "arrow.uturn.backward.circle", urls: urls)
             putBack.attributedTitle = NSAttributedString(string: putBack.title, attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)])
             menu.addItem(putBack)
@@ -432,6 +432,11 @@ extension BrowserViewController {
 
     func moreMenu() -> NSMenu {
         let menu = NSMenu()
+        if location.isTrash {
+            menu.addItem(menuItem(String(localized: "Put Back"), #selector(putBackSelection(_:)), symbol: "arrow.uturn.backward.circle"))
+            menu.addItem(menuItem(String(localized: "Empty Trash…"), #selector(emptyTrash(_:)), symbol: "trash.slash", key: "\u{8}", modifiers: [.command, .shift]))
+            menu.addItem(.separator())
+        }
         menu.addItem(menuItem(String(localized: "Undo"), Selector(("undo:")), symbol: "arrow.uturn.backward", key: "z"))
         menu.items.last?.target = nil
         menu.addItem(.separator())

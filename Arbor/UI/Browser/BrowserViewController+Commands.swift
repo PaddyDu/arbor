@@ -98,9 +98,9 @@ extension BrowserViewController: NSMenuItemValidation {
         case #selector(newFolder(_:)), #selector(newTextDocument(_:)), #selector(newFromTemplate(_:)):
             return location.folderURL != nil && !location.isTrash
         case #selector(emptyTrash(_:)):
-            return !TrashService.shared.isEmpty
+            return TrashService.shared.canEmpty
         case #selector(putBackSelection(_:)):
-            return hasRealFiles(targets) && targets.allSatisfy { $0.parentFolder.isTrashFolder }
+            return hasRealFiles(targets) && targets.allSatisfy { $0.parentFolder.isAnyTrashFolder }
         case #selector(toggleFinderTag(_:)), #selector(editFinderTags(_:)), #selector(clearFinderTags(_:)):
             return true
         case #selector(openTemplatesFolder(_:)):
@@ -495,7 +495,7 @@ extension BrowserViewController: NSMenuItemValidation {
         if (sender as? NSMenuItem)?.representedObject == nil, navigationPane.hasFocus { return }
         let urls = targetURLs(sender).filter { isRemovable($0) }
         guard !urls.isEmpty else { return }
-        if location.isTrash || urls.allSatisfy({ $0.parentFolder.isTrashFolder }) {
+        if location.isTrash || urls.allSatisfy({ $0.parentFolder.isAnyTrashFolder }) {
             deletePermanently(sender)
             return
         }
@@ -954,7 +954,7 @@ extension BrowserViewController: NSMenuItemValidation {
     }
 
     @objc func putBackSelection(_ sender: Any?) {
-        let urls = targetURLs(sender).filter { $0.parentFolder.isTrashFolder }
+        let urls = targetURLs(sender).filter { $0.parentFolder.isAnyTrashFolder }
         guard !urls.isEmpty else { return }
         selectNeighbor(afterRemoving: urls)
         TrashService.shared.putBack(urls, window: view.window)

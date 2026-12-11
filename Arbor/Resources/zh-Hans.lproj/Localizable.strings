@@ -575,3 +575,10 @@
 "Remove from Recent" = "从最近使用中移除";
 "Extract Selected…" = "解压缩所选项…";
 "Create alias here" = "在此处制作替身";
+"Couldn't empty the Trash." = "无法清倒废纸篓。";
+"Arbor needs permission to empty the Trash." = "Arbor 需要权限才能清倒废纸篓。";
+"Allow Arbor to control Finder in System Settings › Privacy & Security › Automation, or grant Full Disk Access." = "请在“系统设置 › 隐私与安全性 › 自动化”中允许 Arbor 控制访达，或授予“完全磁盘访问权限”。";
+"Arbor needs permission to view the Trash.\n\nAllow Arbor to control Finder in System Settings › Privacy & Security › Automation, or grant Full Disk Access." = "Arbor 需要权限才能查看废纸篓。\n\n请在“系统设置 › 隐私与安全性 › 自动化”中允许 Arbor 控制访达，或授予“完全磁盘访问权限”。";
+"Open Privacy Settings…" = "打开隐私设置…";
+"Open Automation Settings…" = "打开“自动化”权限设置…";
+"Full Disk Access…" = "完全磁盘访问权限…";

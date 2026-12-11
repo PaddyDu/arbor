@@ -298,7 +298,9 @@ final class BrowserViewController: NSViewController {
             let folders = note.userInfo?["folders"] as? [URL] ?? []
             switch self.location {
             case .folder(let current):
-                if folders.contains(where: { $0.isSameItem(as: current) }) { self.reload() }
+                if folders.contains(where: { $0.isSameItem(as: current) || (current.isTrashFolder && $0.isAnyTrashFolder) }) {
+                    self.reload()
+                }
             case .search(let root, _):
                 guard !self.isCommittingLocalRename else { return }
                 let folderKeys = Set(folders.map(\.pathKey))
@@ -341,6 +343,12 @@ final class BrowserViewController: NSViewController {
         })
         observers.append(center.addObserver(forName: .arborTrashChanged, object: nil, queue: .main) { [weak self] _ in
             self?.updateContextBanner()
+        })
+        observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, !self.isWatchingPaused else { return }
+            if self.location.isTrash || self.contentHost.hasActions {
+                self.reload()
+            }
         })
         observers.append(center.addObserver(forName: NSSplitView.didResizeSubviewsNotification, object: splitController.splitView, queue: .main) { [weak self] _ in
             self?.refreshTitlebarInsets()
@@ -724,14 +732,40 @@ final class BrowserViewController: NSViewController {
         }
         rawItems = []
         applyItems()
-        let nsError = error as NSError
-        let isNoPermission = (nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoPermissionError)
-            || (nsError.domain == NSPOSIXErrorDomain && (nsError.code == Int(EPERM) || nsError.code == Int(EACCES)))
-        if isNoPermission {
+        if TrashService.isPermissionError(error) {
             if Edition.isAppStore {
-                contentHost.setMessage(String(localized: "Arbor doesn't have access to this folder yet.\n\nChoose Arbor › Grant Disk Access… and select your startup disk."))
+                contentHost.setMessage(
+                    String(localized: "Arbor doesn't have access to this folder yet.\n\nChoose Arbor › Grant Disk Access… and select your startup disk."),
+                    actions: [
+                        (String(localized: "Grant Disk Access…"), { [weak self] in
+                            if SandboxAccess.requestAccess() { self?.reload() }
+                        }),
+                    ]
+                )
+            } else if url.isTrashFolder {
+                contentHost.setMessage(
+                    String(localized: "Arbor needs permission to view the Trash.\n\nAllow Arbor to control Finder in System Settings › Privacy & Security › Automation, or grant Full Disk Access."),
+                    actions: [
+                        (String(localized: "Open Automation Settings…"), {
+                            TrashService.openPrivacySettings(pane: "Privacy_Automation")
+                        }),
+                        (String(localized: "Full Disk Access…"), {
+                            TrashService.openPrivacySettings(pane: "Privacy_AllFiles")
+                        }),
+                    ]
+                )
             } else {
-                contentHost.setMessage(String(localized: "You don't currently have permission to access this folder.\n\nTo open it, give Arbor access in System Settings › Privacy & Security › Files and Folders (or Full Disk Access)."))
+                contentHost.setMessage(
+                    String(localized: "You don't currently have permission to access this folder.\n\nTo open it, give Arbor access in System Settings › Privacy & Security › Files and Folders (or Full Disk Access)."),
+                    actions: [
+                        (String(localized: "Open Privacy Settings…"), {
+                            TrashService.openPrivacySettings(pane: "Privacy_FilesAndFolders")
+                        }),
+                        (String(localized: "Full Disk Access…"), {
+                            TrashService.openPrivacySettings(pane: "Privacy_AllFiles")
+                        }),
+                    ]
+                )
             }
         } else {
             contentHost.setMessage(error.localizedDescription)
