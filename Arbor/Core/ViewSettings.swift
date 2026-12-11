@@ -196,9 +196,16 @@ extension FileItem {
 }
 
 extension Array where Element == FileItem {
-    func sorted(by order: SortOrder) -> [FileItem] {
-        order.ascending
-            ? sorted { FileItem.increasingOrder($0, $1, key: order.key) }
-            : sorted { FileItem.increasingOrder($1, $0, key: order.key) }
+    func sorted(by order: SortOrder, foldersOnTop: Bool = false) -> [FileItem] {
+        if order.ascending {
+            return sorted { FileItem.increasingOrder($0, $1, key: order.key) }
+        }
+        if foldersOnTop {
+            return sorted { a, b in
+                if a.isFolder != b.isFolder { return a.isFolder }
+                return FileItem.increasingOrder(b, a, key: order.key)
+            }
+        }
+        return sorted { FileItem.increasingOrder($1, $0, key: order.key) }
     }
 }

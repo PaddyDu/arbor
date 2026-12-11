@@ -9,6 +9,8 @@ final class FileClipboard {
     static let shared = FileClipboard()
     private let pasteboard: NSPasteboard
     private var cutChangeCount: Int?
+    private var archiveChangeCount: Int?
+    private var copiedArchiveEntries: [(archive: URL, innerPath: String, isDirectory: Bool)] = []
     private var lastSeenChangeCount: Int
 
     init(pasteboard: NSPasteboard = .general) {
@@ -23,6 +25,20 @@ final class FileClipboard {
         pasteboard.clearContents()
         pasteboard.writeObjects(urls as [NSURL])
         cutChangeCount = cut ? pasteboard.changeCount : nil
+        archiveChangeCount = nil
+        copiedArchiveEntries = []
+        lastSeenChangeCount = pasteboard.changeCount
+        postChange()
+    }
+
+    func writeArchiveEntries(_ entries: [(archive: URL, innerPath: String, isDirectory: Bool)]) {
+        guard !entries.isEmpty else { return }
+        pasteboard.clearContents()
+        let names = entries.map { ($0.innerPath as NSString).lastPathComponent }.joined(separator: "\n")
+        pasteboard.setString(names, forType: .string)
+        cutChangeCount = nil
+        archiveChangeCount = pasteboard.changeCount
+        copiedArchiveEntries = entries
         lastSeenChangeCount = pasteboard.changeCount
         postChange()
     }
@@ -31,8 +47,16 @@ final class FileClipboard {
         pasteboard.readObjects(forClasses: [NSURL.self], options: readOptions) as? [URL] ?? []
     }
 
+    var hasArchiveEntries: Bool {
+        archiveChangeCount != nil && archiveChangeCount == pasteboard.changeCount && !copiedArchiveEntries.isEmpty
+    }
+
+    var archiveEntries: [(archive: URL, innerPath: String, isDirectory: Bool)] {
+        hasArchiveEntries ? copiedArchiveEntries : []
+    }
+
     var hasFiles: Bool {
-        pasteboard.canReadObject(forClasses: [NSURL.self], options: readOptions)
+        hasArchiveEntries || pasteboard.canReadObject(forClasses: [NSURL.self], options: readOptions)
     }
 
     var isCut: Bool { cutChangeCount != nil && cutChangeCount == pasteboard.changeCount }
@@ -44,6 +68,8 @@ final class FileClipboard {
     func clearAfterMove() {
         let wasCurrentCut = isCut
         cutChangeCount = nil
+        archiveChangeCount = nil
+        copiedArchiveEntries = []
         if wasCurrentCut {
             pasteboard.clearContents()
             lastSeenChangeCount = pasteboard.changeCount
@@ -62,6 +88,8 @@ final class FileClipboard {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
         cutChangeCount = nil
+        archiveChangeCount = nil
+        copiedArchiveEntries = []
         lastSeenChangeCount = pasteboard.changeCount
         postChange()
     }

@@ -9,6 +9,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     let splitController = NSSplitViewController()
     private(set) var secondaryItem: NSSplitViewItem?
     private var splitObserver: NSObjectProtocol?
+    private var firstResponderObserver: NSKeyValueObservation?
     private var lastSecondaryCollapsed = false
 
     var isDualPaneVisible: Bool {
@@ -56,6 +57,9 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         window.setFrameAutosaveName("ArborBrowserWindow")
         Self.clampFrameToVisibleScreen(window)
+        firstResponderObserver = window.observe(\.firstResponder, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.syncDualPaneActiveState() }
+        }
     }
 
     private static func clampFrameToVisibleScreen(_ window: NSWindow) {
@@ -92,7 +96,22 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     deinit {
+        firstResponderObserver?.invalidate()
         if let splitObserver { NotificationCenter.default.removeObserver(splitObserver) }
+    }
+
+    func otherBrowser(from pane: BrowserViewController) -> BrowserViewController? {
+        guard isDualPaneVisible, let secondary = secondaryBrowser else { return nil }
+        return pane === browser ? secondary : browser
+    }
+
+    func syncDualPaneActiveState() {
+        let dual = isDualPaneVisible
+        let active = activeBrowser
+        browser.setDualPaneFocus(isDualPane: dual, isActive: active === browser)
+        secondaryBrowser?.setDualPaneFocus(isDualPane: dual, isActive: active === secondaryBrowser)
+        active.updateWindowTitle()
+        active.updateCommandStates()
     }
 
     func toggleDualPane() {
@@ -111,6 +130,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             }
             browser.refreshTitlebarInsets()
             secondaryBrowser?.refreshTitlebarInsets()
+            syncDualPaneActiveState()
             return
         }
         let right = BrowserViewController(location: browser.location, isSecondary: true)
@@ -148,6 +168,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
             }
             self.browser.refreshTitlebarInsets()
             self.secondaryBrowser?.refreshTitlebarInsets()
+            self.syncDualPaneActiveState()
         }
         // Hide the right pane's redundant navigation sidebar by default so both file lists have room.
         right.setNavigationPaneVisible(false, persist: false)
@@ -156,6 +177,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         }
         browser.refreshTitlebarInsets()
         right.refreshTitlebarInsets()
+        syncDualPaneActiveState()
     }
 
     func focusOtherPane() {
@@ -163,6 +185,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         let target = activeBrowser === browser ? secondary : browser
         target.focusContent()
         target.updateChrome()
+        syncDualPaneActiveState()
     }
 
     func applyTabbingPreference() {
@@ -186,7 +209,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
         FileClipboard.shared.checkForExternalChanges()
         browser.refreshTitlebarInsets()
         secondaryBrowser?.refreshTitlebarInsets()
-        activeBrowser.updateCommandStates()
+        syncDualPaneActiveState()
     }
 
     func windowDidEndLiveResize(_ notification: Notification) {

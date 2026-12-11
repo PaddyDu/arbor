@@ -17,7 +17,7 @@ test: project
 
 app: project
 	xcodebuild -project Arbor.xcodeproj -scheme Arbor -configuration Release -derivedDataPath $(DERIVED) build
-	rm -rf build/Arbor.app && cp -R $(DERIVED)/Build/Products/Release/Arbor.app build/
+	rm -rf build/Arbor.app && ditto $(DERIVED)/Build/Products/Release/Arbor.app build/Arbor.app
 
 icon:
 	swift scripts/make-icon.swift Arbor/Resources/Assets.xcassets/AppIcon.appiconset

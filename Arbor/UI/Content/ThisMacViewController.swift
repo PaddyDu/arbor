@@ -2,8 +2,10 @@ import AppKit
 
 protocol ThisMacDelegate: AnyObject {
     func thisMac(_ controller: ThisMacViewController, open url: URL)
+    func thisMac(_ controller: ThisMacViewController, openInNewTab url: URL)
     func thisMac(_ controller: ThisMacViewController, menuFor url: URL?, isVolume: Bool) -> NSMenu?
     func thisMacSelectionDidChange(_ controller: ThisMacViewController)
+    func thisMacDidTypeSelect(_ controller: ThisMacViewController)
 }
 
 /// Explorer's "This PC": user folders plus "Devices and drives" with free-space bars.
@@ -13,6 +15,9 @@ final class ThisMacViewController: NSViewController {
     private(set) var tiles: [TileView] = []
     private var documentView: ThisMacDocumentView?
     private(set) var selectedURL: URL?
+    private let pointToSelect = PointToSelect()
+    private var typedPrefix = ""
+    private var lastTypedAt = Date.distantPast
 
     var itemCount: Int { tiles.count }
 
@@ -31,6 +36,9 @@ final class ThisMacViewController: NSViewController {
         document.onBackgroundClick = { [weak self] in
             self?.focusContent()
             self?.select(nil)
+        }
+        document.onKeyDown = { [weak self] event in
+            self?.handleKeyDown(event) ?? false
         }
         documentView = document
 
@@ -94,7 +102,7 @@ final class ThisMacViewController: NSViewController {
             let favTiles = favorites.map { url in
                 TileView(url: url, title: Location.displayName(of: url), subtitle: nil, volume: nil)
             }
-            addSection(String(localized: "Favorites (\(favTiles.count))"), tiles: favTiles, tileSize: NSSize(width: Self.columnWidth, height: 58))
+            addSection(String(localized: "Starred (\(favTiles.count))"), tiles: favTiles, tileSize: NSSize(width: Self.columnWidth, height: 58))
         }
 
         if let selectedURL, !tiles.contains(where: { Self.same($0.url, selectedURL) }) {
@@ -123,11 +131,36 @@ final class ThisMacViewController: NSViewController {
         let flow = FlowView()
         flow.tileSize = tileSize
         for tile in sectionTiles {
-            tile.onClick = { [weak self, weak tile] clickCount in
+            tile.onClick = { [weak self, weak tile] event in
                 guard let self, let tile else { return }
                 self.focusContent()
                 self.select(tile.url)
-                if clickCount == 2 { self.delegate?.thisMac(self, open: tile.url) }
+                let singleClick = Preferences.shared[.singleClickToOpen]
+                let plain = event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty
+                if (singleClick && plain && event.clickCount == 1) || (!singleClick && event.clickCount == 2) {
+                    self.delegate?.thisMac(self, open: tile.url)
+                }
+            }
+            tile.onMiddleClick = { [weak self, weak tile] in
+                guard let self, let tile else { return }
+                self.delegate?.thisMac(self, openInNewTab: tile.url)
+            }
+            tile.onActivate = { [weak self, weak tile] in
+                guard let self, let tile else { return }
+                self.focusContent()
+                self.select(tile.url)
+                self.delegate?.thisMac(self, open: tile.url)
+            }
+            tile.onHoverChange = { [weak self, weak tile] hovered in
+                guard let self, let tile else { return }
+                guard hovered, Preferences.shared[.singleClickToOpen] else {
+                    self.pointToSelect.cancel()
+                    return
+                }
+                self.pointToSelect.schedule { [weak self, weak tile] in
+                    guard let self, let tile, tile.isMouseHovered else { return }
+                    self.select(tile.url)
+                }
             }
             tile.menuProvider = { [weak self, weak tile] in
                 guard let self, let tile else { return nil }
@@ -149,9 +182,16 @@ final class ThisMacViewController: NSViewController {
         a.isFileURL && b.isFileURL ? a.isSameItem(as: b) : a.absoluteString == b.absoluteString
     }
 
-    func select(_ url: URL?) {
+    func select(_ url: URL?, scroll: Bool = false) {
         selectedURL = url
-        for tile in tiles { tile.isSelected = url.map { Self.same(tile.url, $0) } ?? false }
+        for tile in tiles {
+            let match = url.map { Self.same(tile.url, $0) } ?? false
+            tile.isSelected = match
+            if scroll, match, let documentView {
+                let rect = tile.convert(tile.bounds, to: documentView)
+                documentView.scrollToVisible(rect.insetBy(dx: 0, dy: -8))
+            }
+        }
         delegate?.thisMacSelectionDidChange(self)
     }
 
@@ -166,10 +206,81 @@ final class ThisMacViewController: NSViewController {
         guard let selectedURL else { return }
         delegate?.thisMac(self, open: selectedURL)
     }
+
+    func handleKeyDown(_ event: NSEvent) -> Bool {
+        guard !tiles.isEmpty else { return false }
+        let flags = event.modifierFlags.intersection([.command, .option, .control])
+        guard flags.isEmpty else { return false }
+
+        switch event.keyCode {
+        case KeyCode.home:
+            select(tiles.first?.url, scroll: true)
+            return true
+        case KeyCode.end:
+            select(tiles.last?.url, scroll: true)
+            return true
+        case KeyCode.left, KeyCode.right, KeyCode.up, KeyCode.down:
+            guard let currentIndex = selectedURL.flatMap({ cur in tiles.firstIndex { Self.same($0.url, cur) } }) else {
+                select(tiles.first?.url, scroll: true)
+                return true
+            }
+            if event.keyCode == KeyCode.left {
+                select(tiles[max(0, currentIndex - 1)].url, scroll: true)
+                return true
+            }
+            if event.keyCode == KeyCode.right {
+                select(tiles[min(tiles.count - 1, currentIndex + 1)].url, scroll: true)
+                return true
+            }
+            guard let doc = documentView else { return false }
+            doc.layoutSubtreeIfNeeded()
+            let rects = tiles.map { $0.convert($0.bounds, to: doc) }
+            let curRect = rects[currentIndex]
+            if event.keyCode == KeyCode.down {
+                let below = rects.enumerated().filter { $0.element.midY > curRect.maxY - 4 }
+                if let nearestY = below.map(\.element.minY).min() {
+                    let rowBand = below.filter { $0.element.minY <= nearestY + 20 }
+                    if let best = rowBand.min(by: { abs($0.element.midX - curRect.midX) < abs($1.element.midX - curRect.midX) }) {
+                        select(tiles[best.offset].url, scroll: true)
+                    }
+                }
+            } else {
+                let above = rects.enumerated().filter { $0.element.midY < curRect.minY + 4 }
+                if let nearestY = above.map(\.element.maxY).max() {
+                    let rowBand = above.filter { $0.element.maxY >= nearestY - 20 }
+                    if let best = rowBand.min(by: { abs($0.element.midX - curRect.midX) < abs($1.element.midX - curRect.midX) }) {
+                        select(tiles[best.offset].url, scroll: true)
+                    }
+                }
+            }
+            return true
+        default:
+            if Date().timeIntervalSince(lastTypedAt) > 1 { typedPrefix = "" }
+            if let characters = event.characters, let scalar = characters.unicodeScalars.first,
+               CharacterSet.alphanumerics.union(.punctuationCharacters).contains(scalar) || (scalar == " " && !typedPrefix.isEmpty) {
+                typedPrefix += characters
+                lastTypedAt = Date()
+                let lower = typedPrefix.lowercased()
+                if let match = tiles.first(where: { $0.titleText.lowercased().hasPrefix(lower) }) {
+                    select(match.url, scroll: true)
+                    delegate?.thisMacDidTypeSelect(self)
+                }
+                return true
+            }
+            return false
+        }
+    }
 }
 
 private final class ThisMacDocumentView: FlippedView {
+    var onKeyDown: ((NSEvent) -> Bool)?
     override var acceptsFirstResponder: Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        if onKeyDown?(event) != true {
+            super.keyDown(with: event)
+        }
+    }
 }
 
 class FlippedView: NSView {
@@ -219,16 +330,33 @@ final class TileView: NSView {
     static let iconInset: CGFloat = 10
     static let iconSize: CGFloat = 48
     let url: URL
+    let titleText: String
+    private let subtitleText: String?
     let volume: VolumeInfo?
-    var onClick: ((Int) -> Void)?
+    private let titleLabel: NSTextField
+    var onClick: ((NSEvent) -> Void)?
+    var onMiddleClick: (() -> Void)?
+    var onActivate: (() -> Void)?
+    var onHoverChange: ((Bool) -> Void)?
     var menuProvider: (() -> NSMenu?)?
     var isSelected = false { didSet { needsDisplay = true } }
-    private var isHovered = false { didSet { needsDisplay = true } }
+    private var isHovered = false {
+        didSet {
+            guard oldValue != isHovered else { return }
+            updateTitleStyle()
+            needsDisplay = true
+            onHoverChange?(isHovered)
+        }
+    }
+    var isMouseHovered: Bool { isHovered }
     private var hoverArea: NSTrackingArea?
 
     init(url: URL, title: String, subtitle: String?, volume: VolumeInfo?, icon customIcon: NSImage? = nil) {
         self.url = url
+        self.titleText = title
+        self.subtitleText = subtitle
         self.volume = volume
+        self.titleLabel = NSTextField.label(title, size: 13)
         let initialSize = NSSize(
             width: ThisMacViewController.columnWidth,
             height: (volume != nil || subtitle != nil) ? 68 : 58
@@ -237,7 +365,6 @@ final class TileView: NSView {
         let icon = NSImageView(image: customIcon ?? IconCache.icon(for: url))
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.translatesAutoresizingMaskIntoConstraints = false
-        let titleLabel = NSTextField.label(title, size: 13)
         addSubview(icon)
         addSubview(titleLabel)
         var constraints = [
@@ -268,10 +395,29 @@ final class TileView: NSView {
             constraints.append(titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor))
         }
         NSLayoutConstraint.activate(constraints)
+        updateTitleStyle()
         if Preferences.shared[.popUpDescriptions] { toolTip = url.isFileURL ? url.path : url.absoluteString }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private func updateTitleStyle() {
+        let underline = DisplayOptions.current.underlines(hovered: isHovered)
+        titleLabel.attributedStringValue = itemTitle(titleText, underline: underline, font: .systemFont(ofSize: 13))
+    }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .button }
+    override func accessibilityLabel() -> String? {
+        if let subtitleText, !subtitleText.isEmpty {
+            return "\(titleText), \(subtitleText)"
+        }
+        return titleText
+    }
+    override func accessibilityPerformPress() -> Bool {
+        onActivate?()
+        return true
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -283,7 +429,14 @@ final class TileView: NSView {
 
     override func mouseEntered(with event: NSEvent) { isHovered = true }
     override func mouseExited(with event: NSEvent) { isHovered = false }
-    override func mouseDown(with event: NSEvent) { onClick?(event.clickCount) }
+    override func mouseDown(with event: NSEvent) { onClick?(event) }
+    override func otherMouseUp(with event: NSEvent) {
+        if event.buttonNumber == 2 {
+            onMiddleClick?()
+            return
+        }
+        super.otherMouseUp(with: event)
+    }
     override func menu(for event: NSEvent) -> NSMenu? { menuProvider?() }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -314,6 +467,10 @@ final class CapacityBar: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .levelIndicator }
+    override func accessibilityValue() -> Any? { Int((fraction * 100).rounded()) }
 
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds.height / 2

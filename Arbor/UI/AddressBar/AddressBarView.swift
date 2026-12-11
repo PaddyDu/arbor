@@ -275,7 +275,7 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
                 }
             }
         }
-        searchField.isEnabled = location.scopeURL != nil
+        searchField.isEnabled = true
         if isEditingPath { endEditing() }
     }
 
@@ -413,6 +413,7 @@ final class AddressBarView: NSView, NSTextFieldDelegate, NSSearchFieldDelegate {
 final class AddressBoxView: NSView {
     var onClick: (() -> Void)?
     var isEditing = false { didSet { needsDisplay = true } }
+    var showsDualPaneFocus = false { didSet { if oldValue != showsDualPaneFocus { needsDisplay = true } } }
 
     override var wantsUpdateLayer: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
@@ -441,8 +442,16 @@ final class AddressBoxView: NSView {
             layer?.cornerCurve = .continuous
             layer?.masksToBounds = true
             layer?.backgroundColor = ArborTheme.glassFill(for: effectiveAppearance, hovered: false, active: isEditing).cgColor
-            layer?.borderColor = ArborTheme.glassBorder(for: effectiveAppearance, focused: isEditing).cgColor
-            layer?.borderWidth = isEditing ? 1.5 : 0.75
+            if isEditing {
+                layer?.borderColor = ArborTheme.glassBorder(for: effectiveAppearance, focused: true).cgColor
+                layer?.borderWidth = 1.5
+            } else if showsDualPaneFocus {
+                layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.55).cgColor
+                layer?.borderWidth = 1.25
+            } else {
+                layer?.borderColor = ArborTheme.glassBorder(for: effectiveAppearance, focused: false).cgColor
+                layer?.borderWidth = 0.75
+            }
         }
         CATransaction.commit()
     }
@@ -478,6 +487,7 @@ final class BreadcrumbView: NSView {
         overflowButton.target = self
         overflowButton.action = #selector(showOverflow(_:))
         overflowButton.toolTip = String(localized: "Previous locations")
+        overflowButton.setAccessibilityLabel(String(localized: "Previous locations"))
         addSubview(overflowButton)
     }
 
@@ -497,16 +507,18 @@ final class BreadcrumbView: NSView {
             button.contentTintColor = isLast ? .labelColor : .secondaryLabelColor
             button.tag = index
             button.lineBreakMode = .byTruncatingMiddle
+            button.setAccessibilityLabel(segment.title)
             addSubview(button)
             return button
         }
-        chevronButtons = newSegments.enumerated().map { index, _ in
+        chevronButtons = newSegments.enumerated().map { index, segment in
             let button = NSButton(image: NSImage.symbol("chevron.right", size: 8.5, weight: .semibold) ?? NSImage(), target: self, action: #selector(chevronClicked(_:)))
             button.bezelStyle = .recessed
             button.showsBorderOnlyWhileMouseInside = true
             button.contentTintColor = .tertiaryLabelColor
             button.tag = index
             button.toolTip = String(localized: "Show folders")
+            button.setAccessibilityLabel(String(localized: "Show folders in \(segment.title)"))
             addSubview(button)
             return button
         }

@@ -44,8 +44,21 @@ extension BrowserViewController: NSMenuItemValidation {
             && url.pathKey != FileManager.default.realHomeDirectory.pathKey
     }
 
+    var otherDualPaneBrowser: BrowserViewController? {
+        (view.window?.windowController as? BrowserWindowController)?.otherBrowser(from: self)
+    }
+
+    var otherPaneDestinationFolder: URL? {
+        guard let dest = otherDualPaneBrowser?.location.folderURL, !dest.isTrashFolder else { return nil }
+        return dest
+    }
+
     private func hasRealFiles(_ urls: [URL]) -> Bool {
         !urls.isEmpty && !urls.contains(where: { $0.scheme == ArchiveService.entryScheme })
+    }
+
+    private func hasOnlyArchiveEntries(_ urls: [URL]) -> Bool {
+        !urls.isEmpty && urls.allSatisfy { $0.scheme == ArchiveService.entryScheme }
     }
 
     // MARK: Validation
@@ -56,8 +69,16 @@ extension BrowserViewController: NSMenuItemValidation {
         switch action {
         case #selector(openSelection(_:)):
             return !targets.isEmpty
-        case #selector(copy(_:)), #selector(copyAsPath(_:)), #selector(showInFinder(_:)):
+        case #selector(copy(_:)):
+            return hasRealFiles(targets) || hasOnlyArchiveEntries(targets)
+        case #selector(copyAsPath(_:)), #selector(showInFinder(_:)), #selector(openFileLocation(_:)):
             return hasRealFiles(targets)
+        case #selector(openFileLocationInNewTab(_:)):
+            return Preferences.shared.enableTabs && hasRealFiles(targets)
+        case #selector(copyToOtherPane(_:)):
+            return otherPaneDestinationFolder != nil && (hasRealFiles(targets) || hasOnlyArchiveEntries(targets))
+        case #selector(moveToOtherPane(_:)):
+            return otherPaneDestinationFolder != nil && !targets.isEmpty && targets.allSatisfy(isRemovable)
         case #selector(cut(_:)):
             return !targets.isEmpty && targets.allSatisfy(isRemovable)
         case #selector(moveToTrash(_:)), #selector(deletePermanently(_:)):
@@ -91,7 +112,7 @@ extension BrowserViewController: NSMenuItemValidation {
         case #selector(extractAll(_:)), #selector(extractHere(_:)), #selector(extractToFolder(_:)):
             return targets.count == 1 && FileItem(url: targets[0])?.isSupportedArchive == true
         case #selector(extractArchiveEntry(_:)):
-            return targets.count == 1 && targets[0].scheme == ArchiveService.entryScheme
+            return hasOnlyArchiveEntries(targets)
         case #selector(createAlias(_:)):
             return location.folderURL != nil && hasRealFiles(targets)
         case #selector(sendToDesktop(_:)):
@@ -127,7 +148,7 @@ extension BrowserViewController: NSMenuItemValidation {
         case #selector(selectAllItemsAction(_:)), #selector(selectNone(_:)), #selector(invertSelection(_:)):
             return presenter != nil && !items.isEmpty
         case #selector(focusSearch(_:)):
-            return location.scopeURL != nil
+            return true
         case #selector(quickLook(_:)):
             return !selectedContentItems.isEmpty
         default:
@@ -192,14 +213,14 @@ extension BrowserViewController: NSMenuItemValidation {
         case #selector(togglePin(_:)):
             let urls = targetURLs(menuItem)
             menuItem.title = !urls.isEmpty && urls.allSatisfy(Preferences.shared.isPinned)
-                ? String(localized: "Unpin from Quick access")
-                : String(localized: "Pin to Quick access")
+                ? String(localized: "Unpin from Favorites")
+                : String(localized: "Pin to Favorites")
             return canPerform(menuItem.action, sender: menuItem)
         case #selector(toggleFavorite(_:)):
             let urls = targetURLs(menuItem)
             menuItem.title = !urls.isEmpty && urls.allSatisfy(Preferences.shared.isFavorite)
-                ? String(localized: "Remove from Favorites")
-                : String(localized: "Add to Favorites")
+                ? String(localized: "Remove from Starred")
+                : String(localized: "Add to Starred")
             return canPerform(menuItem.action, sender: menuItem)
         default:
             return canPerform(menuItem.action, sender: menuItem)
@@ -215,18 +236,7 @@ extension BrowserViewController: NSMenuItemValidation {
             let folders = parsed.filter(\.isDirectory)
             let files = parsed.filter { !$0.isDirectory }
             if !files.isEmpty {
-                Task.detached(priority: .userInitiated) {
-                    var extracted: [URL] = []
-                    for entry in files {
-                        if let url = try? ArchiveService.extractSingleEntry(archive: entry.archive, innerPath: entry.innerPath) {
-                            extracted.append(url)
-                        }
-                    }
-                    let extractedURLs = extracted
-                    await MainActor.run {
-                        for url in extractedURLs { _ = NSWorkspace.shared.open(url) }
-                    }
-                }
+                openArchiveFiles(files)
             }
             if folders.count == 1 && files.isEmpty && !inNewTab {
                 let target = Location.archive(url: folders[0].archive, innerPath: folders[0].innerPath)
@@ -267,6 +277,33 @@ extension BrowserViewController: NSMenuItemValidation {
         }
     }
 
+    private func openArchiveFiles(_ files: [(archive: URL, innerPath: String, isDirectory: Bool)], password: String? = nil) {
+        guard let first = files.first else { return }
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var extracted: [URL] = []
+            var failed = false
+            for entry in files {
+                if let url = try? ArchiveService.extractSingleEntry(archive: entry.archive, innerPath: entry.innerPath, password: password) {
+                    extracted.append(url)
+                } else {
+                    failed = true
+                }
+            }
+            let extractedURLs = extracted
+            let hadFailure = failed
+            await MainActor.run { [weak self] in
+                for url in extractedURLs { _ = NSWorkspace.shared.open(url) }
+                guard hadFailure, extractedURLs.isEmpty, password == nil else { return }
+                let format = ArchiveFormat.detect(for: first.archive)
+                if ArchiveService.cachedPassword(for: first.archive) == nil,
+                   format == .zip || (format == .sevenZip && ArchiveService.sevenZipExecutablePath() != nil),
+                   let entered = FileOperationService.shared.promptArchivePassword(for: first.archive.lastPathComponent) {
+                    self?.openArchiveFiles(files, password: entered)
+                }
+            }
+        }
+    }
+
     @objc func openSelection(_ sender: Any?) {
         open(targetItems(sender))
     }
@@ -280,6 +317,48 @@ extension BrowserViewController: NSMenuItemValidation {
     @objc func openInNewWindow(_ sender: Any?) {
         for folder in targetItems(sender).compactMap(\.folderURL) {
             AppDelegate.shared.openWindow(.folder(folder))
+        }
+    }
+
+    @objc func openFileLocation(_ sender: Any?) {
+        let urls = targetURLs(sender).filter { $0.scheme != ArchiveService.entryScheme }
+        guard let first = urls.first else { return }
+        let parent = first.parentFolder
+        let matching = Set(urls.filter { $0.parentFolder.isSameItem(as: parent) })
+        navigate(to: .folder(parent), select: matching)
+    }
+
+    @objc func openFileLocationInNewTab(_ sender: Any?) {
+        let urls = targetURLs(sender).filter { $0.scheme != ArchiveService.entryScheme }
+        guard let first = urls.first else { return }
+        let parent = first.parentFolder
+        let matching = urls.filter { $0.parentFolder.isSameItem(as: parent) }
+        AppDelegate.shared.openTab(.folder(parent), select: matching, from: view.window)
+    }
+
+    @objc func copyToOtherPane(_ sender: Any?) {
+        guard let other = otherDualPaneBrowser, let destination = otherPaneDestinationFolder else { return }
+        let urls = targetURLs(sender)
+        guard !urls.isEmpty else { return }
+        if hasOnlyArchiveEntries(urls) {
+            let entries = urls.compactMap(ArchiveService.parseEntryURL)
+            FileOperationService.shared.extractArchiveEntries(entries, to: destination, window: view.window) { [weak other] created in
+                other?.selectAfterOperation(created, in: destination)
+            }
+            return
+        }
+        FileOperationService.shared.transfer(urls, to: destination, move: false, window: view.window) { [weak other] created in
+            other?.selectAfterOperation(created, in: destination)
+        }
+    }
+
+    @objc func moveToOtherPane(_ sender: Any?) {
+        guard let other = otherDualPaneBrowser, let destination = otherPaneDestinationFolder else { return }
+        let urls = targetURLs(sender).filter(isRemovable)
+        guard !urls.isEmpty else { return }
+        selectNeighbor(afterRemoving: urls)
+        FileOperationService.shared.transfer(urls, to: destination, move: true, window: view.window) { [weak other] created in
+            other?.selectAfterOperation(created, in: destination)
         }
     }
 
@@ -302,7 +381,12 @@ extension BrowserViewController: NSMenuItemValidation {
     // MARK: Clipboard
 
     @objc func copy(_ sender: Any?) {
-        FileClipboard.shared.write(targetURLs(sender), cut: false)
+        let urls = targetURLs(sender)
+        if hasOnlyArchiveEntries(urls) {
+            FileClipboard.shared.writeArchiveEntries(urls.compactMap(ArchiveService.parseEntryURL))
+            return
+        }
+        FileClipboard.shared.write(urls, cut: false)
     }
 
     @objc func cut(_ sender: Any?) {
@@ -311,6 +395,14 @@ extension BrowserViewController: NSMenuItemValidation {
 
     @objc func paste(_ sender: Any?) {
         guard let destination = pasteDestination(sender) else { return }
+        if FileClipboard.shared.hasArchiveEntries {
+            let entries = FileClipboard.shared.archiveEntries
+            guard !entries.isEmpty else { return }
+            FileOperationService.shared.extractArchiveEntries(entries, to: destination, window: view.window) { [weak self] created in
+                self?.selectAfterOperation(created, in: destination)
+            }
+            return
+        }
         let urls = FileClipboard.shared.fileURLs
         guard !urls.isEmpty else { return }
         let isCut = FileClipboard.shared.isCut
@@ -520,16 +612,18 @@ extension BrowserViewController: NSMenuItemValidation {
     }
 
     @objc func extractArchiveEntry(_ sender: Any?) {
-        guard let url = targetURLs(sender).first,
-              let parsed = ArchiveService.parseEntryURL(url) else { return }
+        let entries = targetURLs(sender).compactMap(ArchiveService.parseEntryURL)
+        guard let first = entries.first else { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.directoryURL = parsed.archive.parentFolder
+        panel.directoryURL = first.archive.parentFolder
         panel.prompt = String(localized: "Extract")
         guard panel.runModal() == .OK, let dest = panel.url else { return }
-        FileOperationService.shared.extractArchiveEntry(archive: parsed.archive, innerPath: parsed.innerPath, isDirectory: parsed.isDirectory, to: dest, window: view.window) { _ in }
+        FileOperationService.shared.extractArchiveEntries(entries, to: dest, window: view.window) { [weak self] created in
+            self?.selectAfterOperation(created, in: dest)
+        }
     }
 
     // MARK: Aliases, Send to, Image Actions, Favorites, Zoom

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// One primitive change to the file system.
@@ -68,10 +69,14 @@ enum FileChange {
 struct FileOpEngine {
     let fileManager: FileManager
 
-    func apply(_ op: FileOp) throws -> FileChange? {
+    func apply(_ op: FileOp, progress: OperationProgress? = nil) throws -> FileChange? {
         switch op {
         case let .copy(source, destination):
-            try fileManager.copyItem(at: source, to: destination)
+            if let progress {
+                try copyWithProgress(from: source, to: destination, progress: progress)
+            } else {
+                try fileManager.copyItem(at: source, to: destination)
+            }
             return .copied(from: source, to: destination)
         case let .move(source, destination):
             let parent = destination.deletingLastPathComponent()
@@ -111,20 +116,148 @@ struct FileOpEngine {
             return .recreatedFolder(url)
         }
     }
+
+    private final class CopyCallbackContext {
+        let progress: OperationProgress
+        let baseCompletedBytes: Int64
+        var currentFileBaseBytes: Int64 = 0
+        var lastCurrentFileCopied: Int64 = 0
+
+        init(progress: OperationProgress, baseCompletedBytes: Int64) {
+            self.progress = progress
+            self.baseCompletedBytes = baseCompletedBytes
+        }
+    }
+
+    private func copyWithProgress(from source: URL, to destination: URL, progress: OperationProgress) throws {
+        if progress.isCancelled { throw CocoaError(.userCancelled) }
+        var st = stat()
+        guard lstat(source.path, &st) == 0 else {
+            try fileManager.copyItem(at: source, to: destination)
+            return
+        }
+        let mode = st.st_mode & S_IFMT
+        // Symlinks and tiny files use FileManager directly; large regular files and folders stream via copyfile(3).
+        if mode == S_IFLNK || (mode == S_IFREG && st.st_size < 256 * 1024) {
+            try fileManager.copyItem(at: source, to: destination)
+            if mode == S_IFREG {
+                progress.advanceBytes(by: Int64(st.st_size))
+            }
+            return
+        }
+        guard let state = copyfile_state_alloc() else {
+            try fileManager.copyItem(at: source, to: destination)
+            return
+        }
+        defer { copyfile_state_free(state) }
+
+        let context = CopyCallbackContext(progress: progress, baseCompletedBytes: progress.snapshot.completedBytes)
+        let contextPtr = Unmanaged.passUnretained(context).toOpaque()
+        let callback: @convention(c) (Int32, Int32, copyfile_state_t?, UnsafePointer<CChar>?, UnsafePointer<CChar>?, UnsafeMutableRawPointer?) -> Int32 = { what, stage, state, srcPath, _, ctx in
+            guard let ctx else { return COPYFILE_CONTINUE }
+            let box = Unmanaged<CopyCallbackContext>.fromOpaque(ctx).takeUnretainedValue()
+            if box.progress.isCancelled {
+                return COPYFILE_QUIT
+            }
+            if what == COPYFILE_RECURSE_FILE, stage == COPYFILE_START {
+                box.currentFileBaseBytes += box.lastCurrentFileCopied
+                box.lastCurrentFileCopied = 0
+                if let srcPath {
+                    let name = (String(cString: srcPath) as NSString).lastPathComponent
+                    box.progress.updateCurrentName(name)
+                }
+            } else if what == COPYFILE_RECURSE_FILE, stage == COPYFILE_FINISH {
+                if box.lastCurrentFileCopied == 0, let srcPath {
+                    var childSt = stat()
+                    if lstat(srcPath, &childSt) == 0, (childSt.st_mode & S_IFMT) == S_IFREG {
+                        box.currentFileBaseBytes += Int64(childSt.st_size)
+                        box.progress.setCompletedBytes(box.baseCompletedBytes + box.currentFileBaseBytes)
+                    }
+                } else {
+                    box.currentFileBaseBytes += box.lastCurrentFileCopied
+                    box.lastCurrentFileCopied = 0
+                }
+            } else if what == COPYFILE_COPY_DATA, let state {
+                var copied: off_t = 0
+                if copyfile_state_get(state, UInt32(COPYFILE_STATE_COPIED), &copied) == 0 {
+                    box.lastCurrentFileCopied = Int64(copied)
+                    box.progress.setCompletedBytes(box.baseCompletedBytes + box.currentFileBaseBytes + Int64(copied))
+                }
+                if stage == COPYFILE_FINISH {
+                    box.currentFileBaseBytes += box.lastCurrentFileCopied
+                    box.lastCurrentFileCopied = 0
+                }
+            }
+            return box.progress.isCancelled ? COPYFILE_QUIT : COPYFILE_CONTINUE
+        }
+
+        let cbRaw = unsafeBitCast(callback, to: UnsafeRawPointer.self)
+        copyfile_state_set(state, UInt32(COPYFILE_STATE_STATUS_CB), cbRaw)
+        copyfile_state_set(state, UInt32(COPYFILE_STATE_STATUS_CTX), contextPtr)
+
+        var flags = copyfile_flags_t(COPYFILE_ALL | COPYFILE_NOFOLLOW_SRC | COPYFILE_EXCL)
+        if mode == S_IFDIR {
+            flags |= copyfile_flags_t(COPYFILE_RECURSIVE)
+        }
+        let rc = copyfile(source.path, destination.path, state, flags)
+        if rc != 0 {
+            let err = errno
+            try? fileManager.removeItem(at: destination)
+            if progress.isCancelled || err == ECANCELED {
+                throw CocoaError(.userCancelled)
+            }
+            throw POSIXError(POSIXErrorCode(rawValue: err) ?? .EIO)
+        }
+    }
 }
 
 /// A thread-safe progress record shared between a background operation and its progress window.
 final class OperationProgress: @unchecked Sendable {
-    let total: Int
     private let lock = NSLock()
+    private var totalCount: Int
+    private var indeterminate: Bool
     private var cancelled = false
     private var completed = 0
     private var currentName = ""
+    private var statusOverride: String?
+    private var totalBytes: Int64 = 0
+    private var completedBytes: Int64 = 0
+    private var onCancelHandler: (() -> Void)?
 
-    init(total: Int) { self.total = total }
+    var total: Int { lock.withLock { totalCount } }
+    var isIndeterminate: Bool { lock.withLock { indeterminate } }
+
+    init(total: Int, indeterminate: Bool = false, onCancel: (() -> Void)? = nil) {
+        self.totalCount = total
+        self.indeterminate = indeterminate
+        self.onCancelHandler = onCancel
+    }
 
     var isCancelled: Bool { lock.withLock { cancelled } }
-    func cancel() { lock.withLock { cancelled = true } }
+
+    func cancel() {
+        let handler = lock.withLock { () -> (() -> Void)? in
+            cancelled = true
+            let h = onCancelHandler
+            onCancelHandler = nil
+            return h
+        }
+        handler?()
+    }
+
+    func configure(total: Int, totalBytes: Int64 = 0, indeterminate: Bool = false) {
+        lock.withLock {
+            self.totalCount = total
+            self.totalBytes = max(0, totalBytes)
+            self.completedBytes = 0
+            self.indeterminate = indeterminate
+            self.statusOverride = nil
+        }
+    }
+
+    func setStatusOverride(_ text: String?) {
+        lock.withLock { self.statusOverride = text }
+    }
 
     func update(completed: Int, currentName: String) {
         lock.withLock {
@@ -133,8 +266,30 @@ final class OperationProgress: @unchecked Sendable {
         }
     }
 
-    var snapshot: (completed: Int, currentName: String) {
-        lock.withLock { (completed, currentName) }
+    func updateCurrentName(_ name: String) {
+        lock.withLock { self.currentName = name }
+    }
+
+    func setCompletedBytes(_ bytes: Int64) {
+        lock.withLock { self.completedBytes = max(0, bytes) }
+    }
+
+    func advanceBytes(by delta: Int64) {
+        lock.withLock { self.completedBytes += max(0, delta) }
+    }
+
+    var snapshot: (
+        completed: Int,
+        total: Int,
+        currentName: String,
+        statusOverride: String?,
+        completedBytes: Int64,
+        totalBytes: Int64,
+        indeterminate: Bool
+    ) {
+        lock.withLock {
+            (completed, totalCount, currentName, statusOverride, completedBytes, totalBytes, indeterminate)
+        }
     }
 }
 

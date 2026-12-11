@@ -128,6 +128,7 @@ enum FolderOption: String, CaseIterable {
     case itemCheckBoxes = "ItemCheckBoxes"
     case backspaceGoesBack = "BackspaceGoesBack"
     case typeIntoSearchBox = "TypeIntoSearchBox"
+    case keepFoldersOnTop = "KeepFoldersOnTop"
     // View › Navigation pane
     case expandToOpenFolder = "ExpandToOpenFolder"
     case showThisMac = "ShowThisMacInTree"
@@ -145,7 +146,7 @@ enum FolderOption: String, CaseIterable {
         switch self {
         case .enableTabs, .underlineOnlyOnHover, .showRecentFiles, .fileIconOnThumbnails, .folderTipSize,
              .hideEmptyDrives, .hideProtectedSystemFiles, .popUpDescriptions, .previewHandlers, .showStatusBar,
-             .backspaceGoesBack, .expandToOpenFolder, .showThisMac, .searchSystemDirectories, .showNavigationPane:
+             .backspaceGoesBack, .keepFoldersOnTop, .expandToOpenFolder, .showThisMac, .searchSystemDirectories, .showNavigationPane:
             return true
         default:
             return false
@@ -159,7 +160,7 @@ enum FolderOption: String, CaseIterable {
     static let viewTab: [FolderOption] = [
         .alwaysShowIcons, .showMenuBar, .fileIconOnThumbnails, .folderTipSize, .fullPathInTitleBar, .showHidden, .hideEmptyDrives,
         .showExtensions, .hideProtectedSystemFiles, .restoreWindowsAtLaunch, .popUpDescriptions, .previewHandlers,
-        .showStatusBar, .itemCheckBoxes, .backspaceGoesBack, .typeIntoSearchBox, .expandToOpenFolder, .showThisMac,
+        .showStatusBar, .itemCheckBoxes, .backspaceGoesBack, .typeIntoSearchBox, .keepFoldersOnTop, .expandToOpenFolder, .showThisMac,
     ]
     static let searchTab: [FolderOption] = [.searchSystemDirectories, .searchCompressedFiles, .searchFileContents]
     static let dialogOptions: [FolderOption] = generalTab + viewTab + searchTab
@@ -294,6 +295,20 @@ final class Preferences {
         RecentItems.shared.unforgetFolder(url)
         guard !isPinned(url) else { return }
         pinnedFolders.append(url.normalizedFolder)
+    }
+
+    func insertPinned(_ url: URL, at index: Int) {
+        let normalized = url.normalizedFolder
+        RecentItems.shared.unforgetFolder(normalized)
+        var current = pinnedFolders
+        if let existingIndex = current.firstIndex(where: { $0.isSameItem(as: normalized) }) {
+            current.remove(at: existingIndex)
+            let adjusted = existingIndex < index ? max(0, index - 1) : index
+            current.insert(normalized, at: min(max(0, adjusted), current.count))
+        } else {
+            current.insert(normalized, at: min(max(0, index), current.count))
+        }
+        pinnedFolders = current
     }
 
     func unpin(_ url: URL) {

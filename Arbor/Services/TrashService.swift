@@ -57,6 +57,12 @@ final class TrashService {
         }
     }
 
+    func deletedDate(for trashedURL: URL) -> Date? {
+        lock.withLock {
+            timestamps[trashedURL.pathKey].map { Date(timeIntervalSince1970: $0) }
+        }
+    }
+
     func forget(_ trashedURLs: [URL]) {
         guard !trashedURLs.isEmpty else { return }
         lock.withLock {

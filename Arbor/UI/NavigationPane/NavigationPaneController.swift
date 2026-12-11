@@ -86,6 +86,7 @@ final class TreeNode {
 /// Explorer's navigation pane with Finder's full-height frosted glass look:
 /// section headers, crisp SF Symbols, spacious pills, and expandable folder tree.
 final class NavigationPaneController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
+    private static let pinnedDragType = NSPasteboard.PasteboardType("io.github.iebb.arbor.sidebar-pinned")
     weak var delegate: NavigationPaneDelegate?
     let outlineView = NavigationOutlineView()
     private weak var scrollView: NSScrollView?
@@ -136,7 +137,7 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
         column.minWidth = 120
         outlineView.dataSource = self
         outlineView.delegate = self
-        outlineView.registerForDraggedTypes([.fileURL])
+        outlineView.registerForDraggedTypes([Self.pinnedDragType, .fileURL, DragDrop.archiveEntryPasteboardType])
         outlineView.setDraggingSourceOperationMask([.copy, .move, .generic, .link], forLocal: false)
         outlineView.setDraggingSourceOperationMask([.copy, .move, .generic, .link], forLocal: true)
         outlineView.menuProvider = { [weak self] node in
@@ -516,18 +517,71 @@ final class NavigationPaneController: NSViewController, NSOutlineViewDataSource,
 
     // MARK: Drag and drop
 
+    /// Root-index range `[start, end)` of `.pinned` items inside the Favorites section.
+    private var pinnedRootIndexRange: Range<Int> {
+        let fixedEnd = (roots.lastIndex { $0.kind == .home || $0.kind == .iCloud } ?? 0) + 1
+        let sectionEnd = roots[fixedEnd...].firstIndex { $0.kind == .sectionHeader } ?? roots.count
+        return fixedEnd..<sectionEnd
+    }
+
     func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
         guard let node = item as? TreeNode, [.folder, .pinned, .frequent].contains(node.kind), let url = node.url else { return nil }
+        if node.kind == .pinned {
+            let pbItem = NSPasteboardItem()
+            pbItem.setString(url.absoluteString, forType: .fileURL)
+            pbItem.setString(url.pathKey, forType: Self.pinnedDragType)
+            return pbItem
+        }
         return url as NSURL
     }
 
     func outlineView(_ outlineView: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
+        let isPinnedReorder = info.draggingPasteboard.availableType(from: [Self.pinnedDragType]) != nil
+
+        // Dropping between rows in the Favorites section pins or reorders folders instead of moving files on disk.
+        if isPinnedReorder || (item == nil && index >= 0) {
+            let pinRange = pinnedRootIndexRange
+            if isPinnedReorder {
+                let targetRootIndex = item == nil
+                    ? min(max(index, pinRange.lowerBound), pinRange.upperBound)
+                    : (roots.firstIndex { $0 === (item as? TreeNode) }.map { min(max($0, pinRange.lowerBound), pinRange.upperBound) } ?? pinRange.upperBound)
+                outlineView.setDropItem(nil, dropChildIndex: targetRootIndex)
+                return .move
+            }
+            if index <= pinRange.upperBound {
+                let urls = DragDrop.fileURLs(from: info)
+                let allFolders = !urls.isEmpty && urls.allSatisfy { FileItem(url: $0)?.isFolder == true }
+                if allFolders {
+                    let clamped = min(max(index, pinRange.lowerBound), pinRange.upperBound)
+                    outlineView.setDropItem(nil, dropChildIndex: clamped)
+                    return .link
+                }
+            }
+        }
+
         guard let node = item as? TreeNode, let url = node.url, node.kind != .separator, node.kind != .sectionHeader else { return [] }
         outlineView.setDropItem(node, dropChildIndex: NSOutlineViewDropOnItemIndex)
         return delegate?.navigationPane(self, dropOperationFor: info, into: url) ?? []
     }
 
     func outlineView(_ outlineView: NSOutlineView, acceptDrop info: NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+        if let pinnedPath = info.draggingPasteboard.string(forType: Self.pinnedDragType) {
+            let pinRange = pinnedRootIndexRange
+            let pinIndex = max(0, min(index - pinRange.lowerBound, Preferences.shared.pinnedFolders.count))
+            Preferences.shared.insertPinned(URL(fileURLWithPath: pinnedPath, isDirectory: true), at: pinIndex)
+            return true
+        }
+        if item == nil, index >= 0 {
+            let pinRange = pinnedRootIndexRange
+            let urls = DragDrop.fileURLs(from: info).compactMap { FileItem(url: $0)?.folderURL }
+            guard !urls.isEmpty else { return false }
+            var insertAt = max(0, min(index - pinRange.lowerBound, Preferences.shared.pinnedFolders.count))
+            for folder in urls {
+                Preferences.shared.insertPinned(folder, at: insertAt)
+                insertAt += 1
+            }
+            return true
+        }
         guard let node = item as? TreeNode, let url = node.url else { return false }
         return delegate?.navigationPane(self, acceptDrop: info, into: url) ?? false
     }

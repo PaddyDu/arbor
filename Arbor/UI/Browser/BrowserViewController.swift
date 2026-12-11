@@ -28,6 +28,7 @@ final class BrowserViewController: NSViewController {
     var quickLookURLs: [URL] = []
     var quickLookGeneration = 0
     var sharePicker: NSSharingServicePicker?
+    var searchOriginFolder: URL?
 
     enum SidePaneMode { case none, preview, details }
 
@@ -35,6 +36,7 @@ final class BrowserViewController: NSViewController {
     let menuBar = InWindowMenuBarView()
     let addressBar = AddressBarView()
     let commandBar = CommandBarView()
+    let contextBanner = ContextBannerBarView()
     let statusBar = StatusBarView()
     let navigationPane = NavigationPaneController()
     let contentHost = ContentHostViewController()
@@ -68,6 +70,8 @@ final class BrowserViewController: NSViewController {
     private let menuBarSeparator = HairlineView(orientation: .horizontal)
     private var menuBarHeight: NSLayoutConstraint!
     private let chromeBottomSeparator = HairlineView(orientation: .horizontal)
+    private let contextBannerSeparator = HairlineView(orientation: .horizontal)
+    private var contextBannerHeight: NSLayoutConstraint!
     private let statusSeparator = HairlineView(orientation: .horizontal)
     private var statusBarHeight: NSLayoutConstraint!
     private var mainTopConstraint: NSLayoutConstraint!
@@ -171,12 +175,15 @@ final class BrowserViewController: NSViewController {
         ])
 
         let contentSplitView = contentSplitController.view
-        for subview in [menuBar, menuBarSeparator, topChromeContainer, chromeBottomSeparator, contentSplitView, statusSeparator, statusBar] {
+        for subview in [menuBar, menuBarSeparator, topChromeContainer, chromeBottomSeparator, contextBanner, contextBannerSeparator, contentSplitView, statusSeparator, statusBar] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             mainView.addSubview(subview)
         }
         menuBarHeight = menuBar.heightAnchor.constraint(equalToConstant: 0)
         mainTopConstraint = menuBar.topAnchor.constraint(equalTo: mainView.topAnchor)
+        contextBannerHeight = contextBanner.heightAnchor.constraint(equalToConstant: 0)
+        contextBanner.isHidden = true
+        contextBannerSeparator.isHidden = true
         statusBarHeight = statusBar.heightAnchor.constraint(equalToConstant: 26)
         NSLayoutConstraint.activate([
             mainTopConstraint,
@@ -196,7 +203,16 @@ final class BrowserViewController: NSViewController {
             chromeBottomSeparator.leadingAnchor.constraint(equalTo: mainView.leadingAnchor),
             chromeBottomSeparator.trailingAnchor.constraint(equalTo: mainView.trailingAnchor),
 
-            contentSplitView.topAnchor.constraint(equalTo: chromeBottomSeparator.bottomAnchor),
+            contextBanner.topAnchor.constraint(equalTo: chromeBottomSeparator.bottomAnchor),
+            contextBanner.leadingAnchor.constraint(equalTo: mainView.leadingAnchor),
+            contextBanner.trailingAnchor.constraint(equalTo: mainView.trailingAnchor),
+            contextBannerHeight,
+
+            contextBannerSeparator.topAnchor.constraint(equalTo: contextBanner.bottomAnchor),
+            contextBannerSeparator.leadingAnchor.constraint(equalTo: mainView.leadingAnchor),
+            contextBannerSeparator.trailingAnchor.constraint(equalTo: mainView.trailingAnchor),
+
+            contentSplitView.topAnchor.constraint(equalTo: contextBannerSeparator.bottomAnchor),
             contentSplitView.leadingAnchor.constraint(equalTo: mainView.leadingAnchor),
             contentSplitView.trailingAnchor.constraint(equalTo: mainView.trailingAnchor),
             contentSplitView.bottomAnchor.constraint(equalTo: statusSeparator.topAnchor),
@@ -236,6 +252,39 @@ final class BrowserViewController: NSViewController {
             self.focusContent()
         }
         statusBar.onViewModeSelected = { [weak self] mode in self?.setViewMode(mode) }
+        contextBanner.onSelectSearchRoot = { [weak self] newRoot in
+            guard let self, case .search(_, let query) = self.location else { return }
+            let target = Location.search(root: newRoot.normalizedFolder, query: query)
+            guard target != self.location else { return }
+            self.history.replaceCurrent(with: target)
+            self.displayLocation()
+        }
+        contextBanner.onReplaceSearchFilter = { [weak self] category, replacement in
+            guard let self, case .search(let root, let query) = self.location else { return }
+            let updated = ParsedSearchQuery.replacingFilter(in: query, category: category, replacementToken: replacement)
+            if updated.isEmpty {
+                let fallback = self.searchOriginFolder.map(Location.folder) ?? .folder(root)
+                self.navigate(to: fallback)
+            } else {
+                self.history.replaceCurrent(with: .search(root: root, query: updated))
+                self.addressBar.searchField.stringValue = updated
+                self.displayLocation()
+            }
+        }
+        contextBanner.onClearSearchFilters = { [weak self] in
+            guard let self, case .search(let root, let query) = self.location else { return }
+            let cleared = ParsedSearchQuery.clearingAllFilters(in: query)
+            if cleared.isEmpty {
+                let fallback = self.searchOriginFolder.map(Location.folder) ?? .folder(root)
+                self.navigate(to: fallback)
+            } else {
+                self.history.replaceCurrent(with: .search(root: root, query: cleared))
+                self.addressBar.searchField.stringValue = cleared
+                self.displayLocation()
+            }
+        }
+        contextBanner.onPutBack = { [weak self] in self?.putBackSelection(nil) }
+        contextBanner.onEmptyTrash = { [weak self] in self?.emptyTrash(nil) }
         applyMenuBarVisibility()
         applyStatusBarVisibility()
         watcher.onChange = { [weak self] in self?.reload() }
@@ -289,6 +338,9 @@ final class BrowserViewController: NSViewController {
         observers.append(center.addObserver(forName: .arborRecentsChanged, object: nil, queue: .main) { [weak self] _ in
             guard let self, self.location.isThisMac else { return }
             self.thisMacController.reload()
+        })
+        observers.append(center.addObserver(forName: .arborTrashChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.updateContextBanner()
         })
         observers.append(center.addObserver(forName: NSSplitView.didResizeSubviewsNotification, object: splitController.splitView, queue: .main) { [weak self] _ in
             self?.refreshTitlebarInsets()
@@ -491,10 +543,41 @@ final class BrowserViewController: NSViewController {
             canGoUp: parentLocation(of: location) != nil
         )
         statusBar.viewMode = viewSettings.viewMode
+        updateContextBanner()
+        updateCommandStates()
         updateWindowTitle()
     }
 
-    private func updateWindowTitle() {
+    func updateContextBanner() {
+        guard isViewLoaded else { return }
+        switch location {
+        case .search(let root, let query):
+            contextBanner.isHidden = false
+            contextBannerSeparator.isHidden = false
+            contextBannerHeight.constant = 32
+            contextBanner.showSearch(root: root, anchorFolder: searchOriginFolder, query: query)
+        case .folder(let url) where url.isTrashFolder:
+            contextBanner.isHidden = false
+            contextBannerSeparator.isHidden = false
+            contextBannerHeight.constant = 32
+            contextBanner.showTrash(
+                canPutBack: canPerform(#selector(putBackSelection(_:))),
+                canEmpty: canPerform(#selector(emptyTrash(_:)))
+            )
+        default:
+            contextBanner.isHidden = true
+            contextBannerSeparator.isHidden = true
+            contextBannerHeight.constant = 0
+        }
+    }
+
+    func setDualPaneFocus(isDualPane: Bool, isActive: Bool) {
+        guard isViewLoaded else { return }
+        topChromeContainer.alphaValue = (isDualPane && !isActive) ? 0.66 : 1.0
+        addressBar.addressBox.showsDualPaneFocus = isDualPane && isActive
+    }
+
+    func updateWindowTitle() {
         if let controller = view.window?.windowController as? BrowserWindowController,
            controller.activeBrowser !== self {
             return
@@ -547,6 +630,7 @@ final class BrowserViewController: NSViewController {
             showExtensions: Preferences.shared.showExtensions,
             cutPaths: FileClipboard.shared.cutPaths,
             isSearch: location.isSearch,
+            isTrash: location.isTrash,
             viewMode: viewSettings.viewMode,
             sort: viewSettings.sort,
             groupBy: viewSettings.groupBy,
@@ -556,7 +640,7 @@ final class BrowserViewController: NSViewController {
 
     // MARK: Loading
 
-    func reload(scrollToTop: Bool = false) {
+    func reload(scrollToTop: Bool = false, archivePassword: String? = nil) {
         switch location {
         case .thisMac:
             thisMacController.reload()
@@ -599,7 +683,7 @@ final class BrowserViewController: NSViewController {
             loadTask = Task { [weak self] in
                 let result: Result<[FileItem], Error>
                 do {
-                    result = .success(try await ArchiveService.listItems(in: url, at: innerPath))
+                    result = .success(try await ArchiveService.listItems(in: url, at: innerPath, password: archivePassword))
                 } catch {
                     result = .failure(error)
                 }
@@ -611,6 +695,14 @@ final class BrowserViewController: NSViewController {
                     self.contentHost.setMessage(nil)
                     self.applyItems(scrollToTop: scrollToTop)
                 case .failure:
+                    if archivePassword == nil,
+                       ArchiveService.cachedPassword(for: url) == nil,
+                       ArchiveFormat.detect(for: url) == .sevenZip,
+                       ArchiveService.sevenZipExecutablePath() != nil,
+                       let entered = FileOperationService.shared.promptArchivePassword(for: url.lastPathComponent) {
+                        self.reload(scrollToTop: scrollToTop, archivePassword: entered)
+                        return
+                    }
                     self.rawItems = []
                     self.contentHost.setMessage(String(localized: "Arbor couldn't read this archive."))
                     self.applyItems()
@@ -668,7 +760,7 @@ final class BrowserViewController: NSViewController {
 
     /// Sorts the loaded items and hands them to the current view.
     func applyItems(scrollToTop: Bool = false) {
-        items = rawItems.sorted(by: viewSettings.sort)
+        items = rawItems.sorted(by: viewSettings.sort, foldersOnTop: Preferences.shared[.keepFoldersOnTop])
         presenter?.show(items: items, context: presentationContext(), scrollToTop: scrollToTop)
         applyPendingSelection()
 
@@ -750,6 +842,7 @@ final class BrowserViewController: NSViewController {
         let size: Int64? = files.isEmpty ? nil : files.reduce(0) { $0 + ($1.size ?? 0) }
         let count = location.isThisMac ? thisMacController.itemCount : items.count
         statusBar.update(itemCount: count, selectedCount: selection.count, selectedSize: size)
+        updateContextBanner()
         updateCommandStates()
         updateSidePane(selection: selection, totalCount: count)
         if QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(), panel.isVisible, panel.dataSource === self {
@@ -772,6 +865,7 @@ final class BrowserViewController: NSViewController {
 
     func updateCommandStates() {
         var state = CommandState()
+        state.canCreateNew = location.folderURL != nil && !location.isTrash
         state.previewVisible = !previewSplitItem.isCollapsed && sidePaneMode == .preview
         state.detailsVisible = !previewSplitItem.isCollapsed && sidePaneMode == .details
         commandBar.update(state)

@@ -151,6 +151,23 @@ enum ArchiveService {
     /// Synthetic URL scheme used to represent entries inside an archive as `FileItem`s.
     static let entryScheme = "arbor-archive"
 
+    private static let passwordLock = NSLock()
+    private static var sessionPasswords: [String: String] = [:]
+
+    static func cachedPassword(for archive: URL) -> String? {
+        passwordLock.withLock { sessionPasswords[archive.pathKey] }
+    }
+
+    static func setCachedPassword(_ password: String?, for archive: URL) {
+        passwordLock.withLock {
+            if let password, !password.isEmpty {
+                sessionPasswords[archive.pathKey] = password
+            } else {
+                sessionPasswords.removeValue(forKey: archive.pathKey)
+            }
+        }
+    }
+
     static func isSupportedArchive(_ url: URL) -> Bool {
         ArchiveFormat.detect(for: url) != nil
     }
@@ -263,7 +280,7 @@ enum ArchiveService {
     // MARK: Compress (Quick & Advanced)
 
     /// Quick one-click compression into `format` using sensible defaults.
-    static func compress(_ sources: [URL], format: ArchiveFormat, into destinationFolder: URL? = nil) throws -> URL {
+    static func compress(_ sources: [URL], format: ArchiveFormat, into destinationFolder: URL? = nil, cancelFlag: CancellationFlag? = nil) throws -> URL {
         guard let first = sources.first else { throw CocoaError(.fileNoSuchFile) }
         let parent = first.parentFolder
         let targetDir = destinationFolder ?? parent
@@ -282,12 +299,13 @@ enum ArchiveService {
             level: .normal,
             method: defaultMethod
         )
-        return try compress(sources, options: options)
+        return try compress(sources, options: options, cancelFlag: cancelFlag)
     }
 
     /// Advanced 7-Zip–style compression supporting format, level, method, dictionary, solid mode,
     /// split volumes, password encryption, and macOS metadata exclusion.
-    static func compress(_ sources: [URL], options: ArchiveCompressionOptions) throws -> URL {
+    static func compress(_ sources: [URL], options: ArchiveCompressionOptions, cancelFlag: CancellationFlag? = nil) throws -> URL {
+        if cancelFlag?.isCancelled == true { throw CocoaError(.userCancelled) }
         guard let first = sources.first else { throw CocoaError(.fileNoSuchFile) }
         if NameGenerator.validate(options.archiveName) != nil
             || options.archiveName == "."
@@ -380,7 +398,7 @@ enum ArchiveService {
                 args.append("--")
                 args.append(tempDestination.path)
                 args += safeInputNames
-                try run(bin, args, cwd: workCwd)
+                try run(bin, args, cwd: workCwd, cancelFlag: cancelFlag)
             } else {
                 // Built-in macOS libarchive (bsdtar) 7zip creation — works everywhere including App Sandbox.
                 var optParts: [String] = []
@@ -397,7 +415,7 @@ enum ArchiveService {
                 args += ["-cf", tempDestination.path, "--"] + safeInputNames
                 var env = ProcessInfo.processInfo.environment
                 if options.excludeMacMetadata { env["COPYFILE_DISABLE"] = "1" }
-                try run("/usr/bin/tar", args, cwd: workCwd, env: env)
+                try run("/usr/bin/tar", args, cwd: workCwd, env: env, cancelFlag: cancelFlag)
             }
 
         case .zip:
@@ -406,7 +424,7 @@ enum ArchiveService {
                 || !options.splitVolumeSize.isEmpty
                 || options.method == .copy
             if !needsAdvanced, allSameParent, sources.count == 1, !options.excludeMacMetadata {
-                try run("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", sources[0].path, tempDestination.path])
+                try run("/usr/bin/ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", sources[0].path, tempDestination.path], cancelFlag: cancelFlag)
             } else if let bin = sevenZip, !options.password.isEmpty, options.encryptFileNames {
                 var args = ["a", "-tzip", "-y", "-mx=\(options.level.rawValue)", "-mem=AES256", "-p\(options.password)"]
                 if !options.splitVolumeSize.isEmpty { args.append("-v\(options.splitVolumeSize)") }
@@ -414,7 +432,7 @@ enum ArchiveService {
                 args.append("--")
                 args.append(tempDestination.path)
                 args += safeInputNames
-                try run(bin, args, cwd: workCwd)
+                try run(bin, args, cwd: workCwd, cancelFlag: cancelFlag)
             } else {
                 let zipLevel = options.method == .copy ? 0 : options.level.rawValue
                 var args = ["-q", "-r", "-y", "-\(zipLevel)"]
@@ -423,7 +441,7 @@ enum ArchiveService {
                 args.append(tempDestination.path)
                 args += safeInputNames
                 if options.excludeMacMetadata { args += ["-x", "*.DS_Store", "*/._*", "._*"] }
-                try run("/usr/bin/zip", args, cwd: workCwd)
+                try run("/usr/bin/zip", args, cwd: workCwd, cancelFlag: cancelFlag)
             }
 
         case .tar, .tarGz, .tarBz2, .tarXz:
@@ -458,8 +476,9 @@ enum ArchiveService {
             default:
                 break
             }
-            try run("/usr/bin/tar", args, cwd: workCwd, env: env)
+            try run("/usr/bin/tar", args, cwd: workCwd, env: env, cancelFlag: cancelFlag)
         }
+        if cancelFlag?.isCancelled == true { throw CocoaError(.userCancelled) }
 
         let produced = try fm.contentsOfDirectory(at: outStagingDir, includingPropertiesForKeys: nil, options: [])
         guard !produced.isEmpty else { throw CocoaError(.fileWriteUnknown) }
@@ -736,14 +755,16 @@ enum ArchiveService {
     }
 
     /// Extracts an entire archive into `destinationFolder` (creating a subfolder if `createSubfolder` is true).
-    static func extract(_ archive: URL, to destinationFolder: URL? = nil, createSubfolder: Bool = true, password: String? = nil) throws -> URL {
+    static func extract(_ archive: URL, to destinationFolder: URL? = nil, createSubfolder: Bool = true, password: String? = nil, cancelFlag: CancellationFlag? = nil) throws -> URL {
+        if cancelFlag?.isCancelled == true { throw CocoaError(.userCancelled) }
         guard let format = ArchiveFormat.detect(for: archive) else { throw CocoaError(.fileReadCorruptFile) }
+        let effectivePassword = password ?? cachedPassword(for: archive)
         let listedEntries: [ArchiveEntryMeta]?
         do {
-            listedEntries = try rawEntryPathsAndSizes(archive: archive, format: format, password: password, includeLinkTargets: true)
+            listedEntries = try rawEntryPathsAndSizes(archive: archive, format: format, password: effectivePassword, includeLinkTargets: true, cancelFlag: cancelFlag)
         } catch let error as CocoaError where error.code == .fileReadCorruptFile {
             // Encrypted 7z headers fail listing without a password; allow `extract` to trigger the password prompt only in that case.
-            let allowEncryptedHeaderRetry = format == .sevenZip && (password == nil || password?.isEmpty == true)
+            let allowEncryptedHeaderRetry = format == .sevenZip && (effectivePassword == nil || effectivePassword?.isEmpty == true)
             if !allowEncryptedHeaderRetry { throw error }
             listedEntries = nil
         }
@@ -762,34 +783,38 @@ enum ArchiveService {
 
         switch format {
         case .zip:
-            if let password, !password.isEmpty {
+            if let effectivePassword, !effectivePassword.isEmpty {
                 if let bin = sevenZipExecutablePath() {
-                    try run(bin, ["x", "-y", "-o\(staging.path)", "-p\(password)", "--", archive.path])
+                    try run(bin, ["x", "-y", "-o\(staging.path)", "-p\(effectivePassword)", "--", archive.path], cancelFlag: cancelFlag)
                 } else {
-                    try run("/usr/bin/unzip", ["-qq", "-o", "-P", password, escapeZipArchivePath(archive.path), "-d", staging.path])
+                    try run("/usr/bin/unzip", ["-qq", "-o", "-P", effectivePassword, escapeZipArchivePath(archive.path), "-d", staging.path], cancelFlag: cancelFlag)
                 }
             } else {
-                try run("/usr/bin/ditto", ["-x", "-k", archive.path, staging.path])
+                try run("/usr/bin/ditto", ["-x", "-k", archive.path, staging.path], cancelFlag: cancelFlag)
             }
         case .sevenZip:
             if let bin = sevenZipExecutablePath() {
                 var args = ["x", "-y", "-o\(staging.path)"]
-                if let password, !password.isEmpty {
-                    args.append("-p\(password)")
+                if let effectivePassword, !effectivePassword.isEmpty {
+                    args.append("-p\(effectivePassword)")
                 } else {
                     args.append("-p")
                 }
                 args.append("--")
                 args.append(archive.path)
-                try run(bin, args)
+                try run(bin, args, cancelFlag: cancelFlag)
             } else {
-                try run("/usr/bin/tar", ["-xf", archive.path, "-C", staging.path])
+                try run("/usr/bin/tar", ["-xf", archive.path, "-C", staging.path], cancelFlag: cancelFlag)
             }
         case .tar, .tarGz, .tarBz2, .tarXz:
-            try run("/usr/bin/tar", ["-xf", archive.path, "-C", staging.path])
+            try run("/usr/bin/tar", ["-xf", archive.path, "-C", staging.path], cancelFlag: cancelFlag)
         }
+        if cancelFlag?.isCancelled == true { throw CocoaError(.userCancelled) }
 
         try validateExtractedTree(at: staging)
+        if let effectivePassword, !effectivePassword.isEmpty {
+            setCachedPassword(effectivePassword, for: archive)
+        }
 
         if createSubfolder {
             let base = ArchiveFormat.strippedBaseName(for: archive)
@@ -807,9 +832,11 @@ enum ArchiveService {
 
     /// Extracts a single entry (file or folder) from an archive to a temporary directory (for opening / Quick Look)
     /// or to a user-chosen destination folder.
-    static func extractSingleEntry(archive: URL, innerPath: String, to destinationFolder: URL? = nil, isDirectory: Bool = false) throws -> URL {
+    static func extractSingleEntry(archive: URL, innerPath: String, to destinationFolder: URL? = nil, isDirectory: Bool = false, password: String? = nil, cancelFlag: CancellationFlag? = nil) throws -> URL {
+        if cancelFlag?.isCancelled == true { throw CocoaError(.userCancelled) }
         guard let format = ArchiveFormat.detect(for: archive) else { throw CocoaError(.fileReadCorruptFile) }
         guard isSafeArchiveEntryPath(innerPath) else { throw CocoaError(.fileReadInvalidFileName) }
+        let effectivePassword = password ?? cachedPassword(for: archive)
         let fm = FileManager.default
         let digest = SHA256.hash(data: Data(archive.pathKey.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         let workDir = destinationFolder ?? fm.temporaryDirectory.appendingPathComponent("ArborArchivePreview/\(digest)", isDirectory: true)
@@ -831,7 +858,7 @@ enum ArchiveService {
             }
         }
 
-        let entries = try rawEntryPathsAndSizes(archive: archive, format: format, includeLinkTargets: format == .zip || format == .sevenZip)
+        let entries = try rawEntryPathsAndSizes(archive: archive, format: format, password: effectivePassword, includeLinkTargets: format == .zip || format == .sevenZip, cancelFlag: cancelFlag)
         try validateArchiveEntries(entries)
 
         // Preserve `./` prefixes (including implicit directories synthesized from `./Sub/file.txt`).
@@ -864,33 +891,51 @@ enum ArchiveService {
         switch format {
         case .zip:
             let escArchive = escapeZipArchivePath(archive.path)
+            let pass = effectivePassword ?? ""
             if isDirectory {
-                let res = try runOutputWithStatus("/usr/bin/unzip", ["-qq", "-o", "-P", "", escArchive, escapeUnzipEntrySpec(rawEntry) + "/*", "-d", staging.path])
+                let res = try runOutputWithStatus("/usr/bin/unzip", ["-qq", "-o", "-P", pass, escArchive, escapeUnzipEntrySpec(rawEntry) + "/*", "-d", staging.path], cancelFlag: cancelFlag)
                 if res.status != 0 && res.status != 11 {
-                    throw CocoaError(.fileWriteUnknown)
+                    if let bin = sevenZipExecutablePath(), !pass.isEmpty {
+                        try run(bin, ["x", "-y", "-p\(pass)", "-o\(staging.path)", "-i!\(rawEntry)", "-ir!\(rawEntry)/*", "--", archive.path], cancelFlag: cancelFlag)
+                    } else {
+                        throw CocoaError(.fileWriteUnknown)
+                    }
                 }
                 if !pathExists(stagedEntry) {
                     try fm.createDirectory(at: stagedEntry, withIntermediateDirectories: true)
                 }
             } else {
-                try run("/usr/bin/unzip", ["-qq", "-o", "-P", "", escArchive, escapeUnzipEntrySpec(rawEntry), "-d", staging.path])
+                do {
+                    try run("/usr/bin/unzip", ["-qq", "-o", "-P", pass, escArchive, escapeUnzipEntrySpec(rawEntry), "-d", staging.path], cancelFlag: cancelFlag)
+                } catch {
+                    if let bin = sevenZipExecutablePath(), !pass.isEmpty {
+                        try run(bin, ["x", "-y", "-p\(pass)", "-o\(staging.path)", "-i!\(rawEntry)", "--", archive.path], cancelFlag: cancelFlag)
+                    } else {
+                        throw error
+                    }
+                }
             }
         case .sevenZip:
             if let bin = sevenZipExecutablePath() {
-                var args = ["x", "-y", "-p", "-o\(staging.path)"]
+                let passArg = (effectivePassword?.isEmpty == false) ? "-p\(effectivePassword!)" : "-p"
+                var args = ["x", "-y", passArg, "-o\(staging.path)"]
                 args.append("-i!\(rawEntry)")
                 if isDirectory { args.append("-ir!\(rawEntry)/*") }
                 args.append("--")
                 args.append(archive.path)
-                try run(bin, args)
+                try run(bin, args, cancelFlag: cancelFlag)
             } else {
-                try run("/usr/bin/tar", ["-xf", archive.path, "-C", staging.path, "--", escapeGlobPattern(rawEntry)])
+                try run("/usr/bin/tar", ["-xf", archive.path, "-C", staging.path, "--", escapeGlobPattern(rawEntry)], cancelFlag: cancelFlag)
             }
         case .tar, .tarGz, .tarBz2, .tarXz:
-            try run("/usr/bin/tar", ["-xf", archive.path, "-C", staging.path, "--", escapeGlobPattern(rawEntry)])
+            try run("/usr/bin/tar", ["-xf", archive.path, "-C", staging.path, "--", escapeGlobPattern(rawEntry)], cancelFlag: cancelFlag)
         }
+        if cancelFlag?.isCancelled == true { throw CocoaError(.userCancelled) }
 
         try validateExtractedTree(at: staging)
+        if let effectivePassword, !effectivePassword.isEmpty {
+            setCachedPassword(effectivePassword, for: archive)
+        }
         guard pathExists(stagedEntry) else {
             throw CocoaError(.fileReadNoSuchFile)
         }
@@ -922,10 +967,14 @@ enum ArchiveService {
     // MARK: Browse as virtual folder
 
     /// Lists direct children of `innerPath` inside `archive` as `FileItem`s.
-    static func listItems(in archive: URL, at innerPath: String) async throws -> [FileItem] {
+    static func listItems(in archive: URL, at innerPath: String, password: String? = nil) async throws -> [FileItem] {
         guard let format = ArchiveFormat.detect(for: archive) else { return [] }
+        let effectivePassword = password ?? cachedPassword(for: archive)
         return try await Task.detached(priority: .userInitiated) {
-            let rawEntries = try rawEntryPathsAndSizes(archive: archive, format: format)
+            let rawEntries = try rawEntryPathsAndSizes(archive: archive, format: format, password: effectivePassword)
+            if let effectivePassword, !effectivePassword.isEmpty {
+                setCachedPassword(effectivePassword, for: archive)
+            }
             let prefix = normalizeInnerPath(innerPath)
             let prefixWithSlash = prefix.isEmpty ? "" : prefix + "/"
 
@@ -1025,13 +1074,15 @@ enum ArchiveService {
         archive: URL,
         format: ArchiveFormat,
         password: String? = nil,
-        includeLinkTargets: Bool = false
+        includeLinkTargets: Bool = false,
+        cancelFlag: CancellationFlag? = nil
     ) throws -> [ArchiveEntryMeta] {
+        if cancelFlag?.isCancelled == true { throw CocoaError(.userCancelled) }
         switch format {
         case .zip:
             // `zipinfo -l` lines look like: "-rw-r--r--  2.1 unx     1234 bx      567 defN 26-Nov-28 01:20 path/to/file.txt"
             let escapedArchive = escapeZipArchivePath(archive.path)
-            let result = try runOutputWithStatus("/usr/bin/zipinfo", ["-l", escapedArchive])
+            let result = try runOutputWithStatus("/usr/bin/zipinfo", ["-l", escapedArchive], cancelFlag: cancelFlag)
             if result.status == 1 && (result.stdout.contains("Empty zipfile") || result.stderr.contains("Empty zipfile")) {
                 return []
             }
@@ -1102,7 +1153,8 @@ enum ArchiveService {
                     }
                     var targetRes = try runOutputWithStatus(
                         "/usr/bin/unzip",
-                        ["-p", "-P", password ?? "", escapedArchive, escapeUnzipEntrySpec(item.name)]
+                        ["-p", "-P", password ?? "", escapedArchive, escapeUnzipEntrySpec(item.name)],
+                        cancelFlag: cancelFlag
                     )
                     if targetRes.status != 0, let bin = sevenZipExecutablePath() {
                         var args = ["x", "-so", "-y"]
@@ -1114,7 +1166,7 @@ enum ArchiveService {
                         args.append("-i!\(item.name)")
                         args.append("--")
                         args.append(archive.path)
-                        targetRes = try runOutputWithStatus(bin, args)
+                        targetRes = try runOutputWithStatus(bin, args, cancelFlag: cancelFlag)
                     }
                     guard targetRes.status == 0,
                           targetRes.stdoutData.count == Int(item.size),
@@ -1128,44 +1180,51 @@ enum ArchiveService {
             return entries
         case .sevenZip:
             let passArg = "-p\(password ?? "")"
-            if let bin = sevenZipExecutablePath(), let slt = try? runOutput(bin, ["l", "-slt", passArg, "--", archive.path]) {
-                let parsed = parseSevenZipSLTEntries(slt)
-                guard includeLinkTargets else { return parsed.map(\.meta) }
-                var pathCounts: [String: Int] = [:]
-                for item in parsed {
-                    if let key = cleanRelativeComponents(item.meta.path)?.joined(separator: "/").lowercased() {
-                        pathCounts[key, default: 0] += 1
+            if let bin = sevenZipExecutablePath() {
+                do {
+                    let slt = try runOutput(bin, ["l", "-slt", passArg, "--", archive.path], cancelFlag: cancelFlag)
+                    let parsed = parseSevenZipSLTEntries(slt)
+                    guard includeLinkTargets else { return parsed.map(\.meta) }
+                    var pathCounts: [String: Int] = [:]
+                    for item in parsed {
+                        if let key = cleanRelativeComponents(item.meta.path)?.joined(separator: "/").lowercased() {
+                            pathCounts[key, default: 0] += 1
+                        }
                     }
-                }
-                var result: [ArchiveEntryMeta] = []
-                result.reserveCapacity(parsed.count)
-                for item in parsed {
-                    var meta = item.meta
-                    if item.invalidSpecial {
-                        throw CocoaError(.fileReadCorruptFile)
-                    }
-                    if item.needsTarget {
-                        guard let key = cleanRelativeComponents(meta.path)?.joined(separator: "/").lowercased(),
-                              pathCounts[key, default: 0] == 1,
-                              meta.size > 0,
-                              meta.size <= Int64(PATH_MAX) else {
+                    var result: [ArchiveEntryMeta] = []
+                    result.reserveCapacity(parsed.count)
+                    for item in parsed {
+                        var meta = item.meta
+                        if item.invalidSpecial {
                             throw CocoaError(.fileReadCorruptFile)
                         }
-                        let targetRes = try runOutputWithStatus(bin, ["x", "-so", "-y", passArg, "-i!\(meta.path)", "--", archive.path])
-                        guard targetRes.status == 0,
-                              targetRes.stdoutData.count == Int(meta.size),
-                              !targetRes.stdoutData.contains(0) else {
-                            throw CocoaError(.fileReadCorruptFile)
+                        if item.needsTarget {
+                            guard let key = cleanRelativeComponents(meta.path)?.joined(separator: "/").lowercased(),
+                                  pathCounts[key, default: 0] == 1,
+                                  meta.size > 0,
+                                  meta.size <= Int64(PATH_MAX) else {
+                                throw CocoaError(.fileReadCorruptFile)
+                            }
+                            let targetRes = try runOutputWithStatus(bin, ["x", "-so", "-y", passArg, "-i!\(meta.path)", "--", archive.path], cancelFlag: cancelFlag)
+                            guard targetRes.status == 0,
+                                  targetRes.stdoutData.count == Int(meta.size),
+                                  !targetRes.stdoutData.contains(0) else {
+                                throw CocoaError(.fileReadCorruptFile)
+                            }
+                            meta.linkTarget = targetRes.stdout
                         }
-                        meta.linkTarget = targetRes.stdout
+                        result.append(meta)
                     }
-                    result.append(meta)
+                    return result
+                } catch let err as CocoaError where err.code == .userCancelled {
+                    throw err
+                } catch {
+                    if let password, !password.isEmpty { throw error }
                 }
-                return result
             }
-            return try parseTarList(archive)
+            return try parseTarList(archive, cancelFlag: cancelFlag)
         case .tar, .tarGz, .tarBz2, .tarXz:
-            return try parseTarList(archive)
+            return try parseTarList(archive, cancelFlag: cancelFlag)
         }
     }
 
@@ -1176,13 +1235,13 @@ enum ArchiveService {
         pattern: #"^([\-dlhcbps]\S+)\s+\d+\s+-?\d+\s+-?\d+\s+(\d+|\d+,\s*\d+)\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s+(?:\d{1,2}:\d{2}|\d{4})\s(.*)$"#
     )
 
-    static func parseTarList(_ archive: URL) throws -> [ArchiveEntryMeta] {
+    static func parseTarList(_ archive: URL, cancelFlag: CancellationFlag? = nil) throws -> [ArchiveEntryMeta] {
         var env = ProcessInfo.processInfo.environment
         env.removeValue(forKey: "LC_ALL")
         env["LC_TIME"] = "C"
         env["LC_MESSAGES"] = "C"
         env["LC_CTYPE"] = "UTF-8"
-        let out = try runOutput("/usr/bin/tar", ["--numeric-owner", "-tvf", archive.path], env: env)
+        let out = try runOutput("/usr/bin/tar", ["--numeric-owner", "-tvf", archive.path], env: env, cancelFlag: cancelFlag)
         return parseTarListOutput(out, numericOwner: true)
     }
 
@@ -1311,25 +1370,49 @@ enum ArchiveService {
         return entries
     }
 
-    private static func run(_ executable: String, _ arguments: [String], cwd: URL? = nil, env: [String: String]? = nil) throws {
+    private static func lastDiagnosticLine(_ stderr: String) -> String? {
+        stderr
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .last { !$0.isEmpty }
+    }
+
+    private static func run(_ executable: String, _ arguments: [String], cwd: URL? = nil, env: [String: String]? = nil, cancelFlag: CancellationFlag? = nil) throws {
+        if cancelFlag?.isCancelled == true { throw CocoaError(.userCancelled) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         process.currentDirectoryURL = cwd
         if let env { process.environment = env }
+        let errPipe = Pipe()
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
+        process.standardError = errPipe
         try process.run()
+        cancelFlag?.onCancel {
+            if process.isRunning { process.terminate() }
+        }
+        defer { cancelFlag?.clearCancelHandler() }
+        let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
+        if cancelFlag?.isCancelled == true {
+            throw CocoaError(.userCancelled)
+        }
         if process.terminationStatus != 0 {
-            throw CocoaError(.fileWriteUnknown)
+            let reason = lastDiagnosticLine(String(decoding: errData, as: UTF8.self))
+            let info: [String: Any] = reason.map { [NSLocalizedFailureReasonErrorKey: $0] } ?? [:]
+            throw CocoaError(.fileWriteUnknown, userInfo: info)
         }
     }
 
-    private static func runOutput(_ executable: String, _ arguments: [String], env: [String: String]? = nil) throws -> String {
-        let result = try runOutputWithStatus(executable, arguments, env: env)
-        guard result.status == 0 else { throw CocoaError(.fileReadCorruptFile) }
+    private static func runOutput(_ executable: String, _ arguments: [String], env: [String: String]? = nil, cancelFlag: CancellationFlag? = nil) throws -> String {
+        let result = try runOutputWithStatus(executable, arguments, env: env, cancelFlag: cancelFlag)
+        if cancelFlag?.isCancelled == true { throw CocoaError(.userCancelled) }
+        guard result.status == 0 else {
+            let reason = lastDiagnosticLine(result.stderr)
+            let info: [String: Any] = reason.map { [NSLocalizedFailureReasonErrorKey: $0] } ?? [:]
+            throw CocoaError(.fileReadCorruptFile, userInfo: info)
+        }
         return result.stdout
     }
 
@@ -1337,7 +1420,8 @@ enum ArchiveService {
         var data = Data()
     }
 
-    private static func runOutputWithStatus(_ executable: String, _ arguments: [String], env: [String: String]? = nil) throws -> (stdout: String, stdoutData: Data, stderr: String, status: Int32) {
+    private static func runOutputWithStatus(_ executable: String, _ arguments: [String], env: [String: String]? = nil, cancelFlag: CancellationFlag? = nil) throws -> (stdout: String, stdoutData: Data, stderr: String, status: Int32) {
+        if cancelFlag?.isCancelled == true { throw CocoaError(.userCancelled) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -1348,6 +1432,10 @@ enum ArchiveService {
         process.standardOutput = outPipe
         process.standardError = errPipe
         try process.run()
+        cancelFlag?.onCancel {
+            if process.isRunning { process.terminate() }
+        }
+        defer { cancelFlag?.clearCancelHandler() }
         let errBox = DataBox()
         let group = DispatchGroup()
         group.enter()
@@ -1358,6 +1446,9 @@ enum ArchiveService {
         let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
         group.wait()
         process.waitUntilExit()
+        if cancelFlag?.isCancelled == true {
+            throw CocoaError(.userCancelled)
+        }
         return (String(decoding: outData, as: UTF8.self), outData, String(decoding: errBox.data, as: UTF8.self), process.terminationStatus)
     }
 }

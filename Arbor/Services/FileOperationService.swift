@@ -16,6 +16,49 @@ final class FileOperationService {
 
     // MARK: - Running operations
 
+    private nonisolated static func isUserCancelled(_ error: Error) -> Bool {
+        if let cocoa = error as? CocoaError, cocoa.code == .userCancelled { return true }
+        let ns = error as NSError
+        return ns.domain == NSCocoaErrorDomain && ns.code == CocoaError.userCancelled.rawValue
+    }
+
+    private nonisolated static func totalCopyBytes(for ops: [FileOp], shouldCancel: () -> Bool) -> Int64 {
+        var total: Int64 = 0
+        let fm = FileManager()
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey]
+        for op in ops {
+            if shouldCancel() { return 0 }
+            guard case .copy(let src, _) = op else { continue }
+            var st = stat()
+            guard lstat(src.path, &st) == 0 else { continue }
+            let mode = st.st_mode & S_IFMT
+            if mode == S_IFREG {
+                total += Int64(st.st_size)
+            } else if mode == S_IFDIR {
+                guard let enumerator = fm.enumerator(at: src, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else { continue }
+                var count = 0
+                while let child = enumerator.nextObject() as? URL {
+                    count += 1
+                    if count & 63 == 0 && shouldCancel() { return 0 }
+                    if let vals = try? child.resourceValues(forKeys: Set(keys)),
+                       vals.isDirectory != true, vals.isSymbolicLink != true {
+                        total += Int64(vals.fileSize ?? 0)
+                    }
+                }
+            }
+        }
+        return total
+    }
+
+    private nonisolated static func runOnMain<T>(_ work: @MainActor () -> T) -> T {
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated(work)
+        }
+        return DispatchQueue.main.sync {
+            MainActor.assumeIsolated(work)
+        }
+    }
+
     /// Runs `ops` in the background, showing progress if it takes a while, then registers Undo.
     func run(
         _ ops: [FileOp],
@@ -23,17 +66,33 @@ final class FileOperationService {
         progressTitle: String,
         window: NSWindow?,
         presentErrors: Bool = true,
+        existingProgress: (OperationProgress, ProgressWindowController)? = nil,
         completion: (([FileChange], Error?) -> Void)? = nil
     ) {
         guard !ops.isEmpty else {
+            existingProgress?.1.finish()
             completion?([], nil)
             return
         }
-        let progress = OperationProgress(total: ops.count)
-        let progressWindow = ProgressWindowController(title: progressTitle, progress: progress)
-        progressWindow.scheduleShow(after: 0.6, over: window)
+        let progress: OperationProgress
+        let progressWindow: ProgressWindowController
+        if let existingProgress {
+            progress = existingProgress.0
+            progressWindow = existingProgress.1
+        } else {
+            progress = OperationProgress(total: ops.count)
+            progressWindow = ProgressWindowController(title: progressTitle, progress: progress)
+            progressWindow.scheduleShow(after: 0.6, over: window)
+        }
 
         Task.detached(priority: .userInitiated) {
+            let hasCopies = ops.contains {
+                if case .copy = $0 { return true }
+                return false
+            }
+            let copyBytes = hasCopies ? Self.totalCopyBytes(for: ops, shouldCancel: { progress.isCancelled }) : 0
+            progress.configure(total: ops.count, totalBytes: copyBytes, indeterminate: false)
+
             let engine = FileOpEngine(fileManager: FileManager())
             var changes: [FileChange] = []
             var failure: Error?
@@ -41,9 +100,11 @@ final class FileOperationService {
                 if progress.isCancelled { break }
                 progress.update(completed: index, currentName: op.itemName)
                 do {
-                    if let change = try engine.apply(op) { changes.append(change) }
+                    if let change = try engine.apply(op, progress: progress) { changes.append(change) }
                 } catch {
-                    failure = error
+                    if !Self.isUserCancelled(error) {
+                        failure = error
+                    }
                     break
                 }
             }
@@ -163,59 +224,243 @@ final class FileOperationService {
     /// Pastes or drops `sources` into `folder`. Calls back with the top-level items that resulted
     /// (a merged folder counts as the folder it was merged into).
     func transfer(_ sources: [URL], to folder: URL, move: Bool, window: NSWindow?, completion: (([URL]) -> Void)? = nil) {
-        let planner = TransferPlanner(askAboutFile: askAboutFile, askAboutFolder: askAboutFolder)
-        let ops: [FileOp]
-        switch planner.plan(sources: sources, into: folder, move: move) {
-        case .success(let planned):
-            ops = planned
-        case .failure(.intoItself(let name)):
-            showAlert(
-                message: String(localized: "The destination folder is a subfolder of the source folder."),
-                info: move ? String(localized: "“\(name)” can't be moved into itself.") : String(localized: "“\(name)” can't be copied into itself."),
-                window: window
-            )
-            completion?([])
-            return
-        case .failure(.cancelled):
-            completion?([])
-            return
-        case .failure(.ioError(let message)):
-            showAlert(message: message, info: nil, window: window)
-            completion?([])
-            return
-        }
-        guard !ops.isEmpty else {
+        guard !sources.isEmpty else {
             completion?([])
             return
         }
         let title = move
             ? String(localized: "Moving \(Format.items(sources.count)) to “\(Location.displayName(of: folder))”")
             : String(localized: "Copying \(Format.items(sources.count)) to “\(Location.displayName(of: folder))”")
-        run(ops, actionName: move ? String(localized: "Move") : String(localized: "Copy"), progressTitle: title, window: window) { changes, _ in
-            let placed: [URL] = changes.compactMap { change in
-                switch change {
-                case .copied(_, let to), .moved(_, let to): return to.parentFolder.isSameItem(as: folder) ? to : nil
-                default: return nil
-                }
+        let progress = OperationProgress(total: sources.count, indeterminate: true)
+        progress.setStatusOverride(String(localized: "Preparing items…"))
+        let progressWindow = ProgressWindowController(title: title, progress: progress)
+        progressWindow.scheduleShow(after: 0.45, over: window)
+
+        Task.detached(priority: .userInitiated) {
+            var planner = TransferPlanner(
+                askAboutFile: { conflict in
+                    Self.runOnMain { FileOperationService.shared.askAboutFile(conflict) }
+                },
+                askAboutFolder: { conflict in
+                    Self.runOnMain { FileOperationService.shared.askAboutFolder(conflict) }
+                },
+                fileManager: FileManager()
+            )
+            planner.shouldCancel = { progress.isCancelled }
+            planner.onProgress = { count, name in
+                progress.setStatusOverride(String(localized: "Preparing \(Format.items(count))… \(name)"))
             }
-            let placedKeys = Set(placed.map(\.pathKey))
-            let mergedInto: [URL] = sources.map { folder.appendingPathComponent($0.lastPathComponent) }.filter { target in
-                guard !placedKeys.contains(target.pathKey) else { return false }
-                return changes.contains { change in
-                    switch change {
-                    case .copied(_, let to), .moved(_, let to): return to.isDescendant(of: target)
-                    default: return false
+            let planResult = planner.plan(sources: sources, into: folder, move: move)
+            await MainActor.run {
+                let service = FileOperationService.shared
+                let ops: [FileOp]
+                switch planResult {
+                case .success(let planned):
+                    ops = planned
+                case .failure(.intoItself(let name)):
+                    progressWindow.finish()
+                    service.showAlert(
+                        message: String(localized: "The destination folder is a subfolder of the source folder."),
+                        info: move ? String(localized: "“\(name)” can't be moved into itself.") : String(localized: "“\(name)” can't be copied into itself."),
+                        window: window
+                    )
+                    completion?([])
+                    return
+                case .failure(.cancelled):
+                    progressWindow.finish()
+                    completion?([])
+                    return
+                case .failure(.ioError(let message)):
+                    progressWindow.finish()
+                    service.showAlert(message: message, info: nil, window: window)
+                    completion?([])
+                    return
+                }
+                guard !ops.isEmpty, !progress.isCancelled else {
+                    progressWindow.finish()
+                    completion?([])
+                    return
+                }
+                service.run(
+                    ops,
+                    actionName: move ? String(localized: "Move") : String(localized: "Copy"),
+                    progressTitle: title,
+                    window: window,
+                    existingProgress: (progress, progressWindow)
+                ) { changes, _ in
+                    let placed: [URL] = changes.compactMap { change in
+                        switch change {
+                        case .copied(_, let to), .moved(_, let to): return to.parentFolder.isSameItem(as: folder) ? to : nil
+                        default: return nil
+                        }
                     }
+                    let placedKeys = Set(placed.map(\.pathKey))
+                    let mergedInto: [URL] = sources.map { folder.appendingPathComponent($0.lastPathComponent) }.filter { target in
+                        guard !placedKeys.contains(target.pathKey) else { return false }
+                        return changes.contains { change in
+                            switch change {
+                            case .copied(_, let to), .moved(_, let to): return to.isDescendant(of: target)
+                            default: return false
+                            }
+                        }
+                    }
+                    completion?(placed + mergedInto)
                 }
             }
-            completion?(placed + mergedInto)
         }
+    }
+
+    nonisolated static func conflictComparisonSummary(source: URL, existing: URL?) -> (
+        sourceDetail: String,
+        existingDetail: String,
+        sourceBadges: [String],
+        existingBadges: [String]
+    ) {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isDirectoryKey]
+        let srcVals = try? source.resourceValues(forKeys: keys)
+        let dstVals = existing.flatMap { try? $0.resourceValues(forKeys: keys) }
+
+        let srcSize: Int64? = srcVals?.isDirectory == true ? nil : srcVals?.fileSize.map(Int64.init)
+        let dstSize: Int64? = dstVals?.isDirectory == true ? nil : dstVals?.fileSize.map(Int64.init)
+        let srcMod = srcVals?.contentModificationDate
+        let dstMod = dstVals?.contentModificationDate
+
+        func detailText(size: Int64?, modified: Date?) -> String {
+            var parts: [String] = []
+            if let size { parts.append(Format.bytesWithExact(size)) }
+            if let modified { parts.append(String(localized: "Modified \(Format.date(modified))")) }
+            return parts.isEmpty ? "—" : parts.joined(separator: " · ")
+        }
+
+        var srcBadges: [String] = []
+        var dstBadges: [String] = []
+        if let srcMod, let dstMod, abs(srcMod.timeIntervalSince(dstMod)) >= 1 {
+            if srcMod > dstMod {
+                srcBadges.append(String(localized: "Newer"))
+            } else {
+                dstBadges.append(String(localized: "Newer"))
+            }
+        }
+        if let srcSize, let dstSize, srcSize != dstSize {
+            if srcSize > dstSize {
+                srcBadges.append(String(localized: "Larger"))
+            } else {
+                dstBadges.append(String(localized: "Larger"))
+            }
+        }
+        return (
+            detailText(size: srcSize, modified: srcMod),
+            detailText(size: dstSize, modified: dstMod),
+            srcBadges,
+            dstBadges
+        )
+    }
+
+    private func buildConflictAccessoryView(for conflict: TransferPlanner.Conflict) -> NSView? {
+        guard conflict.sourceURL.path != "/" else { return nil }
+        let summary = Self.conflictComparisonSummary(source: conflict.sourceURL, existing: conflict.existingURL)
+
+        func makeCard(heading: String, url: URL?, detail: String, badges: [String]) -> NSView {
+            let box = NSBox()
+            box.boxType = .custom
+            box.cornerRadius = 8
+            box.borderWidth = 0.75
+            box.borderColor = NSColor.separatorColor.withAlphaComponent(0.45)
+            box.fillColor = NSColor.controlBackgroundColor.withAlphaComponent(0.6)
+            box.contentViewMargins = .zero
+            box.translatesAutoresizingMaskIntoConstraints = false
+
+            let icon = NSImageView(image: url.map { IconCache.icon(for: $0) } ?? NSWorkspace.shared.icon(for: .data))
+            icon.imageScaling = .scaleProportionallyUpOrDown
+            icon.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                icon.widthAnchor.constraint(equalToConstant: 32),
+                icon.heightAnchor.constraint(equalToConstant: 32),
+            ])
+
+            let titleLabel = NSTextField.label(heading, size: 12, weight: .semibold)
+            let headerStack = NSStackView(views: [titleLabel])
+            headerStack.orientation = .horizontal
+            headerStack.alignment = .centerY
+            headerStack.spacing = 6
+            for badge in badges {
+                let pillBox = NSBox()
+                pillBox.boxType = .custom
+                pillBox.cornerRadius = 4
+                pillBox.borderWidth = 0
+                pillBox.fillColor = NSColor.controlAccentColor.withAlphaComponent(0.14)
+                pillBox.contentViewMargins = NSSize(width: 5, height: 1)
+                let pill = NSTextField.label(badge, size: 10.5, weight: .semibold, color: .controlAccentColor)
+                pillBox.contentView?.addSubview(pill)
+                if let pillContent = pillBox.contentView {
+                    NSLayoutConstraint.activate([
+                        pill.leadingAnchor.constraint(equalTo: pillContent.leadingAnchor),
+                        pill.trailingAnchor.constraint(equalTo: pillContent.trailingAnchor),
+                        pill.topAnchor.constraint(equalTo: pillContent.topAnchor),
+                        pill.bottomAnchor.constraint(equalTo: pillContent.bottomAnchor),
+                    ])
+                }
+                headerStack.addArrangedSubview(pillBox)
+            }
+
+            let metaLabel = NSTextField.label(detail, size: 11, color: .secondaryLabelColor)
+            metaLabel.lineBreakMode = .byTruncatingTail
+            metaLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+            let textCol = NSStackView(views: [headerStack, metaLabel])
+            textCol.orientation = .vertical
+            textCol.alignment = .leading
+            textCol.spacing = 2
+
+            let row = NSStackView(views: [icon, textCol])
+            row.orientation = .horizontal
+            row.alignment = .centerY
+            row.spacing = 10
+            row.edgeInsets = NSEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+            row.translatesAutoresizingMaskIntoConstraints = false
+
+            if let content = box.contentView {
+                content.addSubview(row)
+                NSLayoutConstraint.activate([
+                    row.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+                    row.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+                    row.topAnchor.constraint(equalTo: content.topAnchor),
+                    row.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+                ])
+            }
+            return box
+        }
+
+        let incomingCard = makeCard(
+            heading: String(localized: "Incoming file"),
+            url: conflict.sourceURL,
+            detail: summary.sourceDetail,
+            badges: summary.sourceBadges
+        )
+        let existingCard = makeCard(
+            heading: String(localized: "Existing file in destination"),
+            url: conflict.existingURL,
+            detail: summary.existingDetail,
+            badges: summary.existingBadges
+        )
+        let stack = NSStackView(views: [incomingCard, existingCard])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.frame = NSRect(x: 0, y: 0, width: 380, height: 108)
+        NSLayoutConstraint.activate([
+            incomingCard.widthAnchor.constraint(equalToConstant: 380),
+            existingCard.widthAnchor.constraint(equalToConstant: 380),
+        ])
+        stack.layoutSubtreeIfNeeded()
+        return stack
     }
 
     private func askAboutFile(_ conflict: TransferPlanner.Conflict) -> (TransferPlanner.FileChoice, applyToAll: Bool) {
         let alert = NSAlert()
         alert.messageText = String(localized: "The destination already has a file named “\(conflict.name)”")
         alert.informativeText = String(localized: "in “\(Location.displayName(of: conflict.destinationFolder))”. Replacing moves the existing file to the Trash.")
+        alert.accessoryView = buildConflictAccessoryView(for: conflict)
         alert.addButton(withTitle: String(localized: "Replace"))
         alert.addButton(withTitle: String(localized: "Skip"))
         alert.addButton(withTitle: String(localized: "Keep Both"))
@@ -458,12 +703,15 @@ final class FileOperationService {
     func compress(_ urls: [URL], format: ArchiveFormat = .zip, into destinationFolder: URL? = nil, window: NSWindow?, completion: @escaping (URL?) -> Void) {
         guard !urls.isEmpty else { return completion(nil) }
         let title = String(localized: "Compressing \(Format.items(urls.count))")
-        let progressWindow = ProgressWindowController(title: title, progress: nil)
+        let cancelFlag = CancellationFlag()
+        let progress = OperationProgress(total: urls.count, indeterminate: true, onCancel: { cancelFlag.cancel() })
+        progress.update(completed: 0, currentName: urls.first?.lastPathComponent ?? "")
+        let progressWindow = ProgressWindowController(title: title, progress: progress)
         progressWindow.scheduleShow(after: 0.6, over: window)
         Task.detached(priority: .userInitiated) {
             let result: Result<URL, Error>
             do {
-                result = .success(try ArchiveService.compress(urls, format: format, into: destinationFolder))
+                result = .success(try ArchiveService.compress(urls, format: format, into: destinationFolder, cancelFlag: cancelFlag))
             } catch {
                 result = .failure(error)
             }
@@ -474,10 +722,13 @@ final class FileOperationService {
                 case .success(let destination):
                     service.didApply([.created(destination)], actionName: String(localized: "Compress"))
                     completion(destination)
-                case .failure:
+                case .failure(let error) where Self.isUserCancelled(error):
+                    completion(nil)
+                case .failure(let error):
+                    let detail = (error as NSError).localizedFailureReason
                     service.showAlert(
                         message: String(localized: "Arbor couldn't create the archive."),
-                        info: nil,
+                        info: detail,
                         window: window
                     )
                     completion(nil)
@@ -490,12 +741,15 @@ final class FileOperationService {
     func compress(_ urls: [URL], options: ArchiveCompressionOptions, window: NSWindow?, completion: @escaping (URL?) -> Void) {
         guard !urls.isEmpty else { return completion(nil) }
         let title = String(localized: "Compressing \(Format.items(urls.count))")
-        let progressWindow = ProgressWindowController(title: title, progress: nil)
+        let cancelFlag = CancellationFlag()
+        let progress = OperationProgress(total: urls.count, indeterminate: true, onCancel: { cancelFlag.cancel() })
+        progress.update(completed: 0, currentName: options.archiveName)
+        let progressWindow = ProgressWindowController(title: title, progress: progress)
         progressWindow.scheduleShow(after: 0.6, over: window)
         Task.detached(priority: .userInitiated) {
             let result: Result<URL, Error>
             do {
-                result = .success(try ArchiveService.compress(urls, options: options))
+                result = .success(try ArchiveService.compress(urls, options: options, cancelFlag: cancelFlag))
             } catch {
                 result = .failure(error)
             }
@@ -512,10 +766,13 @@ final class FileOperationService {
                         if !toTrash.isEmpty { service.trash(toTrash, window: window) }
                     }
                     completion(destination)
-                case .failure:
+                case .failure(let error) where Self.isUserCancelled(error):
+                    completion(nil)
+                case .failure(let error):
+                    let detail = (error as NSError).localizedFailureReason
                     service.showAlert(
                         message: String(localized: "Arbor couldn't create the archive."),
-                        info: nil,
+                        info: detail,
                         window: window
                     )
                     completion(nil)
@@ -528,12 +785,15 @@ final class FileOperationService {
     /// Prompts for a password automatically if extraction fails on an encrypted archive.
     func extract(_ archive: URL, to destinationFolder: URL? = nil, createSubfolder: Bool = true, password: String? = nil, window: NSWindow?, completion: @escaping (URL?) -> Void) {
         let title = String(localized: "Extracting “\(archive.lastPathComponent)”")
-        let progressWindow = ProgressWindowController(title: title, progress: nil)
+        let cancelFlag = CancellationFlag()
+        let progress = OperationProgress(total: 1, indeterminate: true, onCancel: { cancelFlag.cancel() })
+        progress.update(completed: 0, currentName: archive.lastPathComponent)
+        let progressWindow = ProgressWindowController(title: title, progress: progress)
         progressWindow.scheduleShow(after: 0.6, over: window)
         Task.detached(priority: .userInitiated) {
             let result: Result<URL, Error>
             do {
-                result = .success(try ArchiveService.extract(archive, to: destinationFolder, createSubfolder: createSubfolder, password: password))
+                result = .success(try ArchiveService.extract(archive, to: destinationFolder, createSubfolder: createSubfolder, password: password, cancelFlag: cancelFlag))
             } catch {
                 result = .failure(error)
             }
@@ -548,16 +808,20 @@ final class FileOperationService {
                         NotificationCenter.default.post(name: .arborFoldersChanged, object: service, userInfo: ["folders": [destination]])
                     }
                     completion(destination)
-                case .failure:
+                case .failure(let error) where Self.isUserCancelled(error):
+                    completion(nil)
+                case .failure(let error):
                     let format = ArchiveFormat.detect(for: archive)
                     if password == nil, format == .zip || (format == .sevenZip && ArchiveService.sevenZipExecutablePath() != nil),
                        let entered = service.promptArchivePassword(for: archive.lastPathComponent) {
                         service.extract(archive, to: destinationFolder, createSubfolder: createSubfolder, password: entered, window: window, completion: completion)
                         return
                     }
+                    let detail = (error as NSError).localizedFailureReason
+                        ?? String(localized: "The archive may be damaged, password-protected, or use an unsupported format.")
                     service.showAlert(
                         message: String(localized: "Arbor couldn't extract “\(archive.lastPathComponent)”."),
-                        info: String(localized: "The archive may be damaged, password-protected, or use an unsupported format."),
+                        info: detail,
                         window: window
                     )
                     completion(nil)
@@ -566,7 +830,7 @@ final class FileOperationService {
         }
     }
 
-    private func promptArchivePassword(for archiveName: String) -> String? {
+    func promptArchivePassword(for archiveName: String) -> String? {
         let alert = NSAlert()
         alert.messageText = String(localized: "Enter password for “\(archiveName)”")
         alert.informativeText = String(localized: "This archive may be password-protected.")
@@ -580,35 +844,70 @@ final class FileOperationService {
         return value.isEmpty ? nil : value
     }
 
-    /// Extracts a single entry from an archive into `destinationFolder`.
-    func extractArchiveEntry(archive: URL, innerPath: String, isDirectory: Bool = false, to destinationFolder: URL, window: NSWindow?, completion: @escaping (URL?) -> Void) {
-        let entryName = (innerPath as NSString).lastPathComponent
-        let title = String(localized: "Extracting “\(entryName)”")
-        let progressWindow = ProgressWindowController(title: title, progress: nil)
-        progressWindow.scheduleShow(after: 0.6, over: window)
+    /// Extracts one or more entries from an archive into `destinationFolder`.
+    func extractArchiveEntries(_ entries: [(archive: URL, innerPath: String, isDirectory: Bool)], to destinationFolder: URL, password: String? = nil, window: NSWindow?, completion: @escaping ([URL]) -> Void) {
+        guard let first = entries.first else { return completion([]) }
+        let title = entries.count == 1
+            ? String(localized: "Extracting “\((first.innerPath as NSString).lastPathComponent)”")
+            : String(localized: "Extracting \(Format.items(entries.count))")
+        let cancelFlag = CancellationFlag()
+        let progress = OperationProgress(total: entries.count, indeterminate: entries.count == 1, onCancel: { cancelFlag.cancel() })
+        progress.update(completed: 0, currentName: (first.innerPath as NSString).lastPathComponent)
+        let progressWindow = ProgressWindowController(title: title, progress: progress)
+        progressWindow.scheduleShow(after: 0.5, over: window)
         Task.detached(priority: .userInitiated) {
-            let result: Result<URL, Error>
-            do {
-                result = .success(try ArchiveService.extractSingleEntry(archive: archive, innerPath: innerPath, to: destinationFolder, isDirectory: isDirectory))
-            } catch {
-                result = .failure(error)
+            var extractedURLs: [URL] = []
+            var firstError: Error?
+            for (index, entry) in entries.enumerated() {
+                if cancelFlag.isCancelled { break }
+                progress.update(completed: index, currentName: (entry.innerPath as NSString).lastPathComponent)
+                do {
+                    let out = try ArchiveService.extractSingleEntry(
+                        archive: entry.archive,
+                        innerPath: entry.innerPath,
+                        to: destinationFolder,
+                        isDirectory: entry.isDirectory,
+                        password: password,
+                        cancelFlag: cancelFlag
+                    )
+                    extractedURLs.append(out)
+                } catch {
+                    firstError = error
+                    break
+                }
             }
+            let finalExtracted = extractedURLs
+            let finalError = firstError
             await MainActor.run {
                 progressWindow.finish()
                 let service = FileOperationService.shared
-                switch result {
-                case .success(let extracted):
-                    NotificationCenter.default.post(name: .arborFoldersChanged, object: service, userInfo: ["folders": [destinationFolder]])
-                    completion(extracted)
-                case .failure:
+                if !finalExtracted.isEmpty {
+                    service.didApply(finalExtracted.map { .created($0) }, actionName: String(localized: "Extract"))
+                }
+                if let finalError, !Self.isUserCancelled(finalError) {
+                    let format = ArchiveFormat.detect(for: first.archive)
+                    if password == nil, finalExtracted.isEmpty,
+                       format == .zip || (format == .sevenZip && ArchiveService.sevenZipExecutablePath() != nil),
+                       let entered = service.promptArchivePassword(for: first.archive.lastPathComponent) {
+                        service.extractArchiveEntries(entries, to: destinationFolder, password: entered, window: window, completion: completion)
+                        return
+                    }
+                    let entryName = (first.innerPath as NSString).lastPathComponent
                     service.showAlert(
                         message: String(localized: "Arbor couldn't extract “\(entryName)”."),
-                        info: nil,
+                        info: (finalError as NSError).localizedFailureReason,
                         window: window
                     )
-                    completion(nil)
                 }
+                completion(finalExtracted)
             }
+        }
+    }
+
+    /// Extracts a single entry from an archive into `destinationFolder`.
+    func extractArchiveEntry(archive: URL, innerPath: String, isDirectory: Bool = false, to destinationFolder: URL, window: NSWindow?, completion: @escaping (URL?) -> Void) {
+        extractArchiveEntries([(archive, innerPath, isDirectory)], to: destinationFolder, window: window) { urls in
+            completion(urls.first)
         }
     }
 

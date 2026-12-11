@@ -372,6 +372,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             checked || self?.confirmShowProtectedFiles() == true
         }), level: 1)
         list.add(check(String(localized: "Restore previous folder windows at launch"), .restoreWindowsAtLaunch), level: 1)
+        list.add(check(String(localized: "Keep folders on top when sorting"), .keepFoldersOnTop), level: 1)
         list.add(check(String(localized: "Show pop-up description for folder and desktop items"), .popUpDescriptions), level: 1)
         list.add(check(String(localized: "Show preview handlers in preview pane"), .previewHandlers), level: 1)
         list.add(check(String(localized: "Show status bar"), .showStatusBar), level: 1)
@@ -394,7 +395,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     private func searchTab() -> NSView {
         let how = group(String(localized: "How to search"), symbol: "magnifyingglass", [
-            note(String(localized: "Arbor searches folders directly, so every folder is treated as a non-indexed location. Results appear as they're found.")),
+            note(String(localized: "Arbor uses Spotlight when available for instant results and falls back to scanning folders directly. Filter with kind:image, ext:pdf, size:>10MB, modified:week, or tag:Red.")),
         ])
         let nonIndexed = group(String(localized: "When searching non-indexed locations"), symbol: "folder.badge.gearshape", [
             check(String(localized: "Include system directories"), .searchSystemDirectories),

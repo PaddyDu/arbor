@@ -52,12 +52,14 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
     private var nameColumnIndex: Int? { tableView.tableColumns.firstIndex { $0.identifier == Column.name.identifier } }
 
     enum Column: String, CaseIterable {
-        case name, folder, dateModified, type, size, tags, dateCreated
+        case name, folder, originalLocation, dateDeleted, dateModified, type, size, tags, dateCreated
 
         var title: String {
             switch self {
             case .name: return String(localized: "Name")
             case .folder: return String(localized: "Folder")
+            case .originalLocation: return String(localized: "Original location")
+            case .dateDeleted: return String(localized: "Date deleted")
             case .dateModified: return String(localized: "Date modified")
             case .type: return String(localized: "Type")
             case .size: return String(localized: "Size")
@@ -69,12 +71,16 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         var width: CGFloat {
             switch self {
             case .name: return 240
-            case .folder: return 260
-            case .dateModified, .dateCreated: return 145
+            case .folder, .originalLocation: return 240
+            case .dateModified, .dateCreated, .dateDeleted: return 145
             case .type: return 140
             case .size: return 85
             case .tags: return 120
             }
+        }
+
+        var isContextualOnly: Bool {
+            self == .folder || self == .originalLocation || self == .dateDeleted
         }
 
         var identifier: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier(rawValue) }
@@ -112,7 +118,8 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
 
         let hidden = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenColumnsKey) ?? [Column.dateCreated.rawValue, Column.tags.rawValue])
         for column in tableView.tableColumns {
-            column.isHidden = hidden.contains(column.identifier.rawValue) || column.identifier == Column.folder.identifier
+            let kind = Column(rawValue: column.identifier.rawValue)
+            column.isHidden = hidden.contains(column.identifier.rawValue) || (kind?.isContextualOnly == true)
         }
         tableView.autosaveName = "ArborDetailsColumns"
         tableView.autosaveTableColumns = true
@@ -121,7 +128,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         tableView.delegate = self
         tableView.target = self
         tableView.doubleAction = #selector(doubleClicked)
-        tableView.registerForDraggedTypes([.fileURL])
+        tableView.registerForDraggedTypes([.fileURL, DragDrop.archiveEntryPasteboardType])
         tableView.setDraggingSourceOperationMask([.copy, .move, .generic, .link], forLocal: false)
         tableView.setDraggingSourceOperationMask([.copy, .move, .generic, .link], forLocal: true)
         tableView.draggingDestinationFeedbackStyle = .regular
@@ -216,6 +223,8 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         rows = Self.buildRows(newItems, groupBy: newContext.groupBy, collapsed: collapsedGroups)
         context = newContext
         tableView.tableColumn(withIdentifier: Column.folder.identifier)?.isHidden = !newContext.isSearch
+        tableView.tableColumn(withIdentifier: Column.originalLocation.identifier)?.isHidden = !newContext.isTrash
+        tableView.tableColumn(withIdentifier: Column.dateDeleted.identifier)?.isHidden = !newContext.isTrash
         applyRowHeight()
         suppressSortCallback = true
         tableView.sortDescriptors = [NSSortDescriptor(key: newContext.sort.key.rawValue, ascending: newContext.sort.ascending)]
@@ -424,7 +433,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
 
     private func makeHeaderMenu() -> NSMenu {
         let menu = NSMenu()
-        for column in Column.allCases where column != .name && column != .folder {
+        for column in Column.allCases where column != .name && !column.isContextualOnly {
             let item = NSMenuItem(title: column.title, action: #selector(toggleColumn(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = column.rawValue
@@ -444,7 +453,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
               let column = tableView.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(raw)) else { return }
         column.isHidden.toggle()
         let hidden = tableView.tableColumns
-            .filter { $0.isHidden && $0.identifier != Column.folder.identifier }
+            .filter { $0.isHidden && Column(rawValue: $0.identifier.rawValue)?.isContextualOnly != true }
             .map(\.identifier.rawValue)
         UserDefaults.standard.set(hidden, forKey: Self.hiddenColumnsKey)
     }
@@ -496,6 +505,8 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         switch column {
         case .name: return item.displayName(showExtensions: context.showExtensions)
         case .folder: return item.url.deletingLastPathComponent().path
+        case .originalLocation: return TrashService.shared.originalURL(for: item.url)?.deletingLastPathComponent().path ?? "—"
+        case .dateDeleted: return Format.date(TrashService.shared.deletedDate(for: item.url) ?? item.modified)
         case .dateModified: return Format.date(item.modified)
         case .dateCreated: return Format.date(item.created)
         case .type: return item.kind
@@ -546,7 +557,7 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
         let cell = tableView.makeView(withIdentifier: tableColumn.identifier, owner: self) as? TextCellView ?? TextCellView(identifier: tableColumn.identifier)
         cell.textField?.stringValue = text(for: column, item: item)
         cell.textField?.alignment = column == .size ? .right : .left
-        let useTabular = column == .size || column == .dateModified || column == .dateCreated
+        let useTabular = column == .size || column == .dateModified || column == .dateCreated || column == .dateDeleted
         cell.textField?.font = useTabular
             ? .monospacedDigitSystemFont(ofSize: 12.5, weight: .regular)
             : .systemFont(ofSize: 12.5)
@@ -614,7 +625,8 @@ final class DetailsViewController: NSViewController, ItemPresenter, NSTableViewD
     // MARK: Drag and drop
 
     func tableView(_ tableView: NSTableView, pasteboardWriterForRow row: Int) -> NSPasteboardWriting? {
-        guard let item = item(row), !item.isArchiveEntry else { return nil }
+        guard let item = item(row) else { return nil }
+        if item.isArchiveEntry { return ArchiveDragPromiseProvider.make(for: item) }
         return item.url as NSURL
     }
 

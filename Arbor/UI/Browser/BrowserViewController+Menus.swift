@@ -24,8 +24,12 @@ extension BrowserViewController {
             let open = menuItem(String(localized: "Open"), #selector(openSelection(_:)), urls: urls)
             open.attributedTitle = NSAttributedString(string: open.title, attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)])
             menu.addItem(open)
-            if items.count == 1 {
-                menu.addItem(menuItem(String(localized: "Extract…"), #selector(extractArchiveEntry(_:)), symbol: "archivebox", urls: urls))
+            let extractTitle = items.count == 1 ? String(localized: "Extract…") : String(localized: "Extract Selected…")
+            menu.addItem(menuItem(extractTitle, #selector(extractArchiveEntry(_:)), symbol: "archivebox", urls: urls))
+            menu.addItem(.separator())
+            menu.addItem(menuItem(String(localized: "Copy"), #selector(copy(_:)), symbol: "doc.on.doc", key: "c", urls: urls))
+            if otherPaneDestinationFolder != nil {
+                menu.addItem(menuItem(String(localized: "Copy to other pane"), #selector(copyToOtherPane(_:)), symbol: "rectangle.split.2x1", urls: urls))
             }
             return menu
         }
@@ -51,6 +55,12 @@ extension BrowserViewController {
         let open = menuItem(String(localized: "Open"), #selector(openSelection(_:)), urls: urls)
         open.attributedTitle = NSAttributedString(string: open.title, attributes: [.font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize)])
         menu.addItem(open)
+        if location.isSearch {
+            menu.addItem(menuItem(String(localized: "Open file location"), #selector(openFileLocation(_:)), symbol: "folder", urls: urls))
+            if Preferences.shared.enableTabs {
+                menu.addItem(menuItem(String(localized: "Open file location in new tab"), #selector(openFileLocationInNewTab(_:)), symbol: "plus.square.on.square", urls: urls))
+            }
+        }
         if allFolders {
             if Preferences.shared.enableTabs {
                 menu.addItem(menuItem(String(localized: "Open in new tab"), #selector(openInNewTab(_:)), symbol: "plus.square.on.square", urls: urls))
@@ -64,12 +74,7 @@ extension BrowserViewController {
             menu.addItem(menuItem(String(localized: "Extract to…"), #selector(extractToFolder(_:)), symbol: "folder.badge.plus", urls: urls))
         }
         if allImages {
-            menu.addItem(.separator())
-            menu.addItem(menuItem(String(localized: "Rotate right"), #selector(rotateImageRight(_:)), symbol: "rotate.right", urls: urls))
-            menu.addItem(menuItem(String(localized: "Rotate left"), #selector(rotateImageLeft(_:)), symbol: "rotate.left", urls: urls))
-            if single != nil {
-                menu.addItem(menuItem(String(localized: "Set as desktop background"), #selector(setDesktopWallpaper(_:)), symbol: "photo.on.rectangle", urls: urls))
-            }
+            menu.addItem(imageActionsMenuItem(for: urls, isSingle: single != nil))
         }
         menu.addItem(.separator())
 
@@ -79,6 +84,10 @@ extension BrowserViewController {
             menu.addItem(menuItem(String(localized: "Paste"), #selector(paste(_:)), symbol: "doc.on.clipboard", key: "v", urls: urls))
         }
         menu.addItem(menuItem(String(localized: "Copy as path"), #selector(copyAsPath(_:)), symbol: "link", key: "c", modifiers: [.command, .option], urls: urls))
+        if otherPaneDestinationFolder != nil {
+            menu.addItem(menuItem(String(localized: "Copy to other pane"), #selector(copyToOtherPane(_:)), symbol: "rectangle.split.2x1", urls: urls))
+            menu.addItem(menuItem(String(localized: "Move to other pane"), #selector(moveToOtherPane(_:)), symbol: "arrow.right.square", urls: urls))
+        }
         menu.addItem(.separator())
 
         let picker = NSSharingServicePicker(items: urls)
@@ -86,13 +95,10 @@ extension BrowserViewController {
         menu.addItem(picker.standardShareMenuItem)
         menu.addItem(compressMenuItem(for: urls))
         menu.addItem(sendToMenuItem(for: urls))
-        if location.folderURL != nil {
-            menu.addItem(menuItem(String(localized: "Create alias"), #selector(createAlias(_:)), symbol: "arrowshape.turn.up.right", urls: urls))
-        }
         if allFolders {
-            menu.addItem(menuItem(String(localized: "Pin to Quick access"), #selector(togglePin(_:)), symbol: "pin", urls: urls))
+            menu.addItem(menuItem(String(localized: "Pin to Favorites"), #selector(togglePin(_:)), symbol: "pin", urls: urls))
         }
-        menu.addItem(menuItem(String(localized: "Add to Favorites"), #selector(toggleFavorite(_:)), symbol: "star", urls: urls))
+        menu.addItem(menuItem(String(localized: "Add to Starred"), #selector(toggleFavorite(_:)), symbol: "star", urls: urls))
         menu.addItem(tagsMenuItem(for: items))
         if let single, single.isFolder {
             menu.addItem(menuItem(String(localized: "Open in Terminal"), #selector(openInTerminal(_:)), symbol: "terminal", urls: urls))
@@ -111,6 +117,20 @@ extension BrowserViewController {
         menu.addItem(.separator())
         menu.addItem(menuItem(String(localized: "Properties"), #selector(showProperties(_:)), symbol: "info.circle", key: "i", urls: urls))
         return menu
+    }
+
+    private func imageActionsMenuItem(for urls: [URL], isSingle: Bool) -> NSMenuItem {
+        let item = NSMenuItem(title: String(localized: "Image"), action: nil, keyEquivalent: "")
+        item.image = NSImage.symbol("photo")
+        let submenu = NSMenu()
+        submenu.addItem(menuItem(String(localized: "Rotate right"), #selector(rotateImageRight(_:)), symbol: "rotate.right", urls: urls))
+        submenu.addItem(menuItem(String(localized: "Rotate left"), #selector(rotateImageLeft(_:)), symbol: "rotate.left", urls: urls))
+        if isSingle {
+            submenu.addItem(.separator())
+            submenu.addItem(menuItem(String(localized: "Set as desktop background"), #selector(setDesktopWallpaper(_:)), symbol: "photo.on.rectangle", urls: urls))
+        }
+        item.submenu = submenu
+        return item
     }
 
     private func tagsMenuItem(for items: [FileItem]) -> NSMenuItem {
@@ -192,8 +212,10 @@ extension BrowserViewController {
         let item = NSMenuItem(title: String(localized: "Send to"), action: nil, keyEquivalent: "")
         item.image = NSImage.symbol("paperplane")
         let submenu = NSMenu()
+        if location.folderURL != nil {
+            submenu.addItem(menuItem(String(localized: "Create alias here"), #selector(createAlias(_:)), symbol: "arrowshape.turn.up.right", urls: urls))
+        }
         submenu.addItem(menuItem(String(localized: "Desktop (create alias)"), #selector(sendToDesktop(_:)), symbol: "menubar.dock.rectangle", urls: urls))
-        submenu.addItem(menuItem(String(localized: "Compressed (zipped) folder"), #selector(compressToZip(_:)), symbol: "doc.zipper", urls: urls))
         let external = VolumeService.visibleVolumes().filter { !$0.isRoot && $0.url.pathKey != "/" }
         if !external.isEmpty {
             submenu.addItem(.separator())
@@ -384,6 +406,11 @@ extension BrowserViewController {
         descending.state = viewSettings.sort.ascending ? .off : .on
         menu.addItem(descending)
         menu.addItem(.separator())
+        let foldersTop = menuItem(String(localized: "Keep folders on top"), #selector(toggleOption(_:)))
+        foldersTop.representedObject = FolderOption.keepFoldersOnTop.rawValue
+        foldersTop.state = Preferences.shared[.keepFoldersOnTop] ? .on : .off
+        menu.addItem(foldersTop)
+        menu.addItem(.separator())
         let group = NSMenuItem(title: String(localized: "Group by"), action: nil, keyEquivalent: "")
         group.image = NSImage.symbol("rectangle.3.group")
         group.submenu = groupByMenu()
@@ -420,6 +447,10 @@ extension BrowserViewController {
         }
         menu.addItem(menuItem(String(localized: "Extract All…"), #selector(extractAll(_:)), symbol: "archivebox"))
         menu.addItem(menuItem(String(localized: "Copy as path"), #selector(copyAsPath(_:)), symbol: "link", key: "c", modifiers: [.command, .option]))
+        if otherPaneDestinationFolder != nil {
+            menu.addItem(menuItem(String(localized: "Copy to other pane"), #selector(copyToOtherPane(_:)), symbol: "rectangle.split.2x1"))
+            menu.addItem(menuItem(String(localized: "Move to other pane"), #selector(moveToOtherPane(_:)), symbol: "arrow.right.square"))
+        }
         menu.addItem(menuItem(String(localized: "Open in Terminal"), #selector(openInTerminal(_:)), symbol: "terminal"))
         menu.addItem(.separator())
         menu.addItem(menuItem(String(localized: "Map network drive…"), #selector(mapNetworkDrive(_:)), symbol: "externaldrive.badge.plus"))
@@ -472,10 +503,10 @@ extension BrowserViewController {
         menu.addItem(menuItem(String(localized: "Copy as path"), #selector(copyAsPath(_:)), symbol: "link", urls: urls))
         menu.addItem(.separator())
         if [.pinned, .frequent, .folder].contains(node.kind) {
-            menu.addItem(menuItem(Preferences.shared.isPinned(url) ? String(localized: "Unpin from Quick access") : String(localized: "Pin to Quick access"), #selector(togglePin(_:)), symbol: "pin", urls: urls))
+            menu.addItem(menuItem(Preferences.shared.isPinned(url) ? String(localized: "Unpin from Favorites") : String(localized: "Pin to Favorites"), #selector(togglePin(_:)), symbol: "pin", urls: urls))
         }
         if node.kind == .frequent {
-            menu.addItem(menuItem(String(localized: "Remove from Quick access"), #selector(removeFromQuickAccess(_:)), symbol: "minus.circle", urls: urls))
+            menu.addItem(menuItem(String(localized: "Remove from Recent"), #selector(removeFromQuickAccess(_:)), symbol: "minus.circle", urls: urls))
         }
         menu.addItem(menuItem(String(localized: "Open in Terminal"), #selector(openInTerminal(_:)), symbol: "terminal", urls: urls))
         menu.addItem(menuItem(String(localized: "Show in Finder"), #selector(showInFinder(_:)), symbol: "macwindow", urls: urls))

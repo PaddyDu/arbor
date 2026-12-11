@@ -16,6 +16,22 @@ struct TransferPlanner {
         let destinationFolder: URL
         /// How many clashes of this kind are still to come (including this one), for "Do this for all".
         let remaining: Int
+        let sourceURL: URL
+        let existingURL: URL?
+
+        init(
+            name: String,
+            destinationFolder: URL,
+            remaining: Int,
+            sourceURL: URL = URL(fileURLWithPath: "/"),
+            existingURL: URL? = nil
+        ) {
+            self.name = name
+            self.destinationFolder = destinationFolder
+            self.remaining = remaining
+            self.sourceURL = sourceURL
+            self.existingURL = existingURL
+        }
     }
 
     enum Failure: Error, Equatable {
@@ -27,16 +43,20 @@ struct TransferPlanner {
     var askAboutFile: (Conflict) -> (FileChoice, applyToAll: Bool)
     var askAboutFolder: (Conflict) -> (FolderChoice, applyToAll: Bool)
     var fileManager = FileManager.default
+    var shouldCancel: () -> Bool = { false }
+    var onProgress: ((Int, String) -> Void)? = nil
 
     private struct State {
         var fileChoice: FileChoice?
         var folderChoice: FolderChoice?
         var fileConflictsLeft = 0
         var folderConflictsLeft = 0
+        var scannedCount = 0
         /// Per-destination-folder planned item map (`true` = mergeable folder, `false` = file/replaced-by-file)
         /// persisted across separate `planLevel` merges targeting the same destination folder.
         var plannedFolders: [String: [String: Bool]] = [:]
         var plannedFolderSources: [String: [String: [URL]]] = [:]
+        var plannedItemSources: [String: [String: URL]] = [:]
     }
 
     static func pruneDescendants(_ urls: [URL]) -> [URL] {
@@ -123,6 +143,11 @@ struct TransferPlanner {
         }
 
         for source in sources {
+            if shouldCancel() { throw Failure.cancelled }
+            state.scannedCount += 1
+            if state.scannedCount == 1 || state.scannedCount & 31 == 0 {
+                onProgress?(state.scannedCount, source.lastPathComponent)
+            }
             let isFolder = isFolderLike(source)
 
             if isSameFileSystemItem(source.parentFolder, folder) {
@@ -131,6 +156,7 @@ struct TransferPlanner {
                 let copyKey = nameKey(name)
                 let mergeable = isMergeableFolder(source)
                 state.plannedFolders[folderKey, default: [:]][copyKey] = mergeable
+                state.plannedItemSources[folderKey, default: [:]][copyKey] = source
                 if mergeable { state.plannedFolderSources[folderKey, default: [:]][copyKey, default: []].append(source) }
                 ops.append(.copy(source, folder.appendingPathComponent(name)))
                 continue
@@ -145,9 +171,18 @@ struct TransferPlanner {
             guard hasVirtualOrPlanned else {
                 let mergeable = isMergeableFolder(source)
                 state.plannedFolders[folderKey, default: [:]][key] = mergeable
+                state.plannedItemSources[folderKey, default: [:]][key] = source
                 if mergeable { state.plannedFolderSources[folderKey, default: [:]][key, default: []].append(source) }
                 ops.append(transfer(destination))
                 continue
+            }
+
+            func existingItemURL() -> URL? {
+                if onDisk { return destination }
+                if let plannedSource = state.plannedItemSources[folderKey]?[key] { return plannedSource }
+                return virtualExistingFolders
+                    .map { $0.appendingPathComponent(source.lastPathComponent) }
+                    .first { exists($0) }
             }
 
             func keepBoth() {
@@ -156,6 +191,7 @@ struct TransferPlanner {
                 let keptKey = nameKey(name)
                 let mergeable = isMergeableFolder(source)
                 state.plannedFolders[folderKey, default: [:]][keptKey] = mergeable
+                state.plannedItemSources[folderKey, default: [:]][keptKey] = source
                 if mergeable { state.plannedFolderSources[folderKey, default: [:]][keptKey, default: []].append(source) }
                 ops.append(transfer(folder.appendingPathComponent(name)))
             }
@@ -167,7 +203,13 @@ struct TransferPlanner {
                 } else if let remembered = state.folderChoice {
                     choice = remembered
                 } else {
-                    let answer = askAboutFolder(Conflict(name: source.lastPathComponent, destinationFolder: folder, remaining: max(state.folderConflictsLeft, 1)))
+                    let answer = askAboutFolder(Conflict(
+                        name: source.lastPathComponent,
+                        destinationFolder: folder,
+                        remaining: max(state.folderConflictsLeft, 1),
+                        sourceURL: source,
+                        existingURL: existingItemURL()
+                    ))
                     choice = answer.0
                     if answer.applyToAll { state.folderChoice = choice }
                 }
@@ -180,6 +222,7 @@ struct TransferPlanner {
                 case .keepBoth:
                     keepBoth()
                 case .merge:
+                    if shouldCancel() { throw Failure.cancelled }
                     let children = try fileManager.contentsOfDirectory(at: source, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey], options: [])
                         .filter { $0.lastPathComponent != ".DS_Store" }
                     let sorted = children.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
@@ -213,7 +256,13 @@ struct TransferPlanner {
             if let remembered = state.fileChoice {
                 choice = remembered
             } else {
-                let answer = askAboutFile(Conflict(name: source.lastPathComponent, destinationFolder: folder, remaining: max(state.fileConflictsLeft, 1)))
+                let answer = askAboutFile(Conflict(
+                    name: source.lastPathComponent,
+                    destinationFolder: folder,
+                    remaining: max(state.fileConflictsLeft, 1),
+                    sourceURL: source,
+                    existingURL: existingItemURL()
+                ))
                 choice = answer.0
                 if answer.applyToAll { state.fileChoice = choice }
             }
@@ -227,6 +276,7 @@ struct TransferPlanner {
                 ops.append(.trash(destination))
                 let mergeable = isMergeableFolder(source)
                 state.plannedFolders[folderKey, default: [:]][key] = mergeable
+                state.plannedItemSources[folderKey, default: [:]][key] = source
                 state.plannedFolderSources[folderKey, default: [:]][key] = mergeable ? [source] : nil
                 ops.append(transfer(destination))
             case .keepBoth:

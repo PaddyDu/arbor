@@ -5,6 +5,7 @@ struct PresentationContext {
     var showExtensions: Bool
     var cutPaths: Set<String>
     var isSearch: Bool
+    var isTrash: Bool = false
     var viewMode: ViewMode
     var sort: SortOrder
     var groupBy: GroupKey = .none

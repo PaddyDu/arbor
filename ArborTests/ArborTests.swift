@@ -2716,3 +2716,183 @@ final class WaveBReviewTests: XCTestCase {
         XCTAssertEqual(window.tab.title, "AlphaPane")
     }
 }
+
+final class UXImprovementsReviewTests: XCTestCase {
+    func testConflictComparisonBadgesAndProgressCopyfileCancellation() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-ux-transfer-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        let incoming = temp.appendingPathComponent("incoming.dat")
+        let existing = temp.appendingPathComponent("existing.dat")
+        try Data(repeating: 0x41, count: 512 * 1024).write(to: incoming)
+        try Data(repeating: 0x42, count: 1024).write(to: existing)
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 2_000_000_000)], ofItemAtPath: incoming.path)
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_900_000_000)], ofItemAtPath: existing.path)
+
+        let summary = FileOperationService.conflictComparisonSummary(source: incoming, existing: existing)
+        XCTAssertEqual(summary.sourceBadges.count, 2)
+        XCTAssertTrue(summary.existingBadges.isEmpty)
+
+        // Byte-level copy via FileOpEngine updates completedBytes, and mid-copy cancellation aborts cleanly
+        let progress = OperationProgress(total: 1)
+        progress.configure(total: 1, totalBytes: 512 * 1024, indeterminate: false)
+        let copyDest = temp.appendingPathComponent("copied.dat")
+        let engine = FileOpEngine(fileManager: fm)
+        _ = try engine.apply(.copy(incoming, copyDest), progress: progress)
+        XCTAssertGreaterThanOrEqual(progress.snapshot.completedBytes, 512 * 1024)
+        XCTAssertEqual(try Data(contentsOf: copyDest).count, 512 * 1024)
+
+        let cancelProgress = OperationProgress(total: 1)
+        cancelProgress.cancel()
+        let cancelledDest = temp.appendingPathComponent("cancelled.dat")
+        XCTAssertThrowsError(try engine.apply(.copy(incoming, cancelledDest), progress: cancelProgress))
+        XCTAssertFalse(fm.fileExists(atPath: cancelledDest.path))
+    }
+
+    func testSearchFilterManipulationAndSpotlightFilterOnlyPredicate() {
+        let base = "budget kind:pdf size:>10MB modified:week tag:Red"
+        let updatedKind = ParsedSearchQuery.replacingFilter(in: base, category: "kind", replacementToken: "kind:image")
+        let reparsed = ParsedSearchQuery.parse(updatedKind)
+        XCTAssertEqual(reparsed.textQuery, "budget")
+        XCTAssertEqual(reparsed.kind, .image)
+        XCTAssertEqual(reparsed.modified, .week)
+
+        let cleared = ParsedSearchQuery.clearingAllFilters(in: updatedKind)
+        XCTAssertEqual(cleared, "budget")
+
+        let filterOnly = ParsedSearchQuery.parse("kind:image modified:today")
+        let predicate = SearchService.spotlightPredicate(for: filterOnly, searchContents: false)
+        XCTAssertNotNil(predicate)
+        XCTAssertTrue(predicate?.contains("public.image") == true)
+    }
+
+    @MainActor
+    func testThisMacSearchOpenFileLocationAndKeepFoldersOnTop() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-ux-search-\(UUID().uuidString)", isDirectory: true)
+        let sub = temp.appendingPathComponent("Nested", isDirectory: true)
+        try fm.createDirectory(at: sub, withIntermediateDirectories: true)
+        let targetFile = sub.appendingPathComponent("found.txt")
+        try Data("ok".utf8).write(to: targetFile)
+        defer { try? fm.removeItem(at: temp) }
+
+        // 1. Keep folders on top in descending order
+        let folderItem = try XCTUnwrap(FileItem(url: sub))
+        let fileItem = try XCTUnwrap(FileItem(url: targetFile))
+        let keptTop = [fileItem, folderItem].sorted(by: SortOrder(key: .size, ascending: false), foldersOnTop: true)
+        XCTAssertEqual(keptTop.first?.url.pathKey, sub.pathKey)
+
+        // 2. This Mac enables search and Open File Location navigates into parent folder selecting target
+        let controller = BrowserWindowController(location: .thisMac)
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        XCTAssertTrue(controller.browser.addressBar.searchField.isEnabled)
+        XCTAssertTrue(controller.browser.canPerform(#selector(BrowserViewController.focusSearch(_:))))
+
+        let item = NSMenuItem()
+        item.representedObject = [targetFile]
+        controller.browser.openFileLocation(item)
+        XCTAssertEqual(controller.browser.location, .folder(sub.normalizedFolder))
+
+        // 3. This Mac keyboard arrow navigation selects tiles
+        controller.browser.navigate(to: .thisMac)
+        controller.browser.thisMacController.view.layoutSubtreeIfNeeded()
+        let rightArrow = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: "",
+            charactersIgnoringModifiers: "",
+            isARepeat: false,
+            keyCode: KeyCode.right
+        ))
+        XCTAssertTrue(controller.browser.thisMacController.handleKeyDown(rightArrow))
+        XCTAssertNotNil(controller.browser.thisMacController.selectedURL)
+    }
+
+    @MainActor
+    func testPinnedReorderArchiveClipboardTrashContextAndDualPaneFocus() throws {
+        let fm = FileManager.default
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-ux-misc-\(UUID().uuidString)", isDirectory: true)
+        let p1 = temp.appendingPathComponent("PinOne", isDirectory: true)
+        let p2 = temp.appendingPathComponent("PinTwo", isDirectory: true)
+        try fm.createDirectory(at: p1, withIntermediateDirectories: true)
+        try fm.createDirectory(at: p2, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        // 1. Pinned folder insertion & reordering
+        let savedPins = UserDefaults.standard.object(forKey: "PinnedFolders")
+        defer {
+            if let savedPins {
+                UserDefaults.standard.set(savedPins, forKey: "PinnedFolders")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "PinnedFolders")
+            }
+        }
+        Preferences.shared.pinnedFolders = [p1, p2]
+        Preferences.shared.insertPinned(p2, at: 0)
+        XCTAssertEqual(Preferences.shared.pinnedFolders.map(\.lastPathComponent), ["PinTwo", "PinOne"])
+
+        // 2. Archive entry clipboard copy + FilePromiseProvider creation
+        let clipboard = FileClipboard(pasteboard: .withUniqueName())
+        let fakeArchive = temp.appendingPathComponent("demo.zip")
+        clipboard.writeArchiveEntries([(archive: fakeArchive, innerPath: "hello.txt", isDirectory: false)])
+        XCTAssertTrue(clipboard.hasArchiveEntries)
+        XCTAssertTrue(clipboard.hasFiles)
+        XCTAssertEqual(clipboard.archiveEntries.count, 1)
+
+        let entryURL = ArchiveService.entryURL(archive: fakeArchive, innerPath: "hello.txt", isDirectory: false)
+        let entryItem = FileItem(
+            url: entryURL,
+            name: "hello.txt",
+            isDirectory: false,
+            isPackage: false,
+            isSymbolicLink: false,
+            isAlias: false,
+            isHidden: false,
+            size: 12,
+            modified: nil,
+            created: nil,
+            kind: "Plain Text",
+            contentType: .plainText,
+            linkedFolderURL: nil
+        )
+        XCTAssertNotNil(ArchiveDragPromiseProvider.make(for: entryItem))
+
+        // 3. Trash contextual columns & Dual-Pane visual focus distinction
+        let controller = BrowserWindowController(location: .trash)
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        window.layoutIfNeeded()
+        XCTAssertFalse(controller.browser.contextBanner.isHidden)
+        XCTAssertFalse(controller.browser.detailsController.tableView.tableColumn(withIdentifier: DetailsViewController.Column.originalLocation.identifier)?.isHidden ?? true)
+        XCTAssertFalse(controller.browser.detailsController.tableView.tableColumn(withIdentifier: DetailsViewController.Column.dateDeleted.identifier)?.isHidden ?? true)
+
+        controller.toggleDualPane()
+        controller.syncDualPaneActiveState()
+        let secondary = try XCTUnwrap(controller.secondaryBrowser)
+        XCTAssertNotEqual(
+            controller.browser.addressBar.addressBox.showsDualPaneFocus,
+            secondary.addressBar.addressBox.showsDualPaneFocus
+        )
+
+        // 4. Accessibility label on HoverButton strips trailing shortcut suffix cleanly
+        XCTAssertEqual(controller.browser.addressBar.backButton.accessibilityLabel(), String(localized: "Back"))
+        XCTAssertTrue(controller.browser.commandBar.newButton.accessibilityLabel()?.isEmpty == false)
+    }
+}

@@ -32,7 +32,7 @@ final class ProgressWindowController: NSWindowController {
         detailLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         bar.translatesAutoresizingMaskIntoConstraints = false
-        bar.isIndeterminate = progress == nil
+        bar.isIndeterminate = progress?.isIndeterminate ?? true
         bar.minValue = 0
         bar.maxValue = Double(max(progress?.total ?? 1, 1))
         bar.style = .bar
@@ -92,11 +92,42 @@ final class ProgressWindowController: NSWindowController {
     func refresh() {
         guard let progress else { return }
         let snapshot = progress.snapshot
-        bar.doubleValue = Double(snapshot.completed)
+        if bar.isIndeterminate != snapshot.indeterminate {
+            bar.isIndeterminate = snapshot.indeterminate
+            if snapshot.indeterminate {
+                bar.startAnimation(nil)
+            } else {
+                bar.stopAnimation(nil)
+            }
+        }
+        if !snapshot.indeterminate {
+            if snapshot.totalBytes > 0 {
+                bar.maxValue = Double(snapshot.totalBytes)
+                bar.doubleValue = Double(min(snapshot.completedBytes, snapshot.totalBytes))
+            } else {
+                bar.maxValue = Double(max(snapshot.total, 1))
+                bar.doubleValue = Double(snapshot.completed)
+            }
+        }
         guard !progress.isCancelled else { return }
+        if let override = snapshot.statusOverride {
+            detailLabel.stringValue = override
+            return
+        }
+        if snapshot.indeterminate {
+            detailLabel.stringValue = snapshot.currentName
+            return
+        }
+        if snapshot.totalBytes > 0 {
+            let byteSummary = "\(Format.bytes(min(snapshot.completedBytes, snapshot.totalBytes))) / \(Format.bytes(snapshot.totalBytes))"
+            detailLabel.stringValue = snapshot.currentName.isEmpty
+                ? byteSummary
+                : "\(byteSummary) — \(snapshot.currentName)"
+            return
+        }
         detailLabel.stringValue = snapshot.currentName.isEmpty
-            ? String(localized: "\(snapshot.completed) of \(progress.total)")
-            : String(localized: "\(snapshot.completed + 1) of \(progress.total): \(snapshot.currentName)")
+            ? String(localized: "\(snapshot.completed) of \(snapshot.total)")
+            : String(localized: "\(snapshot.completed + 1) of \(snapshot.total): \(snapshot.currentName)")
     }
 
     @objc func cancelPressed() {

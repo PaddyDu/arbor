@@ -83,10 +83,14 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "New Folder"), #selector(B.newFolder(_:)), "n", [.command, .shift]))
         menu.addItem(item(String(localized: "New Text Document"), #selector(B.newTextDocument(_:)), "n", [.command, .option]))
+        let newTemplates = NSMenu()
+        newTemplates.delegate = NewTemplatesMenu.shared
+        menu.addItem(submenu(String(localized: "New from Template"), newTemplates))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Open"), #selector(B.openSelection(_:)), functionKey(NSDownArrowFunctionKey)))
         menu.addItem(item(String(localized: "Open in New Tab"), #selector(B.openInNewTab(_:))))
         menu.addItem(item(String(localized: "Open in New Window"), #selector(B.openInNewWindow(_:))))
+        menu.addItem(item(String(localized: "Open File Location"), #selector(B.openFileLocation(_:))))
         menu.addItem(item(String(localized: "Close Tab"), #selector(NSWindow.performClose(_:)), "w"))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Properties"), #selector(B.showProperties(_:)), "i"))
@@ -96,7 +100,10 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Extract Here"), #selector(B.extractHere(_:))))
         menu.addItem(item(String(localized: "Extract to…"), #selector(B.extractToFolder(_:))))
         menu.addItem(.separator())
-        menu.addItem(item(String(localized: "Pin to Quick Access"), #selector(B.togglePin(_:)), "t", [.command, .control]))
+        menu.addItem(item(String(localized: "Copy to Other Pane"), #selector(B.copyToOtherPane(_:)), "c", [.command, .control]))
+        menu.addItem(item(String(localized: "Move to Other Pane"), #selector(B.moveToOtherPane(_:)), "m", [.command, .control]))
+        menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Pin to Favorites"), #selector(B.togglePin(_:)), "t", [.command, .control]))
         menu.addItem(item(String(localized: "Open in Terminal"), #selector(B.openInTerminal(_:))))
         menu.addItem(item(String(localized: "Show in Finder"), #selector(B.showInFinder(_:)), "r", [.command, .option]))
         menu.addItem(item(String(localized: "Eject"), #selector(B.ejectVolume(_:)), "e"))
@@ -141,6 +148,8 @@ enum MainMenu {
         sort.addItem(.separator())
         sort.addItem(item(String(localized: "Ascending"), #selector(B.setSortAscending(_:))))
         sort.addItem(item(String(localized: "Descending"), #selector(B.setSortDescending(_:))))
+        sort.addItem(.separator())
+        sort.addItem(item(String(localized: "Keep Folders on Top"), #selector(B.toggleOption(_:)), object: FolderOption.keepFoldersOnTop.rawValue))
         menu.addItem(submenu(String(localized: "Sort By"), sort))
         let group = NSMenu()
         for (index, key) in GroupKey.allCases.enumerated() {
@@ -257,4 +266,29 @@ final class RecentFilesMenu: NSObject, NSMenuDelegate {
     }
 
     @objc private func clear() { RecentItems.shared.clearRecentFiles() }
+}
+
+/// File › New from Template: dynamically lists installed document types and user templates.
+final class NewTemplatesMenu: NSObject, NSMenuDelegate {
+    static let shared = NewTemplatesMenu()
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let templates = NewItemTemplates.availableTemplates()
+        var addedUserSeparator = false
+        for template in templates {
+            if case .userFile = template.source, !addedUserSeparator {
+                menu.addItem(.separator())
+                addedUserSeparator = true
+            }
+            let entry = NSMenuItem(title: template.title, action: #selector(BrowserViewController.newFromTemplate(_:)), keyEquivalent: "")
+            entry.representedObject = template
+            entry.image = NewItemTemplates.icon(for: template)
+            menu.addItem(entry)
+        }
+        menu.addItem(.separator())
+        let openFolder = NSMenuItem(title: String(localized: "Open Templates Folder…"), action: #selector(BrowserViewController.openTemplatesFolder(_:)), keyEquivalent: "")
+        openFolder.image = NSImage.symbol("folder.badge.gearshape")
+        menu.addItem(openFolder)
+    }
 }

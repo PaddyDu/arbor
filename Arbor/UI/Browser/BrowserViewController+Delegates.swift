@@ -110,7 +110,7 @@ extension BrowserViewController {
             if inContent, flags.isSubset(of: [.shift]), let characters = event.characters, !characters.isEmpty,
                characters.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.union(.punctuationCharacters).contains($0) }) {
                 // "When typing into list view: Automatically type into the Search Box".
-                if Preferences.shared[.typeIntoSearchBox], location.scopeURL != nil {
+                if Preferences.shared[.typeIntoSearchBox] {
                     addressBar.focusSearch()
                     if let editor = addressBar.searchField.currentEditor() as? NSTextView {
                         editor.selectedRange = NSRange(location: (editor.string as NSString).length, length: 0)
@@ -189,6 +189,16 @@ extension BrowserViewController: ItemPresenterDelegate {
     }
 
     func acceptDrop(_ info: NSDraggingInfo, into destination: URL) -> Bool {
+        let archiveEntries = DragDrop.archiveEntries(from: info)
+        if !archiveEntries.isEmpty {
+            guard !destination.isTrashFolder else { return false }
+            DispatchQueue.main.async { [weak self] in
+                FileOperationService.shared.extractArchiveEntries(archiveEntries, to: destination, window: self?.view.window) { created in
+                    self?.selectAfterOperation(created, in: destination)
+                }
+            }
+            return true
+        }
         let operation = DragDrop.operation(for: info, destination: destination)
         let urls = DragDrop.fileURLs(from: info)
         guard operation != [], !urls.isEmpty else { return false }
@@ -248,6 +258,14 @@ extension BrowserViewController: ThisMacDelegate {
         if url.isFileURL { navigate(to: .folder(url)) } else { connect(to: url, remember: false, reconnect: false) }
     }
 
+    func thisMac(_ controller: ThisMacViewController, openInNewTab url: URL) {
+        if url.isFileURL {
+            AppDelegate.shared.openTab(.folder(url), from: view.window)
+        } else {
+            connect(to: url, remember: false, reconnect: false)
+        }
+    }
+
     func thisMac(_ controller: ThisMacViewController, menuFor url: URL?, isVolume: Bool) -> NSMenu? {
         guard let url else { return nil }
         if !url.isFileURL { return networkLocationMenu(for: url) }
@@ -257,6 +275,10 @@ extension BrowserViewController: ThisMacDelegate {
 
     func thisMacSelectionDidChange(_ controller: ThisMacViewController) {
         selectionDidChange()
+    }
+
+    func thisMacDidTypeSelect(_ controller: ThisMacViewController) {
+        lastTypeSelect = Date()
     }
 }
 
@@ -326,11 +348,14 @@ extension BrowserViewController: AddressBarDelegate {
             history.replaceCurrent(with: .search(root: root, query: trimmed))
             displayLocation()
         case .folder(let root):
+            searchOriginFolder = root
             navigate(to: .search(root: root, query: trimmed))
         case .archive(let url, _):
+            searchOriginFolder = url.parentFolder
             navigate(to: .search(root: url.parentFolder, query: trimmed))
         case .thisMac:
-            break
+            searchOriginFolder = nil
+            navigate(to: .search(root: FileManager.default.realHomeDirectory.normalizedFolder, query: trimmed))
         }
     }
 
@@ -346,6 +371,7 @@ extension BrowserViewController: AddressBarDelegate {
 // MARK: - Command bar
 
 extension BrowserViewController: CommandBarDelegate {
+    func commandBarNewMenu() -> NSMenu { newMenu() }
     func commandBarSortMenu() -> NSMenu { sortMenu() }
     func commandBarViewMenu() -> NSMenu { viewMenu() }
     func commandBarMoreMenu() -> NSMenu { moreMenu() }

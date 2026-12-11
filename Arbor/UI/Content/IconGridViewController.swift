@@ -74,7 +74,7 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
         collectionView.delegate = self
         collectionView.register(IconItem.self, forItemWithIdentifier: IconItem.identifier)
         collectionView.register(GridGroupHeader.self, forSupplementaryViewOfKind: NSCollectionView.elementKindSectionHeader, withIdentifier: GridGroupHeader.identifier)
-        collectionView.registerForDraggedTypes([.fileURL])
+        collectionView.registerForDraggedTypes([.fileURL, DragDrop.archiveEntryPasteboardType])
         collectionView.setDraggingSourceOperationMask([.copy, .move, .generic, .link], forLocal: false)
         collectionView.setDraggingSourceOperationMask([.copy, .move, .generic, .link], forLocal: true)
         collectionView.onDoubleClick = { [weak self] indexPath in
@@ -576,17 +576,15 @@ final class IconGridViewController: NSViewController, ItemPresenter, NSCollectio
     // MARK: Drag and drop
 
     func collectionView(_ collectionView: NSCollectionView, canDragItemsAt indexPaths: Set<IndexPath>, with event: NSEvent) -> Bool {
-        guard renamingURL == nil else { return false }
-        return !indexPaths.contains { path in
-            let index = flat(path)
-            return items.indices.contains(index) && items[index].isArchiveEntry
-        }
+        renamingURL == nil
     }
 
     func collectionView(_ collectionView: NSCollectionView, pasteboardWriterForItemAt indexPath: IndexPath) -> NSPasteboardWriting? {
         let index = flat(indexPath)
-        guard items.indices.contains(index), !items[index].isArchiveEntry else { return nil }
-        return items[index].url as NSURL
+        guard items.indices.contains(index) else { return nil }
+        let item = items[index]
+        if item.isArchiveEntry { return ArchiveDragPromiseProvider.make(for: item) }
+        return item.url as NSURL
     }
 
     private func dropTarget(_ indexPath: IndexPath, _ operation: NSCollectionView.DropOperation) -> FileItem? {

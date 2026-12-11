@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 extension NSImage {
     /// A 16 pt copy for menus (never resize a shared cached image in place).
@@ -269,6 +270,8 @@ final class HoverButton: NSButton {
         self.wantsLayer = true
         self.layerContentsRedrawPolicy = .onSetNeedsDisplay
         self.toolTip = toolTip
+        self.setAccessibilityLabel(title ?? Self.cleanAccessibilityLabel(from: toolTip))
+        self.setAccessibilityHelp(toolTip)
         self.target = target
         self.action = action
         self.font = .systemFont(ofSize: 12.5, weight: pillStyle == .accent ? .medium : .regular)
@@ -277,6 +280,14 @@ final class HoverButton: NSButton {
             widthAnchor.constraint(greaterThanOrEqualToConstant: height).isActive = true
         }
         heightAnchor.constraint(equalToConstant: height).isActive = true
+    }
+
+    private static func cleanAccessibilityLabel(from toolTip: String) -> String {
+        if let paren = toolTip.range(of: " (", options: .backwards), toolTip.hasSuffix(")") {
+            let trimmed = String(toolTip[..<paren.lowerBound]).trimmingCharacters(in: .whitespaces)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        return toolTip
     }
 
     override var intrinsicContentSize: NSSize {
@@ -415,6 +426,8 @@ final class ArborTabControl: NSView {
             buttons.append(btn)
             stack.addArrangedSubview(btn)
         }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.tabGroup)
         select(index: 0, notify: false)
     }
 
@@ -425,6 +438,7 @@ final class ArborTabControl: NSView {
         selectedIndex = index
         for (i, btn) in buttons.enumerated() {
             btn.isSelectedSegment = (i == index)
+            btn.setAccessibilityValue(i == index)
         }
         if notify { onSelect?(index) }
     }
@@ -459,6 +473,8 @@ final class ArborTabControl: NSView {
             self.action = action
             isBordered = false
             setButtonType(.momentaryChange)
+            setAccessibilityRole(.radioButton)
+            setAccessibilityLabel(title)
             wantsLayer = true
             font = .systemFont(ofSize: 12.5, weight: .medium)
             translatesAutoresizingMaskIntoConstraints = false
@@ -549,13 +565,109 @@ func functionKey(_ code: Int) -> String {
     String(Character(UnicodeScalar(UInt16(code))!))
 }
 
+/// File promise provider enabling drag-out extraction from browsed `.zip`/`.7z`/`.tar` archives to Arbor or Finder.
+final class ArchiveDragPromiseProvider: NSFilePromiseProvider {
+    let entryURLString: String
+    private let strongDelegate: ArchivePromiseDelegate
+
+    init(fileType: String, delegate: ArchivePromiseDelegate, entryURL: URL) {
+        self.entryURLString = entryURL.absoluteString
+        self.strongDelegate = delegate
+        super.init()
+        self.fileType = fileType
+        self.delegate = delegate
+    }
+
+    override func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
+        super.writableTypes(for: pasteboard) + [DragDrop.archiveEntryPasteboardType]
+    }
+
+    override func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
+        if type == DragDrop.archiveEntryPasteboardType {
+            return entryURLString
+        }
+        return super.pasteboardPropertyList(forType: type)
+    }
+
+    static func make(for item: FileItem) -> NSPasteboardWriting? {
+        guard item.isArchiveEntry, let parsed = ArchiveService.parseEntryURL(item.url) else { return nil }
+        let uti = (item.isFolder ? UTType.folder : (item.contentType ?? .data)).identifier
+        let handler = ArchivePromiseDelegate(archive: parsed.archive, innerPath: parsed.innerPath, isDirectory: parsed.isDirectory)
+        return ArchiveDragPromiseProvider(fileType: uti, delegate: handler, entryURL: item.url)
+    }
+}
+
+final class ArchivePromiseDelegate: NSObject, NSFilePromiseProviderDelegate {
+    private static let queue: OperationQueue = {
+        let q = OperationQueue()
+        q.name = "io.github.iebb.arbor.archive-promises"
+        q.maxConcurrentOperationCount = 2
+        q.qualityOfService = .userInitiated
+        return q
+    }()
+
+    let archive: URL
+    let innerPath: String
+    let isDirectory: Bool
+
+    init(archive: URL, innerPath: String, isDirectory: Bool) {
+        self.archive = archive
+        self.innerPath = innerPath
+        self.isDirectory = isDirectory
+    }
+
+    func filePromiseProvider(_ filePromiseProvider: NSFilePromiseProvider, fileNameForType fileType: String) -> String {
+        let name = (innerPath as NSString).lastPathComponent
+        return name.isEmpty ? "Extracted" : name
+    }
+
+    func operationQueue(for filePromiseProvider: NSFilePromiseProvider) -> OperationQueue {
+        Self.queue
+    }
+
+    func filePromiseProvider(_ filePromiseProvider: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) {
+        let fm = FileManager()
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("arbor-promise-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tempDir) }
+        do {
+            let extracted = try ArchiveService.extractSingleEntry(
+                archive: archive,
+                innerPath: innerPath,
+                to: tempDir,
+                isDirectory: isDirectory
+            )
+            if fm.fileExists(atPath: url.path) {
+                try fm.removeItem(at: url)
+            }
+            try fm.moveItem(at: extracted, to: url)
+            completionHandler(nil)
+        } catch {
+            completionHandler(error)
+        }
+    }
+}
+
 /// Shared drag-and-drop rules: same drive moves, other drive copies; ⌥ forces copy, ⌘ forces move.
 enum DragDrop {
+    static let archiveEntryPasteboardType = NSPasteboard.PasteboardType("io.github.iebb.arbor.archive-entry")
+
+    static func archiveEntries(from info: NSDraggingInfo) -> [(archive: URL, innerPath: String, isDirectory: Bool)] {
+        guard let items = info.draggingPasteboard.pasteboardItems else { return [] }
+        return items.compactMap { item in
+            guard let raw = item.string(forType: archiveEntryPasteboardType),
+                  let url = URL(string: raw) else { return nil }
+            return ArchiveService.parseEntryURL(url)
+        }
+    }
+
     static func fileURLs(from info: NSDraggingInfo) -> [URL] {
         info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     }
 
     static func operation(for info: NSDraggingInfo, destination: URL) -> NSDragOperation {
+        if !archiveEntries(from: info).isEmpty {
+            return destination.isTrashFolder ? [] : .copy
+        }
         let urls = fileURLs(from: info)
         guard !urls.isEmpty else { return [] }
         let resolvedDest = destination.resolvingSymlinksInPath()

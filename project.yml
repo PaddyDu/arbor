@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.6.0"
+    MARKETING_VERSION: "0.7.0"
     CURRENT_PROJECT_VERSION: "1"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
 packages:
@@ -77,11 +77,10 @@ targets:
       base:
         SPARKLE_PUBLIC_KEY: ""
         ENABLE_APP_SANDBOX: NO
+        # Ad-hoc builds (CODE_SIGN_IDENTITY = "-") have no Team ID and cannot pass Hardened Runtime
+        # library validation against embedded Sparkle.framework; sign-and-notarize.sh adds `--options runtime`
+        # when signing with a real Developer ID certificate.
         ENABLE_HARDENED_RUNTIME: NO
-      configs:
-        Release:
-          # Notarization requires the hardened runtime when signed with Developer ID.
-          ENABLE_HARDENED_RUNTIME: YES
 
   Arbor App Store:
     templates: [ArborApp]

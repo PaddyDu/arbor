@@ -335,6 +335,54 @@ struct ParsedSearchQuery {
         return nil
     }
 
+    private static func isRecognizedFilterToken(_ token: String) -> (key: String, raw: String)? {
+        let lower = token.lowercased()
+        if lower.hasPrefix("kind:"), parseKind(String(lower.dropFirst(5))) != nil {
+            return ("kind", token)
+        }
+        if lower.hasPrefix("ext:"), !String(lower.dropFirst(4)).trimmingCharacters(in: CharacterSet(charactersIn: ".")).isEmpty {
+            return ("ext", token)
+        }
+        if lower.hasPrefix("tag:"), !String(token.dropFirst(4)).trimmingCharacters(in: CharacterSet(charactersIn: "\"'")).isEmpty {
+            return ("tag", token)
+        }
+        if lower.hasPrefix("size:>=") || lower.hasPrefix("size:>"),
+           parseByteSize(String(lower.dropFirst(lower.hasPrefix("size:>=") ? 7 : 6))) != nil {
+            return ("size", token)
+        }
+        if lower.hasPrefix("size:<=") || lower.hasPrefix("size:<"),
+           parseByteSize(String(lower.dropFirst(lower.hasPrefix("size:<=") ? 7 : 6))) != nil {
+            return ("size", token)
+        }
+        if lower.hasPrefix("modified:"), ModifiedFilter(rawValue: String(lower.dropFirst(9))) != nil {
+            return ("modified", token)
+        }
+        return nil
+    }
+
+    /// Replaces or removes a single filter category (`"kind"`, `"modified"`, `"size"`, `"tag"`) while keeping user text.
+    static func replacingFilter(in raw: String, category: String, replacementToken: String?) -> String {
+        var kept: [String] = []
+        for token in raw.split(whereSeparator: \.isWhitespace).map(String.init) {
+            if let recognized = isRecognizedFilterToken(token), recognized.key == category {
+                continue
+            }
+            kept.append(token)
+        }
+        if let replacementToken, !replacementToken.isEmpty {
+            kept.append(replacementToken)
+        }
+        return kept.joined(separator: " ")
+    }
+
+    /// Removes all structured filter tokens (`kind:`, `ext:`, `tag:`, `size:`, `modified:`), keeping plain text terms.
+    static func clearingAllFilters(in raw: String) -> String {
+        raw.split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+            .filter { isRecognizedFilterToken($0) == nil }
+            .joined(separator: " ")
+    }
+
     private static func clampedInt64(_ value: Double) -> Int64? {
         // Double(Int64.max) rounds up to 2^63, which traps if passed directly to Int64(_:).
         guard value.isFinite, value >= 0, value < 9_223_372_036_854_775_808.0 else { return nil }
@@ -387,7 +435,58 @@ struct SearchOptions {
 enum SearchService {
     static let maxContentSize = 16 * 1024 * 1024
 
-    /// Builds a Spotlight (`MDQuery`) predicate string for Explorer's search syntax.
+    /// Builds a Spotlight (`MDQuery`) predicate string for Explorer's search syntax (including filter-only queries).
+    static func spotlightPredicate(for parsed: ParsedSearchQuery, searchContents: Bool) -> String? {
+        var clauses: [String] = []
+        if !parsed.textQuery.isEmpty, let textClause = spotlightQuery(for: parsed.textQuery, searchContents: searchContents) {
+            clauses.append(textClause)
+        }
+        if let kind = parsed.kind {
+            switch kind {
+            case .folder:
+                clauses.append("kMDItemContentType == 'public.folder'")
+            case .image:
+                clauses.append("kMDItemContentTypeTree == 'public.image'")
+            case .video:
+                clauses.append("(kMDItemContentTypeTree == 'public.movie' || kMDItemContentTypeTree == 'public.video')")
+            case .audio:
+                clauses.append("kMDItemContentTypeTree == 'public.audio'")
+            case .pdf:
+                clauses.append("kMDItemContentTypeTree == 'com.adobe.pdf'")
+            case .document:
+                clauses.append("(kMDItemContentTypeTree == 'public.content' || kMDItemContentTypeTree == 'public.text' || kMDItemContentTypeTree == 'public.composite-content')")
+            case .archive:
+                clauses.append("kMDItemContentTypeTree == 'public.archive'")
+            }
+        }
+        if !parsed.extensions.isEmpty {
+            let extClauses = parsed.extensions.map { "kMDItemFSName == '*.\(escapeSpotlight($0, keepWildcards: false))'cd" }
+            clauses.append("(" + extClauses.joined(separator: " || ") + ")")
+        }
+        if !parsed.tags.isEmpty {
+            for tag in parsed.tags {
+                clauses.append("kMDItemUserTags == '\(escapeSpotlight(tag, keepWildcards: false))'cd")
+            }
+        }
+        if let minSize = parsed.minSize {
+            clauses.append("kMDItemFSSize >= \(minSize)")
+        }
+        if let maxSize = parsed.maxSize {
+            clauses.append("kMDItemFSSize <= \(maxSize)")
+        }
+        if let modified = parsed.modified {
+            switch modified {
+            case .today:
+                clauses.append("kMDItemFSContentChangeDate >= $time.today")
+            case .week:
+                clauses.append("kMDItemFSContentChangeDate >= $time.today(-7)")
+            case .month:
+                clauses.append("kMDItemFSContentChangeDate >= $time.today(-31)")
+            }
+        }
+        guard !clauses.isEmpty else { return nil }
+        return clauses.count == 1 ? clauses[0] : "(" + clauses.joined(separator: " && ") + ")"
+    }
     static func spotlightQuery(for rawQuery: String, searchContents: Bool) -> String? {
         let matcher = NameMatcher(rawQuery)
         guard !matcher.query.isEmpty else { return nil }
@@ -456,9 +555,12 @@ enum SearchService {
                 let skipped = skippedSystemDirectories(root: root, includeSystemDirectories: options.includeSystemDirectories)
                 var seen = Set<String>()
 
-                // Fast path: Spotlight index (when there is a text query).
+                // Fast path: Spotlight index (for both text and structured filter queries).
                 let indexed = isSpotlightIndexed(root)
-                if indexed, !parsed.textQuery.isEmpty, let predicate = spotlightQuery(for: parsed.textQuery, searchContents: options.searchContents) {
+                let hasCustomLocalizedTag = !parsed.tags.isEmpty && parsed.tags.contains { tag in
+                    !FinderTagColor.palette.contains { $0.canonicalName.caseInsensitiveCompare(tag) == .orderedSame }
+                }
+                if indexed, !hasCustomLocalizedTag, let predicate = spotlightPredicate(for: parsed, searchContents: options.searchContents) {
                     let ranSpotlight = runSpotlight(
                         root: root,
                         predicate: predicate,
@@ -470,7 +572,7 @@ enum SearchService {
                         yield: { continuation.yield($0) }
                     )
                     // When Spotlight succeeds and covers the whole query (no ZIP internals, no hidden dotfiles), we're done.
-                    if ranSpotlight && !options.includeCompressedFiles && !options.showHidden {
+                    if ranSpotlight && (!options.includeCompressedFiles || parsed.textQuery.isEmpty) && !options.showHidden {
                         continuation.finish()
                         return
                     }
