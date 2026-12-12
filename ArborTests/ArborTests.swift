@@ -2938,4 +2938,51 @@ final class UXImprovementsReviewTests: XCTestCase {
         XCTAssertTrue(more.items.contains { $0.action == #selector(BrowserViewController.putBackSelection(_:)) })
         XCTAssertTrue(controller.browser.canPerform(#selector(BrowserViewController.emptyTrash(_:))))
     }
+
+    @MainActor
+    func testFinderAlignedDefaultPinsAndShowPackageContentsNavigation() throws {
+        let fm = FileManager.default
+        let pinKeys = Set(Preferences.defaultPins.map(\.pathKey))
+        if let apps = fm.urls(for: .applicationDirectory, in: .localDomainMask).first {
+            XCTAssertTrue(pinKeys.contains(apps.normalizedFolder.pathKey))
+        }
+        if let pictures = fm.userFolderURL(.picturesDirectory) {
+            XCTAssertFalse(pinKeys.contains(pictures.normalizedFolder.pathKey))
+        }
+        if let music = fm.userFolderURL(.musicDirectory) {
+            XCTAssertFalse(pinKeys.contains(music.normalizedFolder.pathKey))
+        }
+        if let movies = fm.userFolderURL(.moviesDirectory) {
+            XCTAssertFalse(pinKeys.contains(movies.normalizedFolder.pathKey))
+        }
+
+        // Create a real macOS .app package and verify Show Package Contents + Go Up inside package
+        let temp = fm.temporaryDirectory.appendingPathComponent("arbor-pkg-browse-\(UUID().uuidString)", isDirectory: true)
+        let appPkg = temp.appendingPathComponent("Demo.app", isDirectory: true)
+        let contentsDir = appPkg.appendingPathComponent("Contents", isDirectory: true)
+        try fm.createDirectory(at: contentsDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+
+        XCTAssertEqual(FileItem.packageDirectoryURL(for: appPkg)?.pathKey, appPkg.normalizedFolder.pathKey)
+
+        let controller = BrowserWindowController(location: .folder(temp))
+        let window = try XCTUnwrap(controller.window)
+        window.setFrameAutosaveName("")
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.orderBack(nil)
+        defer { window.close() }
+
+        let item = NSMenuItem()
+        item.representedObject = [appPkg]
+        XCTAssertTrue(controller.browser.canPerform(#selector(BrowserViewController.showPackageContents(_:)), sender: item))
+        controller.browser.showPackageContents(item)
+        XCTAssertEqual(controller.browser.location, .folder(appPkg.normalizedFolder))
+
+        // Navigate deeper into Demo.app/Contents, then Go Up stays inside Demo.app rather than launching it
+        controller.browser.navigate(to: .folder(contentsDir))
+        XCTAssertEqual(controller.browser.location, .folder(contentsDir.normalizedFolder))
+        controller.browser.goUp()
+        XCTAssertEqual(controller.browser.location, .folder(appPkg.normalizedFolder))
+    }
 }

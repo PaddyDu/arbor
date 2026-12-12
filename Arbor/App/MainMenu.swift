@@ -91,6 +91,7 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Open in New Tab"), #selector(B.openInNewTab(_:))))
         menu.addItem(item(String(localized: "Open in New Window"), #selector(B.openInNewWindow(_:))))
         menu.addItem(item(String(localized: "Open File Location"), #selector(B.openFileLocation(_:))))
+        menu.addItem(item(String(localized: "Show Package Contents"), #selector(B.showPackageContents(_:))))
         menu.addItem(item(String(localized: "Close Tab"), #selector(NSWindow.performClose(_:)), "w"))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Properties"), #selector(B.showProperties(_:)), "i"))

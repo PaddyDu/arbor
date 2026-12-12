@@ -75,6 +75,10 @@ extension BrowserViewController: NSMenuItemValidation {
             return hasRealFiles(targets)
         case #selector(openFileLocationInNewTab(_:)):
             return Preferences.shared.enableTabs && hasRealFiles(targets)
+        case #selector(showPackageContents(_:)):
+            return hasRealFiles(targets) && targets.allSatisfy { FileItem.packageDirectoryURL(for: $0) != nil }
+        case #selector(showPackageContentsInNewTab(_:)):
+            return Preferences.shared.enableTabs && hasRealFiles(targets) && targets.allSatisfy { FileItem.packageDirectoryURL(for: $0) != nil }
         case #selector(copyToOtherPane(_:)):
             return otherPaneDestinationFolder != nil && (hasRealFiles(targets) || hasOnlyArchiveEntries(targets))
         case #selector(moveToOtherPane(_:)):
@@ -334,6 +338,24 @@ extension BrowserViewController: NSMenuItemValidation {
         let parent = first.parentFolder
         let matching = urls.filter { $0.parentFolder.isSameItem(as: parent) }
         AppDelegate.shared.openTab(.folder(parent), select: matching, from: view.window)
+    }
+
+    @objc func showPackageContents(_ sender: Any?) {
+        let packages = targetURLs(sender).compactMap(FileItem.packageDirectoryURL)
+        guard let first = packages.first else { return }
+        if packages.count == 1 {
+            navigate(to: .folder(first), enterPackage: true)
+        } else {
+            for pkg in packages {
+                AppDelegate.shared.openTab(.folder(pkg), from: view.window)
+            }
+        }
+    }
+
+    @objc func showPackageContentsInNewTab(_ sender: Any?) {
+        for pkg in targetURLs(sender).compactMap(FileItem.packageDirectoryURL) {
+            AppDelegate.shared.openTab(.folder(pkg), from: view.window)
+        }
     }
 
     @objc func copyToOtherPane(_ sender: Any?) {

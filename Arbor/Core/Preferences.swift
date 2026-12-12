@@ -285,8 +285,13 @@ final class Preferences {
     }
 
     static var defaultPins: [URL] {
-        let dirs: [FileManager.SearchPathDirectory] = [.desktopDirectory, .downloadsDirectory, .documentDirectory, .picturesDirectory, .musicDirectory, .moviesDirectory]
-        return dirs.compactMap { FileManager.default.userFolderURL($0)?.normalizedFolder }
+        var result: [URL] = []
+        if let apps = FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).first {
+            result.append(apps.normalizedFolder)
+        }
+        let dirs: [FileManager.SearchPathDirectory] = [.desktopDirectory, .documentDirectory, .downloadsDirectory]
+        result += dirs.compactMap { FileManager.default.userFolderURL($0)?.normalizedFolder }
+        return result
     }
 
     func isPinned(_ url: URL) -> Bool { pinnedFolders.contains { $0.isSameItem(as: url) } }

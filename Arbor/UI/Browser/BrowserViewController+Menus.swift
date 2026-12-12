@@ -68,6 +68,13 @@ extension BrowserViewController {
             menu.addItem(menuItem(String(localized: "Open in new window"), #selector(openInNewWindow(_:)), symbol: "macwindow.badge.plus", urls: urls))
         }
         if allFiles { menu.addItem(openWithItem(for: urls)) }
+        let allPackages = !urls.isEmpty && urls.allSatisfy { FileItem.packageDirectoryURL(for: $0) != nil }
+        if allPackages {
+            menu.addItem(menuItem(String(localized: "Show Package Contents"), #selector(showPackageContents(_:)), symbol: "shippingbox", urls: urls))
+            if Preferences.shared.enableTabs {
+                menu.addItem(menuItem(String(localized: "Show Package Contents in New Tab"), #selector(showPackageContentsInNewTab(_:)), symbol: "plus.square.on.square", urls: urls))
+            }
+        }
         if let single, single.isSupportedArchive {
             menu.addItem(menuItem(String(localized: "Extract All…"), #selector(extractAll(_:)), symbol: "archivebox", urls: urls))
             menu.addItem(menuItem(String(localized: "Extract Here"), #selector(extractHere(_:)), symbol: "tray.and.arrow.down", urls: urls))

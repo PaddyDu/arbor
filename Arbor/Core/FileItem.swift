@@ -85,6 +85,25 @@ struct FileItem: Hashable {
     var isSupportedArchive: Bool { !isFolder && ArchiveService.isSupportedArchive(url) }
     var isImageFile: Bool { !isFolder && (contentType?.conforms(to: .image) ?? false) }
     var isArchiveEntry: Bool { url.scheme == ArchiveService.entryScheme }
+
+    /// For macOS bundles/packages (`.app`, `.photoslibrary`, `.bundle`, …), returns the package directory URL to browse inside.
+    static func packageDirectoryURL(for url: URL) -> URL? {
+        guard url.isFileURL, url.scheme != ArchiveService.entryScheme else { return nil }
+        let candidate: URL
+        let linkVals = try? url.resourceValues(forKeys: [.isAliasFileKey, .isSymbolicLinkKey])
+        if linkVals?.isAliasFile == true && linkVals?.isSymbolicLink != true,
+           let resolved = try? URL(resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting]) {
+            candidate = resolved
+        } else if let cPath = realpath(url.path, nil) {
+            defer { free(cPath) }
+            candidate = URL(fileURLWithPath: String(cString: cPath))
+        } else {
+            candidate = url
+        }
+        guard let values = try? candidate.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+              values.isDirectory == true, values.isPackage == true else { return nil }
+        return (linkVals?.isAliasFile == true ? candidate : url).normalizedFolder
+    }
 }
 
 extension FileItem {

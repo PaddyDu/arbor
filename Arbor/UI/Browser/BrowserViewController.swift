@@ -419,8 +419,8 @@ final class BrowserViewController: NSViewController {
 
     // MARK: Navigation
 
-    /// Go somewhere new (adds to Back history). Opening a file or package opens it via NSWorkspace.
-    func navigate(to target: Location, select: Set<URL> = []) {
+    /// Go somewhere new (adds to Back history). Opening a file or package opens it via NSWorkspace unless `enterPackage` is true.
+    func navigate(to target: Location, select: Set<URL> = [], enterPackage: Bool = false) {
         let destination = target.normalized
         if case .folder(let url) = destination {
             var isDirectory: ObjCBool = false
@@ -433,7 +433,8 @@ final class BrowserViewController: NSViewController {
                 return
             }
             let isPackage = (try? url.resourceValues(forKeys: [.isPackageKey]))?.isPackage ?? false
-            if !isDirectory.boolValue || isPackage {
+            let alreadyInsidePackage = location.scopeURL?.isDescendant(of: url) == true
+            if !isDirectory.boolValue || (isPackage && !enterPackage && !alreadyInsidePackage) {
                 NSWorkspace.shared.open(url)
                 return
             }

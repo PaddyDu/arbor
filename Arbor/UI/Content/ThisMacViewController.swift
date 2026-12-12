@@ -66,7 +66,7 @@ final class ThisMacViewController: NSViewController {
         tiles = []
 
         let fm = FileManager.default
-        let folderDirs: [FileManager.SearchPathDirectory] = [.desktopDirectory, .documentDirectory, .downloadsDirectory, .musicDirectory, .picturesDirectory, .moviesDirectory]
+        let folderDirs: [FileManager.SearchPathDirectory] = [.desktopDirectory, .documentDirectory, .downloadsDirectory]
         var folders = folderDirs.compactMap { fm.userFolderURL($0)?.normalizedFolder }
         folders.insert(fm.realHomeDirectory.normalizedFolder, at: 0)
         if let apps = fm.urls(for: .applicationDirectory, in: .localDomainMask).first { folders.append(apps.normalizedFolder) }
